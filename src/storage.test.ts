@@ -45,12 +45,12 @@ test('parts are measured in the order given', async () => {
   const parts = await measureParts([
     { id: 'accurate', path: path.join(root, 'model.gguf') },
     { id: 'llama', path: path.join(root, 'engine') },
-    { id: 'voice', path: path.join(root, 'none') },
+    { id: 'most', path: path.join(root, 'none') },
   ])
   expect(parts.map(p => [p.id, p.bytes])).toEqual([
     ['accurate', 10],
     ['llama', 5],
-    ['voice', 0],
+    ['most', 0],
   ])
 })
 
@@ -81,7 +81,6 @@ const context: UseContext = {
   level: 'accurate',
   model: 'accurate',
   languages: ['ru', 'en'],
-  naturalVoice: true,
   build: 'vulkan',
   speech: { dictation: 'large-v3-turbo', transcripts: 'large-v3-turbo', reserve: { dictation: 'small' } },
 }
@@ -93,7 +92,6 @@ test('each part says what uses it; a part nothing uses is marked, a reserve for 
     [
       part('fast', 'ru'),
       part('fast', 'uk'),
-      part('voice'),
       part('accurate'),
       part('most'),
       part('unused'),
@@ -111,7 +109,6 @@ test('each part says what uses it; a part nothing uses is marked, a reserve for 
   expect(seen).toEqual([
     ['fast:ru', 'Translate', ''],
     ['fast:uk', '', 'unused'],
-    ['voice', 'Listen', ''],
     ['accurate', 'Translate · Transcribe', ''],
     ['most', '', 'unused'],
     ['unused', '', 'unused'],
@@ -130,10 +127,9 @@ test('text editing makes the model and its build serve Dictate too', () => {
   expect(parts.map(p => p.users)).toEqual([['Transcribe', 'Dictate'], ['Transcribe', 'Dictate']])
 })
 
-test('the model serves the summaries alone while Translate is on Fast; a Windows voice leaves the natural one unused', () => {
-  const parts = withUse([part('accurate'), part('llama', 'vulkan'), part('voice')], { ...context, level: 'fast', naturalVoice: false })
-  expect(parts.map(p => p.users)).toEqual([['Transcribe'], ['Transcribe'], []])
-  expect(parts[2]?.unused).toBe(true)
+test('the model serves the summaries alone while Translate is on Fast', () => {
+  const parts = withUse([part('accurate'), part('llama', 'vulkan')], { ...context, level: 'fast' })
+  expect(parts.map(p => p.users)).toEqual([['Transcribe'], ['Transcribe']])
 })
 
 test('Clean up takes only what nothing uses and what takes room', () => {

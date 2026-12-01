@@ -96,14 +96,13 @@ export function messageAllowed(page: Page, type: string): boolean {
   return full(page) || !APP_ONLY.has(type as ToHost['type'])
 }
 
-/** The settings a page other than the app window may change: the card its reading mode, the tray panel its switches. */
+/** The settings a page other than the app window may change: the tray panel its switches. */
 const PAGE_SETTINGS: Partial<Record<Page, ReadonlySet<string>>> = {
-  card: new Set(['oneAtATime']),
   tray: new Set(['autoFix', 'switchOn', 'layoutBadge', 'trayLayout', 'paused']),
   edge: new Set(['autoFix', 'switchOn', 'layoutBadge', 'paused']),
 }
 
-/** Whether `page` may save this settings patch: the app window any, the card and the tray panel only their own. */
+/** Whether `page` may save this settings patch: the app window any, the tray panel only its own. */
 export function patchAllowed(page: Page, patch: unknown): boolean {
   if (full(page)) return true
   const own = PAGE_SETTINGS[page]

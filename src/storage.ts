@@ -94,8 +94,6 @@ export type UseContext = {
   edit?: boolean
   /** The languages the person uses, by code: Fast's models for them translate, or show the quick draft. */
   languages: readonly string[]
-  /** The natural voice reads (Automatic, or one of its voices picked). */
-  naturalVoice: boolean
   /** The llama.cpp build the language model runs on here. */
   build: 'vulkan' | 'cuda'
   /** The speech model each action uses now, and those kept for the processor should the graphics card fail. */
@@ -108,8 +106,6 @@ function usersOf(p: StoragePart, c: UseContext): string[] | undefined {
   switch (p.id) {
     case 'fast':
       return when(!!p.item && c.languages.includes(p.item), 'Translate')
-    case 'voice':
-      return when(c.naturalVoice, 'Listen')
     case 'accurate':
     case 'most':
       return p.id === c.model ? [...when(c.level === p.id, 'Translate'), 'Transcribe', ...when(!!c.edit, 'Dictate')] : []

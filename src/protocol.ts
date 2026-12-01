@@ -3,8 +3,6 @@
 import type { NoteScope, Passage, Turn } from './ask'
 import type { DictationEntry } from './dictationlog'
 import type { DeviceProfile } from './hardware'
-import type { WordTime } from './kokoro'
-import type { NaturalState } from './natural'
 import type { EdgeStyle, LlmModel, Settings, TranslationLevel } from './settings'
 import type { AccessId, AccessRow } from './access'
 import type { SummaryLength, SummaryTemplate } from './summary'
@@ -17,16 +15,13 @@ import type { Clip } from './cliphistory'
 import type { TranslatorState } from './translator'
 import type { Learned } from './typist'
 
-export type { Choice, DeviceProfile, DictationEntry, Feature, FeaturePlan, NaturalState, Settings, SpeechHealth, SpeechPackState, SpeechPart, SpeechPlan, SpeechResult, WordTime }
+export type { Choice, DeviceProfile, DictationEntry, Feature, FeaturePlan, Settings, SpeechHealth, SpeechPackState, SpeechPart, SpeechPlan, SpeechResult }
 
 /**
- * What the card is for, and where the text came from. To listen to it, in
- * English with its translation under it: `selection` (copied or selected in
- * any program), `screenshot` (read from a snipped piece of the screen). To
- * translate it, shown as it is with its translation, From and To, like
- * DeepL: `translate` (selected), `text` (read from the screen).
+ * What the card is for, and where the text came from: shown as it is with its
+ * translation, From and To, like DeepL: `translate` (selected), `text` (read from the screen).
  */
-export type CardKind = 'selection' | 'screenshot' | 'translate' | 'text' | 'explain' | 'rewrite'
+export type CardKind = 'translate' | 'text' | 'explain' | 'rewrite'
 
 /** The translation under a text shown as it is (a `translate` or `text` card), asked for with `translateText`. */
 export type TextResult =
@@ -49,24 +44,9 @@ export type TextResult =
 /** What kept the local model too slow just now, so Fast translated instead (modelbusy.ts): the graphics card or the processor taken by another program. */
 export type BusyPart = 'card' | 'processor'
 
-/** The card's lower half: the translation, or what keeps it. */
-export type TranslationState =
-  | { status: 'translating' }
-  /** The translator for this language pair is downloading, once. */
-  | { status: 'downloading'; progress: number; size: number }
-  /** `drafts`, `busy`: as a text's (TextResult). */
-  | { status: 'ready'; html: string; drafts?: number; busy?: BusyPart }
-  | { status: 'failed'; message: string }
-
-/**
- * What the card shows. `done`: `html` is the text in English (see render.ts),
- * on top; an English text is done at once, while its translation still comes.
- */
+/** What the card shows. */
 export type CardState =
   | { status: 'reading' }
-  | { status: 'translating' }
-  | { status: 'downloading'; progress: number; size: number }
-  | { status: 'done'; html: string; translation: TranslationState; note?: string }
   /**
    * The translator's text, as it is: `from` is the language it seems to be
    * in and `to` the one it is translated into (codes, out of `languages`,
@@ -84,7 +64,7 @@ export type CardState =
   | { status: 'failed'; message: string }
 
 export type CardView = {
-  /** A new id is a new text: the card scrolls to the top and may read it aloud. */
+  /** A new id is a new text: the card scrolls to the top. */
   id: number
   kind: CardKind
   state: CardState
@@ -95,16 +75,12 @@ export type CardView = {
   level: TranslationLevel
   /** The level's model too slow just now: Fast translates until it is tried again (modelbusy.ts). */
   busy?: BusyPart
-  /** Read the English aloud as soon as the card has it. */
-  autoRead: boolean
   /**
    * The key that called the card, lit in its header (hotkey.ts notation;
    * "Control+C*2" for Ctrl+C pressed twice); none when it came from the tray.
    */
   via?: string
 }
-
-export type ViewConfig = { voice: string; rate: number; oneAtATime: boolean }
 
 /**
  * The app window's places: Home (always first), the five action pages, the person's lists, Settings, Models,
@@ -133,8 +109,6 @@ export type AppTab =
   | 'transcribe'
   | 'keyboard'
   | 'howto'
-
-export type HostVoice = { name: string; lang: string }
 
 /** A keyboard layout Windows has: `id` as settings.ts keeps it ("04090409"), `name` as Windows calls its language. */
 /** One of Windows' layouts: `lang` is its language's code, as the layout fixer's word lists are named. */
@@ -191,12 +165,10 @@ export type AppView = {
   build: string
   /** A run from source, not an installed copy. */
   dev: boolean
-  natural: NaturalState
-  hostVoices: HostVoice[]
   /** The languages a person may name as their own: English name and own name. */
   languages: { name: string; native: string }[]
   /** Each shortcut is registered (false: another program holds it). */
-  keysOk: { snip: boolean; select: boolean; translate: boolean; text: boolean; inPlace: boolean; type: boolean; pause: boolean; window: boolean }
+  keysOk: { translate: boolean; text: boolean; inPlace: boolean; type: boolean; pause: boolean; window: boolean }
   /** What Tyts learned from the person's typing (learning.ts): words fixed always, words of theirs. */
   learned: { alwaysFix: Learned[]; myWords: Learned[] }
   /** A program that runs as administrator was in front lately: its keys never reach Tyts. */
@@ -245,11 +217,11 @@ export type AppView = {
 }
 
 /**
- * A part of what Tyts keeps (storage.ts): Firefox's models and the word dictionaries by language, the natural voice, the
+ * A part of what Tyts keeps (storage.ts): Firefox's models and the word dictionaries by language, the
  * two language models and an older Tyts's, llama.cpp's builds, each speech model, the speech engine's program and its
  * graphics card's and speakers' parts, the person's own things.
  */
-export type StorageId = 'fast' | 'voice' | 'accurate' | 'most' | 'unused' | 'llama' | 'speechModel' | 'speech' | 'gpu' | 'speakers' | 'speakersOld' | 'yours' | 'transcripts'
+export type StorageId = 'fast' | 'accurate' | 'most' | 'unused' | 'llama' | 'speechModel' | 'speech' | 'gpu' | 'speakers' | 'speakersOld' | 'yours' | 'transcripts'
 /**
  * Its place, its bytes, and how many of them are files linked from elsewhere too (a developer's uv cache), which a removal does not free.
  * `item`: the language's code (fast, dict), the speech model's name, the build (llama: vulkan, cuda). `users`: the actions it serves now;
@@ -263,7 +235,7 @@ export type Refused = { id: StorageId; item?: string; why: string }
 /** What the tray's panel shows, sent whole whenever any of it changes. */
 export type TrayView = {
   /** The keys of its commands, hotkey.ts notation ("Control+C*2" for Ctrl+C twice); empty when there is none. */
-  keys: { listenCopied: string; typeToTranslate: string; snipListen: string; snipTranslate: string; switch: string; call: string }
+  keys: { translateCopied: string; typeToTranslate: string; snipTranslate: string; switch: string; call: string }
   /** The quick settings' switches: fixing as one types, the switch key, the badge, the layout in the tray's icon, Tyts paused. */
   autoFix: boolean
   switchOn: boolean
@@ -317,16 +289,11 @@ export type EdgeView = {
 export type EdgeAct = { act: 'dictate' } | { act: 'again' } | { act: 'shot' } | { act: 'paste'; at: string } | { act: 'openCall'; id: string } | { act: 'setup' }
 
 /** What the tray's panel can do; each puts the panel away first. */
-export type TrayCommand = 'listenCopied' | 'translateCopied' | 'typeToTranslate' | 'listenScreen' | 'translateScreen' | 'note' | 'call' | 'transcripts' | 'transcribe' | 'vocabulary' | 'kept' | 'settings' | 'report' | 'open' | 'quit' | 'awake'
+export type TrayCommand = 'translateCopied' | 'typeToTranslate' | 'translateScreen' | 'note' | 'call' | 'transcripts' | 'transcribe' | 'vocabulary' | 'kept' | 'settings' | 'report' | 'open' | 'quit' | 'awake'
 
 export type ToView =
   /** `maximized`: the card fills the screen's work area (and stays, pinned, until closed or restored). */
-  | { type: 'card'; card: CardView; config: ViewConfig; pinned: boolean; maximized: boolean }
-  /** `platform` is Node's name for the system (win32, darwin, linux), for the steps to add a voice. */
-  | { type: 'hostVoices'; voices: HostVoice[]; canSpeak: boolean; platform: string }
-  | { type: 'progress'; id: number; pos: number; len: number }
-  | { type: 'speakDone'; id: number }
-  | { type: 'stop' }
+  | { type: 'card'; card: CardView; pinned: boolean; maximized: boolean }
   /** The app window's whole state. */
   | { type: 'app'; view: AppView }
   /** Show this tab of the app window (the tray's "About Tyts…"). */
@@ -366,10 +333,6 @@ export type ToView =
   | { type: 'barPointer'; x: number; y: number }
   /** A click on the bar there (CSS pixels): the keyboard thread kept it from every window, the page finds the button. */
   | { type: 'barClick'; x: number; y: number }
-  | { type: 'natural'; state: NaturalState }
-  /** One sentence of reading `id` in the natural voice: 24 kHz audio and when each of its words is spoken. */
-  | { type: 'naturalAudio'; id: number; index: number; samples: Float32Array; words: WordTime[] }
-  | { type: 'naturalFailed'; id: number; message: string }
 
 /** What a dictated phrase becomes: typed where the cursor is, typed in English, or a note in the knowledge base. */
 export type DictationMode = 'type' | 'english' | 'note'
@@ -382,16 +345,6 @@ export type BarView = { phase: 'dot' | 'pill' | 'list'; row: { id: string; label
 
 export type ToHost =
   | { type: 'ready' }
-  | { type: 'speak'; id: number; items: string[]; lang: string; separator: string }
-  /** Reads `items` in a natural voice; `naturalAt` says which of them started playing, so the next ones get made. */
-  /** `ahead`: sentences to make after `items` and keep, not to read (what a step forward will want). */
-  | { type: 'speakNatural'; id: number; items: string[]; voice: string; rate: number; ahead?: string[] }
-  | { type: 'naturalAt'; id: number; index: number }
-  | { type: 'downloadNatural' }
-  /** The person closed the offer of the natural voice. */
-  | { type: 'dismissNatural' }
-  | { type: 'stop' }
-  | { type: 'openSpeechSettings' }
   /** Windows Settings → Language, where text recognition for a language is added. */
   | { type: 'openLanguageSettings' }
   /** The card's content is this tall, in CSS pixels; the window follows. */

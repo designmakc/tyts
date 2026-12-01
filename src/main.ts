@@ -1,15 +1,12 @@
 // Tyts's main process. It lives in the tray and waits for a text:
-//   - Ctrl+C twice in any program, or the listen key: the selected text;
-//   - the snip key (Ctrl+Alt+S): Windows' own snipping overlay opens, and the
+//   - Ctrl+C twice in any program, or the translate key: the selected text;
+//   - the screen key (Ctrl+Alt+T): Windows' own snipping overlay opens, and the
 //     piece of the screen it puts on the clipboard is read with the OCR built
 //     into Windows.
 // The text is translated offline and shown in the card, a small window by the
-// pointer: the text in English on top, read aloud by the natural voice or a
-// system one, and its translation under it. Closing the card silences it.
-// The translate keys (the selection, Ctrl+Alt+T for a piece of the screen)
-// show the same card as a translator instead: the text as it is and its
-// translation, from the language it is in into the person's own (from theirs
-// into English), the two languages to change or swap.
+// pointer, a translator: the text as it is and its translation, from the
+// language it is in into the person's own (from theirs into English), the
+// two languages to change or swap.
 //
 // The app window (media/app.html) holds the
 // settings and how to use; the tray menu has the quick switches. The keyboard
@@ -22,7 +19,6 @@
 //   dictation.json  the phrases dictated lately, 30 days at most (dictationlog.ts)
 //   translations.json  the texts translated lately, 30 days at most (translationlog.ts)
 //   learning.json   what the layout fixer learned from the person's typing (learning.ts)
-//   voice\          the natural voice, downloaded on request
 //   models\         the translator's models, one folder per language pair
 //   speech.json     the speech engine's settings (engine/settings.py), speech.log
 // %LOCALAPPDATA%\Tyts\speech\   the speech engine's Python, packages and models
@@ -66,7 +62,7 @@ import { COPY_TWICE, hotkeyLabel, isAccelerator, onMac } from './hotkey'
 import { setUiLanguage, t } from './i18n'
 import { engineMessage } from './i18n/engine'
 import { FIX_LANGUAGES, KeyboardHelper, keyboardLayouts } from './keyboard'
-import { cardMemoryFree, cardMemoryUsed, driveOf, freeMb, loadModelSpeeds, loadVoiceSpeed, median, nextModelSpeed, nextVoiceSpeed, saveModelSpeeds, saveVoiceSpeed, type ModelSpeeds, type VoiceSpeed } from './device'
+import { cardMemoryFree, cardMemoryUsed, driveOf, freeMb, loadModelSpeeds, median, nextModelSpeed, saveModelSpeeds, type ModelSpeeds } from './device'
 import { defaultNative, findLanguage, langCode, scriptFor } from './languages'
 import { convertText, layoutsAfter, nextLayout, sourceLayout, type KeyTable } from './layoutfix'
 import { LearnStore } from './learning'
@@ -77,7 +73,6 @@ import { BUSY_MS, busyName, slowAfter, tryAgain, type ModelBusy } from './modelb
 import { cardRoom, sharedReading } from './resources'
 import { log, logTo } from './log'
 import { setMacLogin } from './loginmac'
-import { NATURAL_PREFIX, systemVoiceName, type NaturalState } from './natural'
 import { recognize, recognizeMac } from './ocr'
 import { pickLines } from './ocrpick'
 import { paragraphsOf } from './ocrtext'
@@ -86,42 +81,34 @@ import { createRewriter, REWRITE_MOST_CHARS, type Rewriter, type RewriteStyle } 
 import { TytsMenu } from './menuwindow'
 import { SelectionBar, type BarSelection } from './barwindow'
 import { placeByTray, placeNear, resize, type Point } from './placement'
-import type { AppTab, AppView, BusyPart, EdgeView, CardKind, CardState, DictationMode, HostCall, HostVoice, Refused, StorageId, StorageView, TextResult, ToHost, ToView, TranslationState, TrayCommand, TrayView, ViewConfig } from './protocol'
-import { draftsIn, englishHtml, textOutHtml, translationHtml } from './render'
+import type { AppTab, AppView, BusyPart, EdgeView, CardKind, CardState, DictationMode, HostCall, Refused, StorageId, StorageView, TextResult, ToHost, ToView, TrayCommand, TrayView } from './protocol'
+import { draftsIn, textOutHtml } from './render'
 import { issueUrl, mailUrl, makeReport, namesHere, reportName, type ReportFacts } from './report'
 import { addKept, CARD_WIDTH, DEFAULTS, keptForm, LEVEL_NAMES, myLanguages, normalize, resetAll, SUMMARY_OWN_MAX, TARGET, type LlmModel, type Settings, type TranslationLevel } from './settings'
-import { Speaker, listHostVoices } from './speech'
 import { SpeechHost } from './speechhost'
 import { minutes as minutesText, MODELS as SPEECH_MODELS } from './speechplan'
 import { SPEECH_PORT } from './speechservice'
 import { recommendedModels } from './setup'
 import { cleanable, measureParts, partPackages, speechModelDir, splitSpeech, withUse, type Place, type UseContext } from './storage'
 import { leftoverPackages } from './speechpack'
-import { NaturalSpeaker } from './synth'
 import { system32 } from './system32'
 import {
   drafted,
   cutLong,
-  englishReady,
   languageOf,
   plainText,
-  splitText,
   targetFor,
   throughEnglish,
-  translateLines,
   translatePairs,
   translatePlain,
   type LanguageWords,
-  type Line,
   type TextLine,
   type Translate,
 } from './translate'
 import { TranslationLog } from './translationlog'
 import { ClipHistory, PINS_MOST, clipLine } from './cliphistory'
 import type { Translator } from './translator'
-import manifest from './voice-manifest.json'
 import { vocabularyFor } from './vocabulary'
-import { VoiceStore, type VoiceManifest } from './voicestore'
 import { focus, focusedElement, focusedIsPassword, release, saysNothingSelected, selectedText } from './uia'
 import { ctrlHeld, handleOf, inFront, keysLetGo, macConcealed, pressCopy, pressPaste, pressSelectBack, watchClipboard, watchRendering } from './winclip'
 import {
@@ -142,8 +129,6 @@ const CARD_MIN = 96
 const CARD_AUTO_SHARE = 0.7
 /** The offline translator takes a few hundred ms a sentence: a longer text is cut. */
 const MAX_TEXT_CHARS = 6000
-/** Said on a card whose text was longer: the end stays as it is (a function, as `t` is the translator's name inside the flows below). */
-const longTextNote = () => t('card.longText')
 /** How long after the snip shortcut a picture on the clipboard counts as the snip. */
 const SNIP_WAIT_MS = 120_000
 /** Programs put a copy on the clipboard in steps; it is read once they are done. */
@@ -177,7 +162,7 @@ const TRAY_REOPEN_MS = 300
 /** Ctrl+C pressed twice, a key of an action on the selection (settings.ts COPY_TWICE_KEYS), as a card's header draws it too. */
 const DOUBLE_COPY = COPY_TWICE
 /** The settings that are keys of actions. */
-const ACTION_KEYS: readonly (keyof Settings)[] = ['menuKey', 'clipboardKey', 'selectKey', 'snipKey', 'translateKey', 'textKey', 'inPlaceKey', 'typeKey', 'switchKey', 'fixKey', 'pauseKey', 'windowKey']
+const ACTION_KEYS: readonly (keyof Settings)[] = ['menuKey', 'clipboardKey', 'translateKey', 'textKey', 'inPlaceKey', 'typeKey', 'switchKey', 'fixKey', 'pauseKey', 'windowKey']
 /** The settings the keyboard thread is given (besides the keys). */
 const KEYBOARD_SETTINGS: readonly (keyof Settings)[] = [
   'layouts',
@@ -261,10 +246,8 @@ let shownAt = 0
 /** The card on screen; a newer text replaces it. */
 let seq = 0
 let shown: { id: number; kind: CardKind; state: CardState; via?: string } | undefined
-let last: { id: number; text: string; kind: CardKind; note?: string } | undefined
 let snipSince = 0
-/** What the snip is for: the card to listen to, or the translator; the key that asked for it. */
-let snipFor: Purpose = 'listen'
+/** The key that asked for the snip. */
 let snipVia: string | undefined
 /** Tyts is using the clipboard itself (converting a selection, pasting, putting it back): its changes are no requests. */
 let clipboardBusy = false
@@ -281,7 +264,6 @@ function clipboardOwner(): bigint {
 /** Its last write is announced a moment later, until then. */
 let ownClipboardUntil = 0
 let stopWatching: (() => void) | undefined
-let hostVoices: HostVoice[] | undefined
 const copies = new DoubleCopy()
 let appWin: BrowserWindow | undefined
 let appReady = false
@@ -290,7 +272,7 @@ let callsWin: BrowserWindow | undefined
 let callsReady = false
 let pendingCall: string | undefined
 let quitting = false
-let keysOk = { snip: true, select: true, translate: true, text: true, inPlace: true, type: true, pause: true, window: true }
+let keysOk = { translate: true, text: true, inPlace: true, type: true, pause: true, window: true }
 let speechKeysOk = { dictate: true, note: true, english: true, again: true, meeting: true, shot: true }
 let speech: SpeechHost
 let dictation: Dictation
@@ -437,10 +419,6 @@ function rememberUiLanguage(): void {
   execFile(system32('reg.exe'), ['add', 'HKCU\\Software\\Tyts', '/v', 'UiLanguage', '/d', settings.uiLanguage, '/f'], { windowsHide: true, timeout: 5000 }, () => undefined)
 }
 
-function config(): ViewConfig {
-  return { voice: settings.voice, rate: settings.rate, oneAtATime: settings.oneAtATime }
-}
-
 /** What a window shows before its page paints: the card's and the badge's surface, the app window's and the tray's ground (theme.css). */
 const cardColor = () => (nativeTheme.shouldUseDarkColors ? '#242120' : '#fbfaf9')
 const appColor = () => (nativeTheme.shouldUseDarkColors ? '#1a1817' : '#f4f2f1')
@@ -516,59 +494,7 @@ function applyColors(): void {
   // The dictation badge needs nothing: its page draws its ground and edge, and follows the theme itself.
 }
 
-// ---------------------------------------------------------------- speech
-
-let speaker: Speaker
-let natural: NaturalSpeaker
-let voiceStore: VoiceStore
-
-function setUpSpeech(): void {
-  speaker = new Speaker({
-    progress: (id, pos, len) => post({ type: 'progress', id, pos, len }),
-    done: id => post({ type: 'speakDone', id }),
-  })
-  voiceStore = new VoiceStore({
-    manifest: manifest as VoiceManifest,
-    root: downloads('voice'),
-    platform: process.platform,
-    arch: process.arch,
-    open: url => openStream(url),
-    onChange: () => {
-      post({ type: 'natural', state: naturalState() })
-      refreshTray()
-      postApp()
-    },
-  })
-  voiceSpeed = loadVoiceSpeed(deviceFile())
-  natural = new NaturalSpeaker(
-    unpacked('dist', 'voice-worker.js'),
-    () => voiceStore.paths,
-    {
-      audio: (id, index, samples, words) => post({ type: 'naturalAudio', id, index, samples, words }),
-      failed: (id, message) => post({ type: 'naturalFailed', id, message }),
-      phonemes: () => undefined,
-      made: (took, seconds) => voiceMade(took, seconds),
-    },
-    // The physical cores, once Windows has said them (speech.probe); half the threads until then.
-    { threads: () => (speech?.profile.at ? speech.profile.cpu.cores : undefined) },
-  )
-}
-
 const deviceFile = () => path.join(userDir(), 'device.json')
-/** How fast the natural voice makes speech on this computer, measured while it reads. */
-let voiceSpeed: VoiceSpeed | undefined
-/** Shown once a few sentences were made, so one slow start does not decide. */
-const VOICE_SURE_AFTER = 3
-
-function voiceMade(took: number, seconds: number): void {
-  const before = naturalState().rtf
-  voiceSpeed = nextVoiceSpeed(voiceSpeed, took, seconds)
-  if (voiceSpeed && voiceSpeed.n % 5 === 0) saveVoiceSpeed(deviceFile(), voiceSpeed)
-  const after = naturalState().rtf
-  // The window learns of it when it first shows, and when the voice crosses being slower than it plays.
-  if (before === undefined ? after !== undefined : (before > 1) !== ((after ?? 0) > 1)) postApp()
-}
-
 /** How fast each local model translates on this computer, measured on real use. */
 let modelSpeeds: ModelSpeeds = {}
 /** Shown once a few were timed. */
@@ -593,11 +519,6 @@ function modelSpeedView(): AppView['modelSpeed'] {
   return out
 }
 
-function naturalState(): NaturalState {
-  const rtf = voiceSpeed && voiceSpeed.n >= VOICE_SURE_AFTER ? Math.round(voiceSpeed.rtf * 100) / 100 : undefined
-  return { ...voiceStore.state, dismissed: settings.naturalDismissed, ...(rtf !== undefined ? { rtf } : {}) }
-}
-
 /** A translator's models for the person's language downloaded ahead of their first use; the window follows it at most four times a second. */
 function prepareTranslator(t: Translator): void {
   let last = 0
@@ -609,11 +530,6 @@ function prepareTranslator(t: Translator): void {
     })
     .catch(error => console.warn('Tyts: the translator did not download', error))
     .finally(() => postApp())
-}
-
-function stopSpeaking(): void {
-  speaker.stop()
-  natural.stop()
 }
 
 /** A backup (backup.ts): the settings and everything the person made here, one file to keep or to take to another computer. */
@@ -855,7 +771,7 @@ function post(message: ToView): void {
 }
 
 /** What a text is picked for: the card that reads its English aloud, the translator, or its translation pasted over it. */
-type Purpose = 'listen' | 'translate' | 'inPlace' | 'rewrite'
+type Purpose = 'translate' | 'inPlace' | 'rewrite'
 
 let languageWordsRead: LanguageWords | undefined
 /** The words that tell a text's language, read once. */
@@ -942,7 +858,6 @@ function storagePlaces(): Place[] {
   const transcripts = speech?.service.health?.dataDir
   return [
     ...namesIn(fast).map((code): Place => ({ id: 'fast', item: code, path: path.join(fast, code) })),
-    { id: 'voice', path: downloads('voice') },
     { id: 'accurate', path: models.model('accurate') },
     { id: 'most', path: models.model('most') },
     { id: 'unused', path: path.join(translate, 'models'), only: llmFiles.unused() },
@@ -1005,7 +920,6 @@ function useContext(): UseContext {
     model: settings.model,
     edit: settings.dictateEdit,
     languages: myLanguages(settings),
-    naturalVoice: settings.voice === '' || settings.voice.startsWith(NATURAL_PREFIX),
     build: translationAdvice(speech.profile)[settings.model].cuda ? 'cuda' : 'vulkan',
     speech: { dictation: plan.dictation.chosen.model, transcripts: plan.transcripts.chosen.model, reserve: { dictation: other?.dictation.model, transcripts: other?.transcripts.model } },
   }
@@ -1034,10 +948,6 @@ async function removeStored(id: StorageId, item?: string): Promise<void> {
       for (const code of codes) fs.rmSync(path.join(downloads('models'), code), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
       return
     }
-    case 'voice':
-      natural.dispose()
-      voiceStore.remove()
-      return
     case 'accurate':
     case 'most':
       // Fast translates in its place.
@@ -1092,7 +1002,6 @@ function useRecommended(): void {
   if (Object.keys(advice.patch).length) saveSettings(advice.patch)
   if ('translationLevel' in advice.patch) prepareTranslator(activeTranslator())
   if (advice.model && settings.translationLevel === 'fast') prepareModel()
-  if (advice.natural) voiceStore.download().catch(error => console.warn('Tyts: the natural voice did not download', error))
   if (advice.parts.length)
     speech.install(advice.parts).then(
       () => (registerShortcuts(), applyKeyboard()),
@@ -1108,8 +1017,6 @@ function appView(): AppView {
     version: app.getVersion(),
     build: buildText(),
     dev: !app.isPackaged,
-    natural: naturalState(),
-    hostVoices: hostVoices ?? [],
     languages: NATIVES.map(code => findLanguage(code))
       .filter(l => l !== undefined)
       .map(l => ({ name: l.name, native: l.native })),
@@ -1330,8 +1237,7 @@ function postCard(): void {
   if (!shown) return
   post({
     type: 'card',
-    card: { ...shown, target: TARGET, native: settings.native, level: settings.translationLevel, ...busySpell(), autoRead: settings.autoRead },
-    config: config(),
+    card: { ...shown, target: TARGET, native: settings.native, level: settings.translationLevel, ...busySpell() },
     pinned,
     maximized: !!maximizedFrom,
   })
@@ -1341,7 +1247,6 @@ function postCard(): void {
 function openCard(kind: CardKind, state: CardState, at: Point, via?: string): number {
   const id = ++seq
   shown = { id, kind, state, ...(via ? { via } : {}) }
-  stopSpeaking()
   postCard()
   const win = card
   if (!win) return id
@@ -1370,9 +1275,6 @@ function hideCard(): void {
   // A translation the translator holds as it closes is kept for the Translate page.
   const state = shown?.state
   if (state?.status === 'text' && state.result.status === 'ready' && !state.result.drafts && card?.isVisible()) logTranslation(state.text, state.result.text, state.result.from, state.result.to)
-  stopSpeaking()
-  // The card plays the natural voice's audio, and its own voices, itself: they stop there.
-  post({ type: 'stop' })
   pinned = false
   card?.hide()
   // The next card opens at its usual size.
@@ -1569,32 +1471,6 @@ function onMessage(message: ToHost, page: Page): void {
     case 'ready':
       cardReady = true
       postCard()
-      post({ type: 'natural', state: naturalState() })
-      void sendHostVoices()
-      return
-    case 'speak':
-      natural.stop()
-      speaker.speak(message.id, message.items.join(message.separator), message.lang, systemVoiceName(settings.voice), settings.rate)
-      return
-    case 'speakNatural':
-      speaker.stop()
-      natural.speak(message.id, message.items, message.voice, message.rate, message.ahead)
-      return
-    case 'naturalAt':
-      natural.at(message.id, message.index)
-      return
-    case 'downloadNatural':
-      voiceStore.download().catch(error => console.warn('Tyts: the natural voice did not download', error))
-      return
-    case 'dismissNatural':
-      saveSettings({ naturalDismissed: true })
-      post({ type: 'natural', state: naturalState() })
-      return
-    case 'stop':
-      stopSpeaking()
-      return
-    case 'openSpeechSettings':
-      void shell.openExternal('ms-settings:speech')
       return
     case 'openLanguageSettings':
       void shell.openExternal('ms-settings:regionlanguage')
@@ -1611,13 +1487,9 @@ function onMessage(message: ToHost, page: Page): void {
     case 'close':
       closeCard().catch(error => console.warn('Tyts: could not give the keyboard back', error))
       return
-    case 'retry':
-      if (last && shown?.id === last.id) void translateInto(last.id, last.text, last.kind, last.note)
-      return
     case 'waitForModel':
       if (shown?.id !== message.id) return
       if (shown.state.status === 'text') void translateTextCard(message.id, shown.state.text, shown.state.from, shown.state.to, true)
-      else if (last?.id === message.id) void translateInto(last.id, last.text, last.kind, last.note, true)
       return
     case 'translateText':
       void translateTextCard(message.id, message.text, message.from, message.to)
@@ -1768,15 +1640,6 @@ function onMessage(message: ToHost, page: Page): void {
       runTrayCommand(message.command)
       return
   }
-}
-
-async function sendHostVoices(): Promise<void> {
-  if (!hostVoices) {
-    hostVoices = await listHostVoices()
-    refreshTray()
-    postApp()
-  }
-  post({ type: 'hostVoices', voices: hostVoices, canSpeak: Speaker.canSpeak(), platform: process.platform })
 }
 
 // ---------------------------------------------------------------- translating
@@ -1951,51 +1814,6 @@ function every(ms: number, send: () => void): { ask(): void; cancel(): void } {
 }
 
 /**
- * Translates `text` into card `id`: the translator's download first, the
- * first time. An English text is shown, and read, at once, its translation
- * coming in under it; a text in the person's language waits for its English.
- */
-async function translateInto(id: number, text: string, kind: CardKind, note?: string, wait = false): Promise<void> {
-  last = { id, text, kind, ...(note ? { note } : {}) }
-  const native = langCode(settings.native)
-  const long = cutLong(text, MAX_TEXT_CHARS)
-  const split = splitText(long.head, settings.native)
-  const notes = [note, long.rest ? longTextNote() : undefined].filter(Boolean)
-  const noted = notes.length ? { note: notes.join(' ') } : {}
-  const early = englishReady(split) ? englishHtml(split.lines) : undefined
-  const pending = (translation: Exclude<TranslationState, { status: 'ready' }>) =>
-    setState(id, early ? { status: 'done', html: early, translation, ...noted } : translation)
-  const job = translationJob([native], wait)
-  const { t } = job
-  try {
-    pending({ status: 'translating' })
-    if (t.state(native).status !== 'ready') {
-      await t.prepare(native, s => {
-        if (s.status === 'downloading') pending({ status: 'downloading', progress: s.progress, size: s.size })
-      })
-      pending({ status: 'translating' })
-    }
-    let now: Line[] = []
-    const ready = (lines: Line[]): CardState => ({ status: 'done', html: englishHtml(lines), translation: { status: 'ready', html: translationHtml(lines), drafts: draftsIn(lines), ...busyOf(job) }, ...noted })
-    const update = every(UPDATE_MS, () => setState(id, ready(now)))
-    try {
-      const lines = await translateLines(split, settings.native, job.translate, lines => ((now = lines), update.ask()))
-      update.cancel()
-      setState(id, ready(lines))
-    } finally {
-      update.cancel()
-    }
-  } catch (error) {
-    pending({ status: 'failed', message: messageOf(error) })
-  }
-}
-
-function translateText(text: string, kind: CardKind, at: Point, via?: string): void {
-  const id = openCard(kind, { status: 'translating' }, at, via)
-  void translateInto(id, text, kind)
-}
-
-/**
  * Reads a snipped picture with Windows OCR into card `id`: the text, and
  * whether Windows lacked the person's language (an English engine reads
  * Cyrillic or Greek letters as Latin look-alikes); undefined when there is no
@@ -2023,21 +1841,6 @@ function ocrRead(file: string): ReturnType<typeof recognize> {
   return process.platform === 'darwin'
     ? recognizeMac(unpacked('vendor', 'ocr-mac'), file, native)
     : recognize(file, [...new Set([native, ...settings.languages, 'en'].filter(Boolean))])
-}
-
-/** Reads a snipped picture with Windows OCR, then translates what it says. */
-async function readScreenshot(png: Buffer, via?: string): Promise<void> {
-  const id = openCard('screenshot', { status: 'reading' }, screen.getCursorScreenPoint(), via)
-  try {
-    const read = await recognizeSnip(id, png)
-    if (!read) return
-    const note = read.misread
-      ? `Windows has no text recognition for ${settings.native}, so ${settings.native} words may come out wrong. Add it in Settings → Language.`
-      : undefined
-    await translateInto(id, read.text, 'screenshot', note)
-  } catch (error) {
-    setState(id, { status: 'failed', message: messageOf(error) })
-  }
 }
 
 /** The translator's state of a text: from the language it seems to be in, into the person's own (from theirs, into English). */
@@ -2292,21 +2095,20 @@ function prepareModel(): void {
     .finally(() => (postApp(), remeasure()))
 }
 
-/** Opens Windows' snipping overlay; the text of the picture it puts on the clipboard is shown to listen to, or translated. */
-function snip(purpose: Purpose = 'listen', via?: string): void {
+/** Opens Windows' snipping overlay; the text of the picture it puts on the clipboard is translated. */
+function snip(via?: string): void {
   hideCard()
-  warmModel(purpose)
-  snipFor = purpose
+  warmModel('translate')
   snipVia = via
   snipSince = Date.now()
-  if (process.platform === 'darwin') return snipMac(purpose, via)
+  if (process.platform === 'darwin') return snipMac(via)
   // The snip lands on the clipboard: what the person had there goes back once it is read.
   clipGuard.hold()
   void shell.openExternal('ms-screenclip:')
 }
 
 /** On a Mac: macOS' own selection (as Cmd+Shift+4) into a file, then read as a Windows snip is. Esc leaves no file. */
-function snipMac(purpose: Purpose, via?: string): void {
+function snipMac(via?: string): void {
   const file = path.join(app.getPath('temp'), `tyts-snip-${process.pid}.png`)
   fs.rmSync(file, { force: true })
   execFile('screencapture', ['-i', '-x', file], () => {
@@ -2314,7 +2116,7 @@ function snipMac(purpose: Purpose, via?: string): void {
     if (!fs.existsSync(file)) return
     const png = fs.readFileSync(file)
     fs.rmSync(file, { force: true })
-    void (purpose === 'translate' ? readScreenText(png, via) : readScreenshot(png, via))
+    void readScreenText(png, via)
   })
 }
 
@@ -2324,13 +2126,13 @@ function endSnip(): void {
   clipGuard.drop()
 }
 
-/** Shows a picked text by the pointer: the card to listen to, or the translator; `window`: where it was selected (`field`, the field in it), or pastes its translation over it. */
+/** Shows a picked text by the pointer in the translator; `window`: where it was selected (`field`, the field in it), or pastes its translation over it. */
 function showText(text: string, purpose: Purpose, at: Point, window?: bigint, via?: string, field?: unknown): void {
   if (purpose === 'translate') return translateWindow(text, at, window, via, field)
   releaseField(field)
   if (purpose === 'rewrite') return void rewriteSelection(text, rewriteStyle, at, window, via)
   if (purpose === 'inPlace' && window) void translateInPlace(text, at, window, via)
-  else translateText(text, 'selection', at, via)
+  else translateWindow(text, at, window, via)
 }
 
 async function useClipboard(purpose: Purpose): Promise<void> {
@@ -2597,7 +2399,7 @@ function onClipboardChange(): void {
     const { at, purpose, window, field, via } = copyWanted
     log(`copy: came in ${now - copyWanted.since} ms from ${copyWanted.exe}`)
     copyWanted = undefined
-    // A password manager's copy (marked "do not watch") is neither shown nor read aloud.
+    // A password manager's copy (marked "do not watch") is not shown.
     const secret = privateCopy()
     afterSettling(async () => {
       // The copy Tyts pressed: taken back once read.
@@ -2630,7 +2432,7 @@ function onClipboardChange(): void {
       // The picture is read; what the person had goes back.
       clipGuard.claim()
       await clipGuard.putBack()
-      await (snipFor === 'translate' ? readScreenText(png, snipVia) : readScreenshot(png, snipVia))
+      await readScreenText(png, snipVia)
     })
     return
   }
@@ -2673,7 +2475,6 @@ function openClips(): void {
 
 /** The action on the selection whose key is Ctrl+C twice, if one has it (one at most: the settings keep a key for one use). */
 function copyTwicePurpose(): Purpose | undefined {
-  if (settings.selectKey === DOUBLE_COPY) return 'listen'
   if (settings.translateKey === DOUBLE_COPY) return 'translate'
   if (settings.inPlaceKey === DOUBLE_COPY) return 'inPlace'
   return undefined
@@ -2689,7 +2490,7 @@ function doubleCopyChange(now: number, ctrl: boolean): void {
   warmModel(purpose)
   const at = screen.getCursorScreenPoint()
   // Paste and Translate in place go back to the window copied from (and the translator's to its field), as the selection keys do.
-  const window = purpose === 'listen' ? undefined : foreground().hwnd
+  const window = foreground().hwnd
   const field = purpose === 'translate' ? focusedField() : undefined
   afterSettling(async () => {
     const text = (await clipboard.readText()).trim()
@@ -2719,7 +2520,7 @@ async function macSelection(purpose: Purpose, via?: string, nothing?: () => void
   macOwnWrites(150)
   await new Promise(resolve => setTimeout(resolve, 150))
   const text = (await clipboard.readText()).trim()
-  if (text) return showText(text, purpose === 'inPlace' ? 'listen' : purpose, at, undefined, via)
+  if (text) return showText(text, purpose, at, undefined, via)
   clipboard.writeText(before)
   if (nothing) nothing()
   else tray?.displayBalloon({ title: t('app.name'), content: t('main.nothingCopied') })
@@ -2757,12 +2558,10 @@ function runMenu(action: MenuAction): void {
   switch (action) {
     case 'translate':
       return selection('translate', via, () => typeInto(via))
-    case 'listen':
-      return selection('listen', via, () => keyboard.say(t('menu.nothingToRead'), NOTHING_SAY_MS))
     case 'inPlace':
       return selection('inPlace', via, () => keyboard.say(t('menu.nothingToReplace'), NOTHING_SAY_MS))
     case 'screen':
-      return snip('translate', via)
+      return snip(via)
     case 'dictate':
       return dictation.press('type', via)
     case 'english':
@@ -2849,15 +2648,13 @@ function registerShortcuts(): void {
   }
   // Paused: no key but the pause key, and none is "taken".
   if (settings.paused) {
-    keysOk = { snip: true, select: true, translate: true, text: true, inPlace: true, type: true, pause: register(settings.pauseKey, togglePause), window: true }
+    keysOk = { translate: true, text: true, inPlace: true, type: true, pause: register(settings.pauseKey, togglePause), window: true }
     speechKeysOk = { dictate: true, english: true, note: true, again: true, meeting: true, shot: true }
     return
   }
   keysOk = {
-    snip: register(settings.snipKey, () => snip('listen', settings.snipKey)),
-    select: register(settings.selectKey, () => selection('listen', settings.selectKey)),
     translate: register(settings.translateKey, () => selection('translate', settings.translateKey)),
-    text: register(settings.textKey, () => snip('translate', settings.textKey)),
+    text: register(settings.textKey, () => snip(settings.textKey)),
     inPlace: register(settings.inPlaceKey, () => selection('inPlace', settings.inPlaceKey)),
     type: register(settings.typeKey, () => typeInto(settings.typeKey)),
     pause: register(settings.pauseKey, togglePause),
@@ -2868,8 +2665,7 @@ function registerShortcuts(): void {
   if (onMac) {
     // The menu key is the keyboard thread's on Windows; a Mac has none.
     register(settings.menuKey, menuPressed)
-    // ponytail: Cmd+Shift+L and Cmd+Shift+Y stand in for keys left empty, unchecked against the person's other keys
-    if (!settings.selectKey) register('Control+Shift+L', () => selection('listen'))
+    // ponytail: Cmd+Shift+Y stands in for a key left empty, unchecked against the person's other keys
     if (!settings.translateKey) register('Control+Shift+Y', () => selection('translate'))
   }
   // Dictate's keys mean nothing before the engine is there; then each starts and stops a phrase.
@@ -2887,8 +2683,6 @@ function registerShortcuts(): void {
     shot: speech?.installed && settings.shotKey ? isAccelerator(settings.shotKey) && register(settings.shotKey, () => capture?.shot()) : true,
   }
   const taken = [
-    !keysOk.snip && settings.snipKey,
-    !keysOk.select && settings.selectKey,
     !keysOk.translate && settings.translateKey,
     !keysOk.text && settings.textKey,
     !keysOk.inPlace && settings.inPlaceKey,
@@ -3371,9 +3165,8 @@ function keyLabel(hotkey: string): string {
 function trayView(): TrayView {
   return {
     keys: {
-      listenCopied: settings.selectKey,
+      translateCopied: settings.translateKey,
       typeToTranslate: settings.typeKey,
-      snipListen: settings.snipKey,
       snipTranslate: settings.textKey,
       switch: settings.switchKey,
       call: settings.meetingKey,
@@ -3711,9 +3504,8 @@ async function layoutIcon(short: string, caps: boolean, dark: boolean): Promise<
 function tooltip(): string {
   if (recordingNow()) return t('tray.tipRecording')
   if (settings.paused) return t('tray.tipPaused')
-  const listen = settings.selectKey ? t('tray.tipListen', { keys: keyLabel(settings.selectKey) }) : ''
   const translate = settings.translateKey ? t('tray.tipTranslate', { key: keyLabel(settings.translateKey) }) : ''
-  return [t('app.name'), awake.on ? t('tray.tipAwake') : '', listen, translate].filter(Boolean).join(' · ')
+  return [t('app.name'), awake.on ? t('tray.tipAwake') : '', translate].filter(Boolean).join(' · ')
 }
 
 /** The tray's pictures (scripts/icons.mjs): the duck for a light or a dark taskbar, faded while paused, and the red dot while recording. */
@@ -3823,20 +3615,14 @@ function typeInto(via?: string): void {
 
 function runTrayCommand(command: TrayCommand): void {
   switch (command) {
-    case 'listenCopied':
-      afterSettling(() => useClipboard('listen'))
-      return
     case 'translateCopied':
       afterSettling(() => useClipboard('translate'))
       return
     case 'typeToTranslate':
       typeInto()
       return
-    case 'listenScreen':
-      snip('listen')
-      return
     case 'translateScreen':
-      snip('translate')
+      snip()
       return
     case 'note':
       // A note, not typing: the panel took the focus, so there is no cursor to type at.
@@ -3892,25 +3678,16 @@ function awakeLeft(): string {
 }
 
 /**
- * For a mouse button or a launcher: `Tyts --clipboard` listens to the
- * copied text and `--translate` translates it; `--snip` snips to listen,
- * `--text` to translate; `--calls` opens the calls window. True when the arguments held one.
+ * For a mouse button or a launcher: `Tyts --translate` translates the
+ * copied text, `--text` a piece of the screen; `--calls` opens the calls window. True when the arguments held one.
  */
 function runCommand(argv: readonly string[]): boolean {
-  if (argv.includes('--clipboard')) {
-    afterSettling(() => useClipboard('listen'))
-    return true
-  }
   if (argv.includes('--translate')) {
     afterSettling(() => useClipboard('translate'))
     return true
   }
-  if (argv.includes('--snip')) {
-    snip()
-    return true
-  }
   if (argv.includes('--text')) {
-    snip('translate')
+    snip()
     return true
   }
   // A launcher's (or a Dock menu's) way to the calls window.
@@ -4168,7 +3945,6 @@ function start(): void {
     refreshTray()
   })
   applyLoginItem()
-  setUpSpeech()
   dictationLog = new DictationLog(path.join(userDir(), 'dictation.json'))
   translationLog = new TranslationLog(path.join(userDir(), 'translations.json'))
   clips = new ClipHistory(path.join(userDir(), 'clips.json'))
@@ -4248,15 +4024,13 @@ function start(): void {
       else if (action === 'note') dictation.press('note', settings.noteKey)
       else if (action === 'again') dictation.typeAgain()
       else if (action === 'meeting') toggleCall()
-      else if (action === 'select') selection('listen', settings.selectKey)
       else if (action === 'translate') selection('translate', settings.translateKey)
       else if (action === 'inPlace') selection('inPlace', settings.inPlaceKey)
       else if (action === 'type') typeInto(settings.typeKey)
-      else if (action === 'text') snip('translate', settings.textKey)
+      else if (action === 'text') snip(settings.textKey)
       else if (action === 'window') openApp()
       else if (action === 'menu') menuPressed()
       else if (action === 'clipboard') openClips()
-      else snip('listen', settings.snipKey)
     },
     hotkeyUp: () => dictation.release(),
     app: (exe, elevated) => {
@@ -4388,7 +4162,6 @@ function start(): void {
   } catch (error) {
     tray.displayBalloon({ title: t('app.name'), content: t('main.copyTwiceOff', { why: messageOf(error) }) })
   }
-  void sendHostVoices()
   // The first start opens the window on "How to use".
   if (firstRun) openApp('home')
   runCommand(process.argv)
@@ -4397,7 +4170,7 @@ function start(): void {
 if (!theOnlyOne) {
   app.quit()
 } else {
-  // The card reads aloud as soon as a translation is in, before anyone touches it.
+  // A page may play a sound a moment after the click that asked for it (the layout switch's sound, tried on its page).
   app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
   // macOS 13+ gives a screen capture the computer's sound (ScreenCaptureKit) only with these: a call's recording takes it.
   if (process.platform === 'darwin') app.commandLine.appendSwitch('enable-features', 'MacLoopbackAudioForScreenShare,MacSckSystemAudioLoopbackOverride')
@@ -4427,7 +4200,6 @@ if (!theOnlyOne) {
       ['dictation', () => dictation?.dispose()],
       ['call', () => (stopMicWatch?.(), capture?.dispose())],
       ['clipboard', () => stopWatching?.()],
-      ['voice', () => natural?.dispose()],
       ['translator', () => translator?.dispose()],
       ['translation models', () => llmFiles?.dispose()],
       ['keyboard', () => keyboard?.dispose()],

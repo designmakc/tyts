@@ -229,10 +229,8 @@ function render(v: TrayView): void {
     el('header', { class: 'head' }, brand, el('div', { class: 'side' }, status(v), open)),
     group(
       t('tray.actions'),
-      command('listenCopied', 'volume-2', t('tray.listenCopied'), 'listenCopied', v.keys.listenCopied),
-      command('translateCopied', 'languages', t('tray.translateCopied'), 'translateCopied'),
+      command('translateCopied', 'languages', t('tray.translateCopied'), 'translateCopied', v.keys.translateCopied),
       command('typeToTranslate', 'pencil-line', t('tray.typeToTranslate'), 'typeToTranslate', v.keys.typeToTranslate),
-      command('listenScreen', 'monitor-speaker', t('tray.listenScreen'), 'listenScreen', v.keys.snipListen),
       command('translateScreen', 'scan-text', t('tray.translateScreen'), 'translateScreen', v.keys.snipTranslate),
       v.speech.installed ? command('note', 'notebook-pen', v.speech.recording ? t('tray.saveNote') : t('tray.newNote'), 'note', v.speech.noteKey) : null,
       v.speech.installed ? command('call', 'video', v.call ? t('call.stop') : t('call.record'), 'call', v.keys.call) : null,

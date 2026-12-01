@@ -41,7 +41,6 @@ export function appView(over: Partial<AppView['settings']> = {}, fresh = false):
   return {
     ...v,
     settings: { ...v.settings, setupDone: false, introSeen: false, languages: [], vocabulary: [], apps: [], keepWords: [], autoFix: false, layoutBadge: false, ...over },
-    natural: { status: 'absent', progress: 0, size: 170, dismissed: false },
     translator: 'absent',
     translatorState: { status: 'absent', progress: 0, size: 84 },
     speech: { ...v.speech, pack: { status: 'absent', parts: [], nvidia: true }, service: 'off', health: undefined, test: { offer: false, agreed: false, runs: 0 } },
@@ -80,8 +79,6 @@ function full(over: Partial<AppView['settings']>, plan: AppView['speech']['plan'
     version: '0.11.0',
     build: '30 Oct, 07:12 (ff17ba8, changed)',
     dev: true,
-    natural: { status: 'ready', progress: 1, size: 170, dismissed: false, rtf: 0.3 },
-    hostVoices: [{ name: 'Microsoft Zira Desktop', lang: 'en-US' }],
     languages: LANGUAGES.map(l => ({ name: l.name, native: l.native })),
     update: { status: 'none' },
     keysOk: { snip: true, select: true, translate: true, text: true, inPlace: true, type: true, pause: true, window: true },
@@ -154,7 +151,6 @@ function full(over: Partial<AppView['settings']>, plan: AppView['speech']['plan'
       parts: [
         { id: 'fast', item: 'ru', path: 'models-ru', bytes: 80e6, shared: 0, users: ['Translate'] },
         { id: 'fast', item: 'uk', path: 'models-uk', bytes: 55e6, shared: 0, unused: true },
-        { id: 'voice', path: 'voice', bytes: 201e6, shared: 0, users: ['Listen'] },
         { id: 'accurate', path: 'a.gguf', bytes: 5155e6, shared: 0, users: ['Translate', 'Transcribe'] },
         { id: 'most', path: 'm.gguf', bytes: 0, shared: 0, unused: true },
         { id: 'unused', path: 'models', bytes: 2490e6, shared: 0, unused: true },
@@ -182,7 +178,7 @@ export function menuView(lang: UiLanguage, o: { lit?: number; fired?: number; sp
 
 export function trayView(over: Partial<TrayView> = {}): TrayView {
   return {
-    keys: { listenCopied: 'Control+C*2', typeToTranslate: '', snipListen: 'Control+Alt+S', snipTranslate: 'Control+Alt+T', switch: 'LeftControl' },
+    keys: { translateCopied: 'Control+C*2', typeToTranslate: '', snipTranslate: 'Control+Alt+T', switch: 'LeftControl' },
     autoFix: true,
     switchOn: true,
     layoutBadge: true,

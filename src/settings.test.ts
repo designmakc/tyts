@@ -52,9 +52,10 @@ describe('normalize', () => {
   })
 
   test('keeps valid values, replaces the rest', () => {
-    const s = normalize({ native: 'Українська', voice: 'natural:bf_emma', rate: 3, autoRead: false, wordHint: 'hover', theme: 'blue', oneAtATime: 'yes', keysVersion: KEYS_VERSION })
-    expect(s).toEqual({ ...DEFAULTS, native: 'Ukrainian', voice: 'natural:bf_emma', autoRead: false })
-    expect(normalize({ rate: 1.5, theme: 'dark', oneAtATime: true })).toMatchObject({ rate: 1.5, theme: 'dark', oneAtATime: true })
+    // A file from before reading aloud went still loads: its keys are dropped.
+    const s = normalize({ native: 'Українська', voice: 'natural:bf_emma', rate: 3, autoRead: false, wordHint: 'hover', theme: 'blue', oneAtATime: 'yes', autoFix: true, keysVersion: KEYS_VERSION })
+    expect(s).toEqual({ ...DEFAULTS, native: 'Ukrainian', autoFix: true })
+    expect(normalize({ theme: 'dark', fixSound: true })).toMatchObject({ theme: 'dark', fixSound: true })
   })
 
   test('the offers of a model to Translate keep only the local models, once each', () => {
@@ -79,29 +80,17 @@ describe('normalize', () => {
     expect(normalize({ model: 'gemma' }).model).toBe('accurate')
   })
 
-  test('Ctrl+C twice, a switch before 0.16, becomes the key of Translate and read aloud when that has none', () => {
-    // On, or absent (on was the default then): moved.
-    expect(normalize({ doubleCopy: true, selectKey: '' })).toMatchObject({ selectKey: 'Control+C*2', keysVersion: KEYS_VERSION })
-    expect(normalize({ selectKey: '' }).selectKey).toBe('Control+C*2')
-    expect(normalize({}).selectKey).toBe('Control+C*2')
-    // Its own key stays, and Ctrl+C twice is off.
-    expect(normalize({ doubleCopy: true, selectKey: 'Control+Alt+L' }).selectKey).toBe('Control+Alt+L')
-    // Turned off: nothing moves.
-    expect(normalize({ doubleCopy: false, selectKey: '' }).selectKey).toBe('')
-    // No longer a setting.
-    expect('doubleCopy' in normalize({ doubleCopy: true })).toBe(false)
-    // Moved once: a file of now with the key cleared keeps it cleared.
-    const moved = normalize({ doubleCopy: true })
-    expect(normalize({ ...moved, selectKey: '' }).selectKey).toBe('')
-    expect(normalize({ ...moved, selectKey: '', translateKey: 'Control+C*2' })).toMatchObject({ selectKey: '', translateKey: 'Control+C*2' })
-    // A fresh install has none.
-    expect(normalize(undefined).selectKey).toBe('')
-    expect(DEFAULTS.selectKey).toBe('')
+  test('Ctrl+C twice, once the key of Translate and read aloud, translates now', () => {
+    expect(normalize({ selectKey: 'Control+C*2' })).toMatchObject({ translateKey: 'Control+C*2', keysVersion: KEYS_VERSION })
+    expect(normalize({ selectKey: 'Control+C*2', translateKey: 'Control+Alt+L' }).translateKey).toBe('Control+Alt+L')
+    expect(normalize({ selectKey: 'Control+C*2', inPlaceKey: 'Control+C*2' }).translateKey).toBe('')
+    expect('selectKey' in normalize({ selectKey: 'Control+C*2' })).toBe(false)
+    expect(normalize(undefined).translateKey).toBe('')
   })
 
   test('a shortcut may be cleared; a missing one is the default', () => {
-    expect(normalize({ snipKey: ' ', selectKey: ' Control+Alt+T ' })).toMatchObject({ snipKey: '', selectKey: 'Control+Alt+T' })
-    expect(normalize({}).snipKey).toBe('Control+Alt+S')
+    expect(normalize({ textKey: ' ', translateKey: ' Control+Alt+L ' })).toMatchObject({ textKey: '', translateKey: 'Control+Alt+L' })
+    expect(normalize({}).textKey).toBe('Control+Alt+T')
   })
 
   test('the card size stays within reach; a height of 0 is automatic', () => {

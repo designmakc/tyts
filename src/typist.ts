@@ -53,8 +53,6 @@ export type KeyAction =
   | 'switch'
   | 'fix'
   | 'layout'
-  | 'select'
-  | 'snip'
   | 'translate'
   | 'text'
   | 'inPlace'

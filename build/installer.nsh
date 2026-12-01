@@ -6,7 +6,7 @@
 ; place, before Tyts first starts and sets it itself. No login item, nothing written.
 ;
 ; Uninstall asks once whether the data goes too: the settings, the words, the
-; dictionaries, the translator's models and the voice (%APPDATA%\Tyts), the
+; translator's models (%APPDATA%\Tyts), the
 ; speech engine with its models (%LOCALAPPDATA%\Tyts) and the transcripts
 ; (Documents\Tyts). No keeps everything for a later install; an update never
 ; asks and never deletes. Notes in the person's knowledge base are theirs and
@@ -27,11 +27,11 @@
       SetShellVarContext current
       ReadRegStr $1 HKCU "Software\Tyts" "UiLanguage"
       ${if} $1 == "uk"
-        StrCpy $2 "Видалити також дані Тиць?$\r$\n$\r$\nТак — видаляє налаштування, збережені слова, словники, перекладач і голос, рушій мовлення з його моделями та розшифровки в Documents\Tyts.$\r$\n$\r$\nНі — залишає все для наступного встановлення. Нотатки у вашій базі знань залишаються в будь-якому разі."
+        StrCpy $2 "Видалити також дані Тиць?$\r$\n$\r$\nТак — видаляє налаштування, збережені слова, перекладач, рушій мовлення з його моделями та розшифровки в Documents\Tyts.$\r$\n$\r$\nНі — залишає все для наступного встановлення. Нотатки у вашій базі знань залишаються в будь-якому разі."
       ${elseIf} $1 == "ru"
-        StrCpy $2 "Удалить и данные Тиць?$\r$\n$\r$\nДа — удаляет настройки, сохранённые слова, словари, переводчик и голос, движок речи с его моделями и расшифровки в Documents\Tyts.$\r$\n$\r$\nНет — оставляет всё для следующей установки. Заметки в вашей базе знаний остаются в любом случае."
+        StrCpy $2 "Удалить и данные Тиць?$\r$\n$\r$\nДа — удаляет настройки, сохранённые слова, переводчик, движок речи с его моделями и расшифровки в Documents\Tyts.$\r$\n$\r$\nНет — оставляет всё для следующей установки. Заметки в вашей базе знаний остаются в любом случае."
       ${else}
-        StrCpy $2 "Delete Tyts's data too?$\r$\n$\r$\nYes removes the settings, the saved words, the dictionaries, the translator and the voice, the speech engine with its models, and the transcripts in Documents\Tyts.$\r$\n$\r$\nNo keeps all of it for a later install. Notes in your knowledge base stay either way."
+        StrCpy $2 "Delete Tyts's data too?$\r$\n$\r$\nYes removes the settings, the saved words, the translator, the speech engine with its models, and the transcripts in Documents\Tyts.$\r$\n$\r$\nNo keeps all of it for a later install. Notes in your knowledge base stay either way."
       ${endIf}
       StrCpy $0 "keep"
       MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "$2" IDNO +2

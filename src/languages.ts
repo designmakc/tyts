@@ -60,12 +60,6 @@ export function langCode(name: string | undefined): string {
   return findLanguage(name)?.code ?? ''
 }
 
-/** The short label for the "show all translations" button: the code, or the name's first letters. */
-export function labelCode(name: string | undefined): string {
-  if (!name) return 'RU'
-  return (findLanguage(name)?.code ?? name.trim().slice(0, 2)).toUpperCase()
-}
-
 /** Norwegian is listed as Bokmål (`nb`); locales may say `no` or `nn`. */
 const LOCALE_ALIASES: Record<string, string> = { no: 'nb', nn: 'nb' }
 
@@ -171,9 +165,4 @@ export function scriptOf(text: string): Script | undefined {
   if ((counts.get('Japanese') ?? 0) > 0) counts.set('Japanese', (counts.get('Japanese') ?? 0) + (counts.get('Han') ?? 0))
   const [best, count] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0] ?? []
   return best && count !== undefined && count / letters >= 0.6 ? best : undefined
-}
-
-/** Whether a voice's language tag (`en-US`, `en_GB`, `ru`) belongs to a language code. */
-export function voiceMatches(voiceLang: string, code: string): boolean {
-  return voiceLang.toLowerCase().replace('_', '-').split('-')[0] === code.toLowerCase()
 }

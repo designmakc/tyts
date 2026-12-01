@@ -215,25 +215,6 @@ function needStep(v: AppView, h: SetupHooks, c: Choice, r: ReturnType<typeof rec
   return [
     grp(t('setup.alwaysGroup')),
     card('languages', t('setup.listenTranslate'), [translatorNote], el('span', { class: 'chip' }, t('setup.alwaysOn'))),
-    advised(
-      card(
-        'volume-2',
-        t('setup.voice'),
-        [r.voice.why],
-        seg<Choice['voice']>(
-          c.voice,
-          [
-            ['natural', v.natural.status === 'ready' ? t('setup.naturalHere') : t('setup.naturalSize', { size: sizeText(v.natural.size) })],
-            ['windows', t('setup.windowsVoice')],
-          ],
-          voice => {
-            c.voice = voice
-            h.redraw()
-          },
-        ),
-      ),
-      { on: r.voice.on, why: '' },
-    ),
     grp(t('setup.keyboard')),
     advised(toggleCard('keyboard', t('tray.autoFix'), c.autoFix, flip('autoFix'), r.autoFix.why), r.autoFix),
     toggleCard('type', t('tray.layoutBadge'), c.layoutBadge, flip('layoutBadge'), t('setup.badgeNote')),
@@ -306,8 +287,6 @@ function speakersOnCard(v: AppView, h: SetupHooks, c: Choice): HTMLElement {
 function start(v: AppView, h: SetupHooks, c: Choice): void {
   const all = cost(c, v)
   h.save({
-    voice: '',
-    naturalDismissed: c.voice === 'windows',
     autoFix: c.autoFix,
     layoutBadge: c.layoutBadge,
     startWithWindows: c.startWithWindows,
@@ -317,7 +296,6 @@ function start(v: AppView, h: SetupHooks, c: Choice): void {
   })
   const t = v.translatorState.status
   if (t === 'absent' || t === 'failed') h.post({ type: 'prepareTranslator' })
-  if (c.voice === 'natural' && (v.natural.status === 'absent' || v.natural.status === 'failed')) h.post({ type: 'downloadNatural' })
   if (c.dictate || c.transcribe) {
     if (all.parts.length === 0 && running(v)) for (const model of all.models) h.post({ type: 'downloadSpeechModel', model })
     else if (all.parts.length || all.models.length) h.post({ type: 'installSpeech', parts: all.parts.length ? all.parts : ['core'], models: all.models })
@@ -356,7 +334,7 @@ const waiting = (what: string) => el('small', {}, what)
 /** One download's line: here, coming (with its bar), failed (with Try again), or waiting its turn. */
 function itemRow(item: Item, v: AppView, h: SetupHooks): HTMLElement {
   const s = v.speech
-  const icons: Record<string, LucideName> = { translator: 'languages', voice: 'volume-2', engine: 'cpu' }
+  const icons: Record<string, LucideName> = { translator: 'languages', engine: 'cpu' }
   const icon = icons[item.key] ?? 'audio-lines'
   const pct = (p: number) => el('span', { class: 'pct' }, `${Math.round(p * 100)}%`)
   let note: HTMLElement | string = item.note
@@ -366,12 +344,6 @@ function itemRow(item: Item, v: AppView, h: SetupHooks): HTMLElement {
     if (tr.status === 'ready') note = done(t('setup.here'))
     else if (tr.status === 'downloading') (note = bar(tr.progress)), (control = pct(tr.progress))
     else if (tr.status === 'failed') (note = bad(t('common.downloadFailed'))), (control = linkBtn(t('common.tryAgain'), () => h.post({ type: 'prepareTranslator' })))
-    else note = started ? waiting(t('setup.starting')) : item.note
-  } else if (item.key === 'voice') {
-    const n = v.natural
-    if (n.status === 'ready') note = done(t('setup.here'))
-    else if (n.status === 'downloading') (note = bar(n.progress)), (control = pct(n.progress))
-    else if (n.status === 'failed') (note = bad(t('common.downloadFailed'))), (control = linkBtn(t('common.tryAgain'), () => h.post({ type: 'downloadNatural' })))
     else note = started ? waiting(t('setup.starting')) : item.note
   } else if (item.key === 'engine') {
     const p = s.pack

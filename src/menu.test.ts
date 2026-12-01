@@ -4,10 +4,10 @@ import { barTick, clipGroups, isBarAction, menuGroups, menuKeyOf, rewriteGroups,
 import { placeMenu } from './placement'
 
 describe('the items', () => {
-  test('eight in five groups with the speech engine, the voice\'s group gone without it', () => {
+  test('seven in five groups with the speech engine, the voice\'s group gone without it', () => {
     for (const lang of ['en', 'uk', 'ru'] as const) {
-      expect(menuGroups(lang, true).map(g => g.length)).toEqual([4, 1, 2, 1, 1])
-      expect(menuGroups(lang, false).map(g => g.length)).toEqual([4, 1, 1, 1])
+      expect(menuGroups(lang, true).map(g => g.length)).toEqual([3, 1, 2, 1, 1])
+      expect(menuGroups(lang, false).map(g => g.length)).toEqual([3, 1, 1, 1])
     }
   })
 
@@ -63,7 +63,7 @@ describe('a key in the open menu', () => {
   const items = menuGroups('en', true).flat()
 
   test('a letter picks its item, wherever the light is', () => {
-    expect(menuKeyOf('KeyF', items, 0)).toEqual({ pick: 7 })
+    expect(menuKeyOf('KeyF', items, 0)).toEqual({ pick: 6 })
   })
 
   test('the arrows go round, Enter picks what is lit, Esc closes', () => {
@@ -99,8 +99,8 @@ describe('where it opens', () => {
 
 describe('the bar by a selection', () => {
   test('takes its buttons and its list from its page, nothing else', () => {
-    for (const id of ['translate', 'listen', 'copy', 'shorten', 'explain', 'notHere', 'settings']) expect(isBarAction(id), id).toBe(true)
-    for (const id of ['fix', 'dictate', 'awake', 'clipboard', 'screen', 'inPlace', 'rewrite', '']) expect(isBarAction(id), id).toBe(false)
+    for (const id of ['translate', 'copy', 'shorten', 'explain', 'notHere', 'settings']) expect(isBarAction(id), id).toBe(true)
+    for (const id of ['listen', 'fix', 'dictate', 'awake', 'clipboard', 'screen', 'inPlace', 'rewrite', '']) expect(isBarAction(id), id).toBe(false)
   })
 
   test('the dot opens under the pointer, folds back 0.6 s after it leaves, and goes 4 s later', () => {

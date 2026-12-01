@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { build, context } from 'esbuild'
 
 const watch = process.argv.includes('--watch')
@@ -39,27 +38,6 @@ const main = {
 
 /** @type {import('esbuild').BuildOptions} */
 const preload = { ...node, entryPoints: ['src/preload.ts'], external: ['electron'], outfile: 'dist/preload.js', sourcemap: false }
-
-/**
- * onnxruntime-node loads its native binding from beside its own files; the
- * natural voice downloads the binding for this system instead, so the voice
- * process names it in TUTOR_ORT_BINDING.
- * @type {import('esbuild').Plugin}
- */
-const downloadedBinding = {
-  name: 'downloaded-binding',
-  setup(b) {
-    b.onLoad({ filter: /onnxruntime-node[\\/]dist[\\/]binding\.js$/ }, async args => {
-      const source = await readFile(args.path, 'utf8')
-      const contents = source.replace(/require\(`\.\.\/bin\/[^`]+`\)/, "require('node:module').createRequire(__filename)(process.env.TUTOR_ORT_BINDING)")
-      if (contents === source) throw new Error('onnxruntime-node: the binding require changed; update esbuild.mjs')
-      return { contents, loader: 'js' }
-    })
-  },
-}
-
-/** @type {import('esbuild').BuildOptions} */
-const voice = { ...node, entryPoints: ['src/voice-worker.ts'], outfile: 'dist/voice-worker.js', plugins: [downloadedBinding] }
 
 /** @type {import('esbuild').BuildOptions} */
 const translator = { ...node, entryPoints: ['src/mt-worker.ts'], outfile: 'dist/mt-worker.js' }
@@ -109,7 +87,7 @@ const edgePanel = { ...card, entryPoints: ['src/webview/edge.ts'], outfile: 'med
 const topLook = { ...card, entryPoints: ['src/webview/top.ts'], outfile: 'media/top.js' }
 const pcmWorklet = { ...card, entryPoints: ['src/webview/pcm-worklet.ts'], outfile: 'media/pcm-worklet.js' }
 
-const all = [main, preload, voice, translator, keyboard, keyboardMac, field, card, appWindow, trayPanel, dictation, menuWindow, barWindow, callsWindow, edgePanel, topLook, captureWindow, pcmWorklet]
+const all = [main, preload, translator, keyboard, keyboardMac, field, card, appWindow, trayPanel, dictation, menuWindow, barWindow, callsWindow, edgePanel, topLook, captureWindow, pcmWorklet]
 if (watch) {
   const contexts = await Promise.all(all.map(o => context(o)))
   await Promise.all(contexts.map(c => c.watch()))

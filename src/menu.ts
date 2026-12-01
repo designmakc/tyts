@@ -9,7 +9,7 @@ import type { UiLanguage } from './i18n'
 import type { RewriteStyle } from './rewrite'
 
 /** What an item of the menu does (main.ts runMenu). */
-export type MenuAction = 'translate' | 'listen' | 'inPlace' | 'screen' | 'rewrite' | 'dictate' | 'english' | 'fix' | 'awake' | 'clipboard' | RewriteStyle
+export type MenuAction = 'translate' | 'inPlace' | 'screen' | 'rewrite' | 'dictate' | 'english' | 'fix' | 'awake' | 'clipboard' | RewriteStyle
 
 /** An item: what it does, the letter shown, and the key that picks it; `label` in place of the action's name (a clip of the clipboard history). */
 export type MenuItem = { id: MenuAction; letter: string; code: string; label?: string }
@@ -21,7 +21,6 @@ const MENU: Readonly<Record<UiLanguage, readonly (readonly Row[])[]>> = {
   ru: [
     [
       ['translate', 'П', 'KeyG'],
-      ['listen', 'Ч', 'KeyX'],
       ['inPlace', 'З', 'KeyP'],
       ['screen', 'Э', 'Quote'],
     ],
@@ -41,7 +40,6 @@ const MENU: Readonly<Record<UiLanguage, readonly (readonly Row[])[]>> = {
   uk: [
     [
       ['translate', 'П', 'KeyG'],
-      ['listen', 'Ч', 'KeyX'],
       ['inPlace', 'З', 'KeyP'],
       ['screen', 'Е', 'KeyT'],
     ],
@@ -61,7 +59,6 @@ const MENU: Readonly<Record<UiLanguage, readonly (readonly Row[])[]>> = {
   en: [
     [
       ['translate', 'T', 'KeyT'],
-      ['listen', 'R', 'KeyR'],
       ['inPlace', 'P', 'KeyP'],
       ['screen', 'S', 'KeyS'],
     ],
@@ -119,14 +116,14 @@ export function menuGroups(lang: UiLanguage, speech: boolean, clips = false): Me
 }
 
 /** What a button of the bar by a selection does: the menu's actions on a selection (main.ts runMenu), Copy, leaving this program out, the setting's page. */
-export type BarAction = 'translate' | 'listen' | 'copy' | 'notHere' | 'settings' | RewriteStyle
+export type BarAction = 'translate' | 'copy' | 'notHere' | 'settings' | RewriteStyle
 
 /** The pill's buttons, after the dot; "…" opens the list (`BAR_LIST`). */
-export const BAR_ROW: readonly BarAction[] = ['translate', 'listen']
+export const BAR_ROW: readonly BarAction[] = ['translate', 'copy']
 
-/** "…"'s list: the rewrite styles and Copy, then, after a line, leaving this program out and the settings. */
+/** "…"'s list: the rewrite styles, then, after a line, leaving this program out and the settings. */
 export const BAR_LIST: readonly (readonly BarAction[])[] = [
-  ['shorten', 'polite', 'formal', 'natural', 'explain', 'copy'],
+  ['shorten', 'polite', 'formal', 'natural', 'explain'],
   ['notHere', 'settings'],
 ]
 

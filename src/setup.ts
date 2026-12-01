@@ -2,13 +2,12 @@
 // the person's choice costs; and the Models page's Use recommended, the models
 // advised here in place of the ones picked. Pure, so the window and the tests
 // share it. The numbers come from the app's snapshot: the speech plan
-// (speechplan.ts), the parts' sizes (speechhost.ts view), the voice's and the
+// (speechplan.ts), the parts' sizes (speechhost.ts view), the
 // translator's size.
 
 import { translationAdvice } from './hardware'
 import { languageName, levelName, sizeText, t } from './i18n'
 import { scriptFor } from './languages'
-import { NATURAL_PREFIX } from './natural'
 import type { AppView } from './protocol'
 import type { Settings, TranslationLevel } from './settings'
 import type { SpeechPart } from './speechpack'
@@ -16,7 +15,6 @@ import { minutes, seconds } from './speechplan'
 
 /** What the person takes from the setup: the switches of its third step, and the test of its fourth. */
 export type Choice = {
-  voice: 'natural' | 'windows'
   autoFix: boolean
   layoutBadge: boolean
   gpu: boolean
@@ -33,10 +31,7 @@ export type Choice = {
 /** One piece of advice: whether to turn it on, and why, in a few words. */
 export type Advice = { on: boolean; why: string }
 
-export type Recommendation = Record<'voice' | 'autoFix' | 'gpu' | 'dictate' | 'transcribe' | 'speakers' | 'startWithWindows', Advice>
-
-/** A few cores cannot make the natural voice faster than it speaks: a Windows voice is instant. */
-const VOICE_CORES = 4
+export type Recommendation = Record<'autoFix' | 'gpu' | 'dictate' | 'transcribe' | 'speakers' | 'startWithWindows', Advice>
 
 /** What this computer is good for, from the plan and the profile; the chips and the switches' first state. */
 export function recommend(v: AppView): Recommendation {
@@ -44,13 +39,11 @@ export function recommend(v: AppView): Recommendation {
   const d = s.device
   const plan = s.plan
   const cyrillic = scriptFor(v.settings.native) === 'Cyrillic'
-  const weak = d.cpu.cores < VOICE_CORES
   const chosen = plan.transcripts.chosen
   const hourCpu = minutes(chosen.estimate)
   // The planner always finds a model that keeps the time; a meeting needs a good one too.
   const rough = chosen.model === 'tiny' || chosen.model === 'base'
   return {
-    voice: weak ? { on: false, why: t('setup.why.voiceWeak') } : { on: true, why: t('setup.why.voice') },
     autoFix: cyrillic ? { on: true, why: t('setup.why.autoFix', { lang: languageName(v.settings.native) }) } : { on: false, why: t('setup.why.autoFixLatin') },
     gpu: plan.offers.gpu
       ? { on: true, why: t('setup.why.gpu', { card: seconds(s.firstModel.cuda.phrase), cpu: seconds(s.firstModel.cpu.phrase) }) }
@@ -74,7 +67,6 @@ export function recommend(v: AppView): Recommendation {
 export function recommendedChoice(v: AppView): Choice {
   const r = recommend(v)
   return {
-    voice: r.voice.on ? 'natural' : 'windows',
     autoFix: r.autoFix.on,
     layoutBadge: false,
     gpu: r.gpu.on,
@@ -89,7 +81,7 @@ export function recommendedChoice(v: AppView): Choice {
 
 /** One thing to download: its name, what it is for, its size (0: here already). */
 export type Item = {
-  key: 'translator' | 'voice' | 'engine' | `model:${string}`
+  key: 'translator' | 'engine' | `model:${string}`
   label: string
   note: string
   mb: number
@@ -125,11 +117,6 @@ export function cost(c: Choice, v: AppView): Cost {
     const pair = t('lang.pairEnglish', { lang: languageName(v.settings.native) })
     items.push({ key: 'translator', label: t('setup.item.translator', { pair }), note: mb ? t('setup.item.translatorNote') : t('setup.hereAlready'), mb })
     disk += mb
-  }
-  if (c.voice === 'natural') {
-    const here = v.natural.status === 'ready'
-    items.push({ key: 'voice', label: t('setup.item.voice'), note: here ? t('setup.hereAlready') : t('setup.item.voiceNote'), mb: here ? 0 : v.natural.size })
-    if (!here) disk += v.natural.size
   }
   const parts: SpeechPart[] = []
   const models: string[] = []
@@ -175,10 +162,10 @@ export type ModelChange = { what: string; from: string; to: string; mb: number }
 /**
  * Use recommended on this computer: the settings to save, each change in words,
  * what it downloads in all (MB), and what to fetch: the language model a change
- * gives Translate or Check, the natural voice, the speech engine's parts (the
+ * gives Translate, the speech engine's parts (the
  * graphics card's; the speakers' moved to where they are advised).
  */
-export type ModelAdvice = { patch: Partial<Settings>; changes: ModelChange[]; download: number; model: boolean; natural: boolean; parts: SpeechPart[] }
+export type ModelAdvice = { patch: Partial<Settings>; changes: ModelChange[]; download: number; model: boolean; parts: SpeechPart[] }
 
 /** Where who spoke when runs, as a change names it: graphics card, processor. */
 const placeName = (on: 'cuda' | 'cpu') => t(on === 'cuda' ? 'busy.card' : 'busy.processor')
@@ -206,22 +193,6 @@ export function recommendedModels(v: AppView): ModelAdvice {
   const fast = changes.find(c => c.what === translate && level === 'fast')
   if (fast && v.translation.fast.status !== 'ready' && v.translation.fast.status !== 'downloading') fast.mb = v.translation.fast.size
 
-  // Listen: the natural voice from four cores, else a Windows voice, which is instant.
-  const ready = v.natural.status === 'ready'
-  const natural = s.voice === '' ? ready : s.voice.startsWith(NATURAL_PREFIX)
-  const windows = v.hostVoices.find(h => /^en\b/i.test(h.lang))?.name
-  const voiceName = natural ? t('rec.naturalVoice') : s.voice || t('setup.windowsVoice')
-  let fetchNatural = false
-  if (r.voice.on && !natural) {
-    // Automatic reads with the natural voice once it is here.
-    if (s.voice) patch.voice = ''
-    fetchNatural = !ready && v.natural.status !== 'downloading'
-    change(t('rec.voice'), voiceName, t('rec.naturalVoice'), fetchNatural ? v.natural.size : 0)
-  } else if (!r.voice.on && natural && windows) {
-    patch.voice = windows
-    change(t('rec.voice'), voiceName, windows)
-  }
-
   // Voice typing and recordings: Automatic, accuracy first, on the graphics card when it can take them; who spoke when where advised.
   if (sp.pack.parts.includes('core')) {
     const features = [
@@ -240,7 +211,7 @@ export function recommendedModels(v: AppView): ModelAdvice {
       if (now !== then) change(t('setup.speakers'), placeName(now), placeName(then), moving ? sp.speakers.sizes[then].download : 0)
     }
   }
-  return { patch, changes, download: changes.reduce((n, c) => n + c.mb, 0), model: fetchModel, natural: fetchNatural, parts }
+  return { patch, changes, download: changes.reduce((n, c) => n + c.mb, 0), model: fetchModel, parts }
 }
 
 /** 480 MB, 2.9 GB, in the interface's language (i18n's). */

@@ -47,7 +47,7 @@ describe('a page that shows text from outside opens, removes and exports nothing
     expect(messageAllowed('calls', 'menuPick')).toBe(false)
   })
   test('each page keeps what it does', () => {
-    for (const type of ['ready', 'speak', 'speakNatural', 'stop', 'close', 'pin', 'maximize', 'height', 'copyText', 'pasteText', 'translateText', 'saveSettings', 'downloadNatural', 'openSpeechSettings']) expect(messageAllowed('card', type), type).toBe(true)
+    for (const type of ['ready', 'close', 'pin', 'maximize', 'height', 'copyText', 'pasteText', 'translateText']) expect(messageAllowed('card', type), type).toBe(true)
     for (const type of ['trayReady', 'trayHeight', 'trayClose', 'tray', 'keepWord', 'saveSettings']) expect(messageAllowed('tray', type), type).toBe(true)
     for (const type of ['dictationReady', 'dictationTuck', 'dictationText', 'dictationAudio', 'dictationNote', 'dictationHeight', 'dictationCancelled', 'dictationFailed']) expect(messageAllowed('dictation', type), type).toBe(true)
   })
@@ -90,19 +90,18 @@ describe('the menu on one key', () => {
 })
 
 describe('which settings a page may change', () => {
-  test('the card its reading mode, the tray panel its switches, the app window any', () => {
-    expect(patchAllowed('card', { oneAtATime: true })).toBe(true)
+  test('the tray panel its switches, the app window any', () => {
     expect(patchAllowed('tray', { autoFix: false })).toBe(true)
     expect(patchAllowed('tray', { paused: true })).toBe(true)
     expect(patchAllowed('app', { translationLevel: 'most', keepWords: [] })).toBe(true)
   })
   test('nothing more, nothing else', () => {
-    expect(patchAllowed('card', { oneAtATime: true, translationLevel: 'most', model: 'most' })).toBe(false)
+    expect(patchAllowed('card', { autoFix: true })).toBe(false)
     expect(patchAllowed('tray', { keepWords: [] })).toBe(false)
     expect(patchAllowed('card', { doubleCopy: false })).toBe(false)
     // Ctrl+C twice is a key now, set in the window only.
     expect(patchAllowed('tray', { doubleCopy: false })).toBe(false)
-    expect(patchAllowed('tray', { selectKey: 'Control+C*2' })).toBe(false)
+    expect(patchAllowed('tray', { translateKey: 'Control+C*2' })).toBe(false)
     for (const page of ['dictation', 'other'] as const) expect(patchAllowed(page, { paused: true })).toBe(false)
     expect(patchAllowed('tray', undefined)).toBe(false)
   })

@@ -10,20 +10,19 @@
 // foot. Home comes first, always, and is a summary: how Tyts stands, what is
 // downloading, every key set and where it lives, and one line that shows what
 // Tyts does (on the first opening it plays as a moment: a word typed in the
-// wrong layout is fixed, translated and read aloud, each step lighting the
+// wrong layout is fixed and translated, each step lighting the
 // person's own key; then the line goes into its place and the keys drop into
 // their lines). Everything shown comes from the main process in one `app`
 // message, sent again whenever any of it changes; every change goes back as a
 // message.
 
 import { AWAKE_HOURS, type AwakeHours } from '../awake'
-import { NATURAL_PREFIX, NATURAL_VOICES, naturalLabel } from '../natural'
 import { DOUBLE_MS, HotkeyRecorder, hotkeyLabel, onMac, pageCode, type Recorded } from '../hotkey'
 import { missing } from '../access'
 import type { AppTab, AppView, Feature, KeyboardLayout, Settings, StorageId, StoragePart, StorageView, ToView, TutorHost } from '../protocol'
 import { LANGUAGES } from '../languages'
 import { translationAdvice, type LevelFit } from '../hardware'
-import { CALL_PROGRAMS, COPY_TWICE_KEYS, DEFAULTS, EDIT_OWN_MAX, EDIT_STYLES, keptForm, myLanguages, RATES, SUMMARY_OWN_MAX, SWITCH_SOUNDS, type AppRule, type CallAuto, type EdgeStyle, type LlmModel, type ThemeMode, type TranslationLevel } from '../settings'
+import { CALL_PROGRAMS, COPY_TWICE_KEYS, DEFAULTS, EDIT_OWN_MAX, EDIT_STYLES, keptForm, myLanguages, SUMMARY_OWN_MAX, SWITCH_SOUNDS, type AppRule, type CallAuto, type EdgeStyle, type LlmModel, type ThemeMode, type TranslationLevel } from '../settings'
 import type { AppPart } from '../typist'
 // app.ts has a languageName of its own (a code's English name); the interface's is langName here.
 import { formatDate, languageName as langName, levelName, setUiLanguage, t, uiLanguage, type Key } from '../i18n'
@@ -32,14 +31,14 @@ import { menuGroups, rewriteGroups } from '../menu'
 import type { RewriteStyle } from '../rewrite'
 import { addCorrection, findCorrection, type Found } from '../corrections'
 import { logo, tile } from './brand'
-import { el, icon, setIcon } from './dom'
+import { el, icon } from './dom'
 import { glyph } from './glyphs'
 import { caps, COPY_TWICE } from './keycaps'
 import { lucide, type LucideName } from './lucide'
 import { topFx } from './topfx'
 import { aside, bad, bar, btn, card, chip, enginePlate, grp, ib, lineList, linkBtn, listPage, liveField, navCard, post, row, seg, select, radioRow, recommended, tiles, toggle, toggleCard, toggleKnob, twoNames, uiLanguageCard, warn, wordChips } from './ui'
 import { seconds } from '../speechplan'
-import { recommend, recommendedModels } from '../setup'
+import { recommendedModels } from '../setup'
 import { resetSetup, setupNodes } from './setup'
 import { aboutOf, api, computerRows, diarizationOf, engineRows, engineSettings, fault, forgetEngine, gpuRow, hasPart, installed, onRedraw, pickKb, preferRow, running, saveEngine, size as speechSize, speakerRows, speechChoiceRows, testOffer, toast } from './speech'
 import type { SummaryTemplate } from '../summary'
@@ -195,8 +194,6 @@ function cycleOf(v: AppView): KeyboardLayout[] {
   return mine.length >= 2 ? mine : v.layouts
 }
 
-/** The natural voice reads: it is here and chosen (Automatic picks it). */
-const naturalOn = (v: AppView) => v.natural.status === 'ready' && (v.settings.voice === '' || v.settings.voice.startsWith(NATURAL_PREFIX))
 const pairOf = (v: AppView) => t('lang.pairEnglish', { lang: langName(v.settings.native) })
 
 // ---------------------------------------------------------------- skeleton
@@ -327,16 +324,14 @@ window.setInterval(() => void followMaking(), 3000)
 
 // ---------------------------------------------------------------- home
 
-/** A key on Home: what it does, the page it is set on and that page's section; `chain` marks the three the moment lights, `speech` the keys that work once the speech engine is here. */
-type HomeKey = { key: KeyName; title: Key; page: Action | 'keys'; section?: Key; chain?: 'listen' | 'translate' | 'fix'; speech?: boolean }
+/** A key on Home: what it does, the page it is set on and that page's section; `chain` marks the two the moment lights, `speech` the keys that work once the speech engine is here. */
+type HomeKey = { key: KeyName; title: Key; page: Action | 'keys'; section?: Key; chain?: 'translate' | 'fix'; speech?: boolean }
 
 const HOME_KEYS: readonly HomeKey[] = [
   { key: 'menuKey', title: 'menu.keyTitle', page: 'keys' },
   { key: 'translateKey', title: 'act.translate', page: 'translate', section: 'act.selected', chain: 'translate' },
-  { key: 'selectKey', title: 'act.listen', page: 'translate', section: 'act.selected', chain: 'listen' },
   { key: 'inPlaceKey', title: 'act.inPlace', page: 'translate', section: 'act.selected' },
   { key: 'textKey', title: 'act.translate', page: 'translate', section: 'act.screen' },
-  { key: 'snipKey', title: 'act.listen', page: 'translate', section: 'act.screen' },
   { key: 'typeKey', title: 'act.ownKey', page: 'translate', section: 'act.own' },
   { key: 'dictateKey', title: 'dict.type', page: 'voice', speech: true },
   { key: 'englishKey', title: 'dict.english', page: 'voice', speech: true },
@@ -366,7 +361,6 @@ function statusCard(v: AppView): HTMLElement {
 function homeTrouble(v: AppView): HTMLElement[] {
   const lines: (HTMLElement | null)[] = [
     v.translator === 'failed' ? warn(t('home.troubleTranslator')) : null,
-    v.natural.status === 'failed' ? warn(t('home.troubleVoice')) : null,
     installed(v) && v.speech.service === 'down' ? warn(t('home.troubleSpeech')) : null,
     missing(v.access) ? warn(t('home.troubleAccess'), ' ', linkBtn(t('access.check'), () => go('access'))) : null,
   ]
@@ -382,7 +376,6 @@ function downloadsNow(v: AppView): { name: string; progress?: number }[] {
   add(levelName('fast'), v.translation.fast)
   add(levelName('accurate'), v.models.accurate)
   add(levelName('most'), v.models.most)
-  add(t('settings.natural'), v.natural)
   if (v.speech.pack.status === 'installing') out.push({ name: t('storage.speech'), progress: v.speech.pack.progress ?? 0 })
   const models = v.speech.health?.models
   const fetching = [models?.dictation, models?.transcripts].filter(m => m?.state === 'downloading')
@@ -462,7 +455,7 @@ function renderHome(force = false): void {
 }
 
 // ---------------------------------------------------------------- the moment
-// One line through fix → translate → listen, on the person's keys; then the
+// One line through fix → translate, on the person's keys; then the
 // line travels up into the header and each key drops into its action.
 
 const T_END = 5.7
@@ -474,11 +467,7 @@ const FLIP_STEP = 0.045
 const FLIP_D = 0.3
 const TR = [2.12, 2.26] as const // the translate key, twice
 const SWAP = 2.32 // the fixed line → English
-const LI = [3.02, 3.15] as const // Ctrl C, twice
-const WORDS = [
-  [3.3, 3.76],
-  [3.76, 4.26],
-] as const // each word lit while it is said
+const PLAY = 3.02 // the play button, which lands as Replay
 const TRAVEL = 4.4
 
 type Cell = { c: HTMLElement; a: HTMLElement; b: HTMLElement; wa: number; wb: number }
@@ -497,10 +486,9 @@ type Moment = {
   w1: HTMLElement
   w2: HTMLElement
   play: HTMLElement
-  playIcon: HTMLElement
   eyebrow: HTMLElement
   smalls: HTMLElement[]
-  rail: { fix: HTMLElement; translate: HTMLElement; listen: HTMLElement }
+  rail: { fix: HTMLElement; translate: HTMLElement }
   /** Home's own pieces, which the travellers become, and what settles around them. */
   h: {
     head: HTMLElement
@@ -512,7 +500,7 @@ type Moment = {
     replayLabel: HTMLElement
     rows: HTMLElement[]
   }
-  /** The three keys on their way down to Home's lines; a key not set has none and fades out. */
+  /** The two keys on their way down to Home's lines; a key not set has none and fades out. */
   flights: { keys: HTMLElement; from: Box; target: HTMLElement | null; to?: Box; d: number }[]
   g: Record<'t1' | 't2' | 'line' | 'line2' | 'play' | 'h1' | 'h2' | 'h3' | 'replay', Box>
   /** Font sizes: the trail, the big line, the header line. */
@@ -524,7 +512,7 @@ let moment: Moment | undefined
 function buildMoment(v: AppView, markSeen: boolean): Moment | undefined {
   const q = <T extends HTMLElement>(s: string) => home.querySelector<T>(s)
   const head = q('.head'), h1 = q('.h1'), h2 = q('.h2'), h3 = q('.h3'), replay = q('.replay')
-  const kf = q('[data-chain=fix]'), kt = q('[data-chain=translate]'), kl = q('[data-chain=listen]')
+  const kf = q('[data-chain=fix]'), kt = q('[data-chain=translate]')
   if (!head || !h1 || !h2 || !h3 || !replay) return undefined
   const s = v.settings
   const sample = sampleOf(s.native)
@@ -539,8 +527,7 @@ function buildMoment(v: AppView, markSeen: boolean): Moment | undefined {
   const w1 = el('span', { class: 'w' }, 'hello')
   const w2 = el('span', { class: 'w' }, 'world')
   const line2 = el('div', { class: 'big' }, w1, ' ', w2)
-  const playIcon = icon('play')
-  const play = el('div', { class: 'play' }, playIcon)
+  const play = el('div', { class: 'play' }, icon('play'))
   const t1 = el('div', { class: 'trail t1' }, sample.typed)
   const t2 = el('div', { class: 'trail t2' }, sample.fixed)
   const eyebrow = el('div', { class: 'eyebrow' }, t('home.eyebrow'))
@@ -549,8 +536,8 @@ function buildMoment(v: AppView, markSeen: boolean): Moment | undefined {
     const small = el('small', {}, el('em', {}, String(n)), what)
     return { keys, small, node: el('div', { class: 'step' }, keys, small) }
   }
-  const sf = step(1, s.fixKey, t('home.stepFix')), st = step(2, s.translateKey, t('home.stepTranslate')), sl = step(3, s.selectKey, t('home.stepListen'))
-  const rail = el('div', { class: 'rail' }, sf.node, st.node, sl.node)
+  const sf = step(1, s.fixKey, t('home.stepFix')), st = step(2, s.translateKey, t('home.stepTranslate'))
+  const rail = el('div', { class: 'rail' }, sf.node, st.node)
   const stage = el('div', { class: 'stage' }, eyebrow, t1, t2, line, line2, play, rail)
   // The composition is drawn for a 620 px window; a shorter or taller one keeps it in the middle.
   stage.style.top = `${Math.round(Math.max(-40, Math.min(80, (mainCol.clientHeight - 620) / 2)))}px`
@@ -580,12 +567,11 @@ function buildMoment(v: AppView, markSeen: boolean): Moment | undefined {
     w1,
     w2,
     play,
-    playIcon,
     eyebrow,
-    smalls: [sf.small, st.small, sl.small],
-    rail: { fix: sf.keys, translate: st.keys, listen: sl.keys },
+    smalls: [sf.small, st.small],
+    rail: { fix: sf.keys, translate: st.keys },
     h: { head, h1, h2, h3, arrows: [...home.querySelectorAll<HTMLElement>('.arr')], replay, replayLabel: replay.querySelector('span') ?? replay, rows: [...home.querySelectorAll<HTMLElement>('.status, .warn, .dl, .hsum > .grp, .hkey, .unset')] },
-    flights: [flight(sl.keys, kl, 0), flight(st.keys, kt, 0.06), flight(sf.keys, kf, 0.12)],
+    flights: [flight(st.keys, kt, 0.06), flight(sf.keys, kf, 0.12)],
     g: {
       t1: rel(t1),
       t2: rel(t2),
@@ -661,17 +647,9 @@ function renderMoment(m: Moment, t: number): void {
   const inn = spring(prog(t, SWAP + 0.14, SWAP + 0.8))
   setStyle(m.line2, clamp(inn * 2), `translateY(${(1 - inn) * 34}px)`)
 
-  // Listen: play turns into stop in place; each word lights while it is said.
-  const speaking = t >= WORDS[0][0] && t < WORDS[1][1]
-  m.w1.classList.toggle('on', t >= WORDS[0][0] && t < WORDS[0][1])
-  m.w2.classList.toggle('on', t >= WORDS[1][0] && t < WORDS[1][1])
-  setIcon(m.playIcon, speaking ? 'primitive-square' : 'play')
-  m.play.classList.toggle('speaking', speaking)
-
   // The keys under the line light as their step runs.
   lightKeys(m.rail.fix, t >= FIX && t < SWAP, press(t, FIX))
-  lightKeys(m.rail.translate, t >= TR[0] && t < LI[0], press(t, TR[0]) || press(t, TR[1]))
-  lightKeys(m.rail.listen, t >= LI[0] && t < WORDS[1][1] + 0.1, press(t, LI[0]) || press(t, LI[1]))
+  lightKeys(m.rail.translate, t >= TR[0] && t < PLAY, press(t, TR[0]) || press(t, TR[1]))
 
   // Travel: the line goes up into the header, the keys down to their actions.
   const T = (d: number, dur = 0.8) => spring(prog(t, TRAVEL + d, TRAVEL + d + dur))
@@ -683,7 +661,7 @@ function renderMoment(m: Moment, t: number): void {
     m.t2.style.opacity = '1'
   }
   // The play button lands as the start of Replay.
-  if (t < TRAVEL) setStyle(m.play, t >= LI[0] ? 1 : 0, `scale(${pop(prog(t, LI[0] + 0.02, LI[0] + 0.5))})`)
+  if (t < TRAVEL) setStyle(m.play, t >= PLAY ? 1 : 0, `scale(${pop(prog(t, PLAY + 0.02, PLAY + 0.5))})`)
   else {
     m.play.style.opacity = '1'
     move(m.play, g.play, { x: g.replay.x, y: g.replay.y, w: 28, h: 28 }, T(0.02), 28 / 40)
@@ -770,7 +748,7 @@ function finishMoment(): void {
 // was scrolled to, as a browser does.
 
 /** A page of a page: a long part of it, opened from a line with a chevron or a tile. */
-type SubId = 'card' | 'screen' | 'rewrite' | 'notes' | 'edit' | 'speakers' | 'fixing' | 'program' | 'languages' | 'forTranslate' | 'forCheck' | 'forDictate' | 'forTranscribe' | 'forVoice'
+type SubId = 'card' | 'screen' | 'rewrite' | 'notes' | 'edit' | 'speakers' | 'fixing' | 'program' | 'languages' | 'forTranslate' | 'forCheck' | 'forDictate' | 'forTranscribe'
 
 type Place = { name: Page; sub?: SubId }
 
@@ -887,7 +865,6 @@ const SUBS: Record<SubId, Sub> = {
   forCheck: { title: () => t('models.checkTalk'), body: checkChoicePage },
   forDictate: { title: () => TITLES.voice, body: v => speechChoicePage(v, 'dictation') },
   forTranscribe: { title: () => TITLES.recordings, body: v => speechChoicePage(v, 'transcripts') },
-  forVoice: { title: () => t('page.voice'), body: voiceChoicePage },
 }
 const subTitle = (id: SubId) => {
   const title = SUBS[id].title
@@ -1076,7 +1053,6 @@ const SEARCHED: Place[] = [
   { name: 'models', sub: 'forCheck' },
   { name: 'models', sub: 'forDictate' },
   { name: 'models', sub: 'forTranscribe' },
-  { name: 'models', sub: 'forVoice' },
   { name: 'storage' },
   { name: 'report' },
 ]
@@ -1223,8 +1199,6 @@ function tryIt(text: string, how: string): HTMLElement {
 type KeyName =
   | 'menuKey'
   | 'clipboardKey'
-  | 'selectKey'
-  | 'snipKey'
   | 'translateKey'
   | 'textKey'
   | 'inPlaceKey'
@@ -1243,8 +1217,6 @@ type KeyName =
 const KEY_USE: Record<KeyName, string> = phrases({
   menuKey: 'keys.useMenu',
   clipboardKey: 'keys.useClipboard',
-  selectKey: 'keys.useSelect',
-  snipKey: 'keys.useSnip',
   translateKey: 'keys.useTranslate',
   textKey: 'keys.useText',
   inPlaceKey: 'keys.useInPlace',
@@ -1480,18 +1452,10 @@ const fixedKey = (label: string, hotkey: string, note?: string) => row(label, [n
 
 // ---------------------------------------------------------------- action pages
 
-/** A short English text to select and try Translate and read aloud on. */
-const TRY_LISTEN = 'The morning was quiet. A small boat drifted along the river, and two children watched the ducks from the bridge.'
-
-/** Translate › The card: what it does when it opens, and how it is used. */
-function cardPage(v: AppView): HTMLElement[] {
-  const s = v.settings
+/** Translate › The card: how it is used. */
+function cardPage(): HTMLElement[] {
   return [
-    toggleCard('volume-2', t('listen.autoRead'), s.autoRead, autoRead => save({ autoRead })),
-    toggleCard('list', t('listen.oneAtATime'), s.oneAtATime, oneAtATime => save({ oneAtATime })),
-    grp(t('listen.inCard')),
     fixedKey(t('translate.pasteBack'), 'Enter'),
-    card('play', t('listen.playKeys'), [], el('span', { class: 'kg2' }, caps('Space'), caps('←'), caps('→'))),
     card('languages', t('listen.clickSentence'), [t('listen.clickSentenceNote')], null),
     card('x', t('listen.closeCard'), [], caps('Esc')),
   ]
@@ -1731,34 +1695,6 @@ function speechChoicePage(v: AppView, feature: Feature): HTMLElement[] {
   ].filter((n): n is HTMLElement => n !== null)
 }
 
-/** Models › Listen voice: Automatic (the natural voice once it is here), each natural voice, each Windows voice. */
-function voiceChoicePage(v: AppView): HTMLElement[] {
-  const s = v.settings
-  const natural = recommend(v).voice.on
-  const rtf = v.natural.rtf
-  // The natural voice slower than it speaks here pauses between sentences: said plainly, with the instant Windows voice offered.
-  const slow = naturalOn(v) && rtf !== undefined && rtf > 1
-  const windows = v.hostVoices.find(h => /^en\b/i.test(h.lang))?.name
-  const noteOf = (value: string) =>
-    value === ''
-      ? v.natural.status === 'ready'
-        ? t('models.naturalReady')
-        : t('models.naturalLater')
-      : value.startsWith(NATURAL_PREFIX)
-        ? `${t('models.naturalNote')}${rtf && rtf <= 1 ? ` · ${t('models.naturalFaster', { n: Math.max(1, Math.round(1 / rtf)) })}` : ''}`
-        : t('models.windowsNote')
-  const rows = voiceOptions(v).map(([value, label]) => {
-    const advised = value === '' ? natural : !natural && value === windows
-    return radioRow(el('span', {}, label, advised ? recommended() : null), [noteOf(value)], s.voice === value, () => save({ voice: value }))
-  })
-  return [
-    grp(t('models.readWith')),
-    ...rows,
-    naturalRow(v),
-    slow ? warn(t('models.naturalSlow')) : null,
-  ].filter((n): n is HTMLElement => n !== null)
-}
-
 /** Use recommended was tapped: what it would change shows, with Apply and Cancel. */
 let recommending = false
 
@@ -1834,7 +1770,6 @@ function modelsPage(v: AppView): HTMLElement[] {
     navCard('mic', TITLES.voice, t('models.dictateNote'), speechValue(v, 'dictation'), () => go('models', 'forDictate'), 'forDictate'),
     navCard('audio-lines', TITLES.recordings, t('models.transcribeNote'), speechValue(v, 'transcripts'), () => go('models', 'forTranscribe'), 'forTranscribe'),
     speakersCard(v, () => go('recordings', 'speakers'), true),
-    navCard('volume-2', t('page.voice'), t('page.forVoiceCap'), voiceValue(v), () => go('models', 'forVoice'), 'forVoice'),
     aside('info', t('models.shared')),
   ].filter((n): n is HTMLElement => n !== null)
 }
@@ -1863,32 +1798,26 @@ function translatePage(v: AppView): HTMLElement[] {
   const [state, note] = translatorChip(v)
   const text = TRY_TRANSLATE[s.native] ?? 'Of course, I will send the updated layouts before the call.'
   const how = s.translateKey ? t('translate.tryKey', { how: usage(s.translateKey) }) : t('translate.tryNone')
-  const listenHow = s.selectKey ? t('listen.tryKey', { how: usage(s.selectKey) }) : t('listen.tryNone')
   return [
     shareOffer(v),
     tiles([{ icon: 'history', title: TITLES.translations, count: v.translations.length || '', open: () => go('translations'), id: 'translations' }]),
     grp(t('act.selected')),
     keyRow('translateKey', t('act.translate'), t('act.translateNote'), !v.keysOk.translate),
-    keyRow('selectKey', t('act.listen'), t('act.listenNote'), !v.keysOk.select),
     keyRow('inPlaceKey', t('act.inPlace'), t('act.inPlaceNote'), !v.keysOk.inPlace),
     grp(t('act.screen')),
     keyRow('textKey', t('act.translate'), t('act.screenNote'), !v.keysOk.text),
-    keyRow('snipKey', t('act.listen'), t('act.screenNote'), !v.keysOk.snip),
     navCard(null, t('screen.how'), t('act.screenHowNote'), null, () => openSub('screen'), 'screen'),
     grp(t('act.own')),
     keyRow('typeKey', t('act.ownKey'), t('translate.typeNote'), !v.keysOk.type),
     grp(t('nav.settings')),
-    speedCard(v),
     card('globe', pairOf(v), [note], state),
     languagesCard(v),
     navCard(null, t('listen.cardGroup'), t('act.cardNote'), null, () => openSub('card'), 'card'),
     navCard(null, t('rewrite.title'), t('rewrite.navNote'), null, () => openSub('rewrite'), 'rewrite'),
     grp(t('act.try')),
     tryIt(text, how),
-    tryIt(TRY_LISTEN, listenHow),
     enginePlate([
       { title: t('act.quality'), value: levelValue(v), open: () => go('models', 'forTranslate') },
-      { title: t('talkPage.voice'), value: voiceValue(v), open: () => go('models', 'forVoice') },
     ]),
   ].filter((n): n is HTMLElement => n !== null)
 }
@@ -2636,36 +2565,9 @@ function layoutPage(v: AppView): HTMLElement[] {
 
 // ---------------------------------------------------------------- settings
 
-function voiceOptions(v: AppView): [string, string][] {
-  const options: [string, string][] = [['', t('settings.automatic')]]
-  if (v.natural.status === 'ready') for (const voice of NATURAL_VOICES) options.push([NATURAL_PREFIX + voice.id, naturalLabel(voice)])
-  for (const h of v.hostVoices) if (/^en\b/i.test(h.lang)) options.push([h.name, h.name])
-  return options
-}
-
-/** The natural voice when it is not here yet: its download, its progress, or why it failed. */
-function naturalRow(v: AppView): HTMLElement | null {
-  const n = v.natural
-  const download = (text: string) => linkBtn(text, () => post({ type: 'downloadNatural' }))
-  switch (n.status) {
-    case 'absent':
-      return row(t('settings.natural'), [t('settings.naturalNote', { size: n.size })], download(t('settings.download')))
-    case 'failed':
-      return row(t('settings.natural'), [bad(t('settings.downloadFailed'))], download(t('common.tryAgain')))
-    case 'downloading': {
-      const bar = el('i', { class: 'fill' })
-      bar.style.width = `${Math.round(n.progress * 100)}%`
-      return row(t('settings.natural'), [el('span', { class: 'bar' }, bar)], el('span', { class: 'pct' }, `${Math.round(n.progress * 100)}%`))
-    }
-    default:
-      return null
-  }
-}
-
 /** Each part of the Storage page in plain words, the program's name in brackets at the end. */
 const STORED: Record<StorageId, { title: string; note: string }> = {
   fast: { title: t('storage.fast'), note: t('storage.fastNote') },
-  voice: { title: t('settings.natural'), note: t('storage.voiceNote') },
   accurate: { title: levelName('accurate'), note: t('storage.llmNote', { model: 'Gemma 4 E4B' }) },
   most: { title: levelName('most'), note: t('storage.llmNote', { model: 'Gemma 4 12B' }) },
   unused: { title: t('storage.unused'), note: t('storage.unusedNote') },
@@ -2679,8 +2581,8 @@ const STORED: Record<StorageId, { title: string; note: string }> = {
   transcripts: { title: t('tray.transcripts'), note: t('storage.transcriptsNote') },
 }
 
-/** The models and voices, and the programs that run them: everything Tyts downloads, in its one folder. */
-const MODEL_PARTS: readonly StorageId[] = ['fast', 'voice', 'accurate', 'most', 'unused', 'speechModel']
+/** The models, and the programs that run them: everything Tyts downloads, in its one folder. */
+const MODEL_PARTS: readonly StorageId[] = ['fast', 'accurate', 'most', 'unused', 'speechModel']
 const PROGRAM_PARTS: readonly StorageId[] = ['llama', 'speech', 'gpu', 'speakers', 'speakersOld']
 const DOWNLOADED: readonly StorageId[] = [...MODEL_PARTS, ...PROGRAM_PARTS]
 const downloadsMb = (s: StorageView) => s.parts.filter(p => DOWNLOADED.includes(p.id)).reduce((mb, p) => mb + p.bytes / 1e6, 0)
@@ -2731,8 +2633,6 @@ function removable(v: AppView, p: StoragePart): boolean {
   switch (p.id) {
     case 'fast':
       return v.translation.fast.status !== 'downloading'
-    case 'voice':
-      return v.natural.status !== 'downloading'
     case 'accurate':
     case 'most':
       return v.models[p.id].status !== 'downloading'
@@ -2753,7 +2653,7 @@ function removable(v: AppView, p: StoragePart): boolean {
 }
 
 /** An action a part serves (storage.ts names them in English, as data), as the page writes it. */
-const USER_NAMES: Record<string, string> = { Translate: t('storage.userTranslate'), Listen: t('storage.userListen'), Check: t('storage.userCheck'), Dictate: t('storage.userDictate'), Transcribe: t('storage.userTranscribe') }
+const USER_NAMES: Record<string, string> = { Translate: t('storage.userTranslate'), Check: t('storage.userCheck'), Dictate: t('storage.userDictate'), Transcribe: t('storage.userTranscribe') }
 const usersText = (names: readonly string[]) => [...new Set(names.map(n => USER_NAMES[n] ?? n))].join(` ${t('common.and')} `)
 
 /** A removal tapped once on a part something uses: that part's key, while its line asks. */
@@ -2831,30 +2731,6 @@ function languagesPage(v: AppView): HTMLElement[] {
     card('globe', languageName('en'), [t('settings.englishNote')], null),
     ...s.languages.map(code => card('globe', languageName(code), [], ib('x', t('vocab.remove', { word: languageName(code) }), () => save({ languages: mine().filter(c => c !== code) })))),
   ]
-}
-
-/** How fast Listen reads. */
-function speedCard(v: AppView): HTMLElement {
-  const s = v.settings
-  return card(
-    'play',
-    t('settings.speed'),
-    [t('settings.speedNote')],
-    seg(
-      s.rate,
-      RATES.map(r => [r, String(r)]),
-      rate => save({ rate }),
-      true,
-    ),
-  )
-}
-
-/** The voice in a few words, for Listen's line to the Models page. */
-function voiceValue(v: AppView): string {
-  const n = v.natural
-  if (n.status === 'downloading') return t('settings.naturalDownloading', { pct: Math.round(n.progress * 100) })
-  if (v.settings.voice === '') return t(naturalOn(v) ? 'settings.autoNatural' : 'settings.autoWindows')
-  return voiceOptions(v).find(([value]) => value === v.settings.voice)?.[1] ?? t('settings.automatic')
 }
 
 // ---------------------------------------------------------------- keys
@@ -3078,7 +2954,7 @@ function aboutPage(v: AppView): HTMLElement[] {
     // A run from source says when it was built, so it is never taken for the last release.
     row(t('about.versionTitle'), [v.dev ? t('settings.built', { build: v.build }) : null], el('span', { class: 'v' }, v.dev ? `${versionText(v.version)} dev` : versionText(v.version))),
     row(t('about.license'), [], el('span', { class: 'v' }, t('about.licenseValue'))),
-    row(t('about.offline'), [t('about.offlineNote'), `${t('about.online')} ${t('about.onlineList', { size: v.natural.size })}`]),
+    row(t('about.offline'), [t('about.offlineNote'), `${t('about.online')} ${t('about.onlineList')}`]),
     row(t('about.bug'), [isBeta(v.version) ? t('about.bugNote') : null], btn(t('about.report'), () => go('report'))),
     linkChips([
       [t('about.newVersions'), RELEASES],

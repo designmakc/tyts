@@ -5,8 +5,8 @@
 import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import type { UiLanguage } from '../../src/i18n'
-import { englishHtml, textOutHtml, translationHtml } from '../../src/render'
-import { splitText, translateLines, translatePairs, type Translate } from '../../src/translate'
+import { textOutHtml } from '../../src/render'
+import { translatePairs, type Translate } from '../../src/translate'
 import { appView, menuView, trayView } from './view'
 
 import { resolve } from 'node:path'
@@ -152,7 +152,6 @@ const PHRASES: [string, string][] = [
 ]
 const fake: Translate = async (sentences, from) =>
   sentences.map(s => PHRASES.find(([en, ru]) => (from === 'en' ? en : ru) === s)?.[from === 'en' ? 1 : 0] ?? s)
-const CONFIG = { voice: '', rate: 1, oneAtATime: false }
 
 /** Clicks the middle of `word` in the element `selector`, as the person would (the word card, a sentence's pair). */
 const clickWord = (w: BrowserWindow, selector: string, word: string) =>
@@ -190,15 +189,7 @@ async function cardShots(theme: 'dark' | 'light'): Promise<void> {
     await sleep(350)
   }
   const card = (id: number, kind: string, state: unknown, level = 'fast') =>
-    send(w, { type: 'card', card: { id, kind, state, target: 'English', native: 'Russian', level, autoRead: false, via: kind === 'selection' ? 'Control+C*2' : 'RightControl*2' }, config: CONFIG, pinned: false, maximized: false })
-
-  // Listen: the English on top with Copy and the remote, the translation with its Copy.
-  const english = `${PHRASES[0]![0]} ${PHRASES[1]![0]}\n\n${PHRASES[2]![0]}`
-  const lines = await translateLines(splitText(english, 'Russian'), 'Russian', fake)
-  card(1, 'selection', { status: 'done', html: englishHtml(lines), translation: { status: 'ready', html: translationHtml(lines) } })
-  await fit()
-  await shot(w, `card-${theme}-listen`)
-  log.push(`listen word: ${await clickWord(w, '.body', 'harbour')}`)
+    send(w, { type: 'card', card: { id, kind, state, target: 'English', native: 'Russian', level, via: 'RightControl*2' }, pinned: false, maximized: false })
 
   // Translate, Russian into English: the English half is the translation, its words dotted and clickable.
   const translate = async (id: number, text: string, from: string, to: string) => {
@@ -265,24 +256,12 @@ async function cardShots(theme: 'dark' | 'light'): Promise<void> {
   await sleep(1200)
   await fit()
   await shot(w, `card-${theme}-draft-done`)
-  // Listen: the English read at once, the translation under it a draft.
-  const listenLines = await translateLines(splitText(english, 'Russian'), 'Russian', fake)
-  listenLines.forEach(l => l.pairs.forEach((p, i) => i % 2 === 0 && (p.draft = true)))
-  card(8, 'selection', { status: 'done', html: englishHtml(listenLines), translation: { status: 'ready', html: translationHtml(listenLines), drafts: 2 } }, 'accurate')
-  await fit()
-  await shot(w, `card-${theme}-listen-draft`)
-
   // The model too slow just now (another program on the card): Fast's translation stands, the card says so and offers the model.
   const busyPairs = [{ prefix: '', pairs: srcs.map((src, i) => ({ src, out: drafts[i]! })) }]
   const busyResult = { status: 'ready', text: drafts.join(' '), from: 'ru', to: 'en', html: textOutHtml(busyPairs), sentences: srcs, busy: 'card' }
   card(9, 'translate', { status: 'text', text: built, from: 'ru', to: 'en', languages: ['en', 'ru', 'uk', 'de'], mine: ['ru', 'en'], result: busyResult, canPaste: true }, 'accurate')
   await fit()
   await shot(w, `card-${theme}-busy`)
-  const listenFast = await translateLines(splitText(english, 'Russian'), 'Russian', fake)
-  card(10, 'selection', { status: 'done', html: englishHtml(listenFast), translation: { status: 'ready', html: translationHtml(listenFast), busy: 'processor' } }, 'accurate')
-  await fit()
-  await shot(w, `card-${theme}-listen-busy`)
-
   w.destroy()
 }
 
@@ -467,9 +446,8 @@ async function setupShots(theme: 'dark' | 'light'): Promise<void> {
       await sleep(500)
     }
   }
-  // A snapshot while the downloads go: the engine installing, the voice half way.
+  // A snapshot while the downloads go: the engine installing.
   const v = appView({}, true)
-  v.natural = { status: 'downloading', progress: 0.42, size: 170, dismissed: false }
   v.translatorState = { status: 'ready', progress: 1, size: 84 }
   v.speech = { ...v.speech, pack: { status: 'installing', parts: [], installing: ['core', 'gpu'], step: 'packages', progress: 0.3, nvidia: true } }
   send(w, { type: 'app', view: v })

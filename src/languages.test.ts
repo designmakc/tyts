@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { defaultNative, hasScript, labelCode, langCode, scriptFor, scriptOf, voiceMatches } from './languages'
+import { defaultNative, hasScript, langCode, scriptFor, scriptOf } from './languages'
 import { itemAt, locate, wordAt } from './textmap'
 
 describe('languages', () => {
@@ -14,15 +14,10 @@ describe('languages', () => {
     expect(defaultNative(['en'], 'Polish')).toBe('English')
   })
 
-  test('codes and voice tags', () => {
+  test('codes', () => {
     expect(langCode('English')).toBe('en')
     expect(langCode('Deutsch')).toBe('de')
     expect(langCode('Esperanto')).toBe('')
-    expect(labelCode('Esperanto')).toBe('ES')
-    expect(labelCode('Russian')).toBe('RU')
-    expect(voiceMatches('en-US', 'en')).toBe(true)
-    expect(voiceMatches('en_GB', 'en')).toBe(true)
-    expect(voiceMatches('ru-RU', 'en')).toBe(false)
   })
 })
 

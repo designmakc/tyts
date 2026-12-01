@@ -1,6 +1,5 @@
 // Tyts's settings, kept in settings.json in the app's folder
-// (%APPDATA%\Tyts). The learned language is English: the natural voice and
-// the word dictionaries are English ones.
+// (%APPDATA%\Tyts).
 
 import { correctionList, type Correction } from './corrections'
 import { COPY_TWICE } from './hotkey'
@@ -23,9 +22,6 @@ export type AppRule = { exe: string; off: AppPart[]; layout: string }
 export const APP_PARTS: readonly AppPart[] = ['fix', 'switch', 'badge', 'keys', 'bar']
 
 export const TARGET = 'English'
-
-/** The reading speeds offered; 1.5 is the fastest the voices keep clear. */
-export const RATES: readonly number[] = [0.75, 0.9, 1, 1.15, 1.3, 1.5]
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 /** How Tyts looks at the top of the screen: nothing moving, a warm glow with sparks, or a dark drop. */
@@ -70,13 +66,6 @@ export type Settings = {
    * read as one of these.
    */
   languages: string[]
-  /** "natural:<id>" for a natural voice, a system voice's name, or empty for Automatic. */
-  voice: string
-  rate: number
-  /** Read the English aloud as soon as a card has it. */
-  autoRead: boolean
-  /** Listen reads one sentence and waits; the arrows step. */
-  oneAtATime: boolean
   /** Light, dark, or as Windows is. */
   theme: ThemeMode
   /** The interface's language (i18n): English unless the person picks Ukrainian or Russian; never taken from Windows by itself. */
@@ -92,12 +81,9 @@ export type Settings = {
   selectionBar: boolean
   clipboardKey: string
   /**
-   * Keys (hotkey.ts; empty for none): listen to the selection (Tyts copies it), or to a piece of the screen;
-   * Ctrl+C twice ("Control+C*2") may be the key of one action on the selection: select, translate or inPlace.
+   * Keys (hotkey.ts; empty for none): translate the selection (Tyts copies it), or a piece of the screen;
+   * Ctrl+C twice ("Control+C*2") may be the key of one action on the selection: translate or inPlace.
    */
-  selectKey: string
-  snipKey: string
-  /** translate the selection, or a piece of the screen. */
   translateKey: string
   textKey: string
   /** Translate the selection in place: the translation pasted over it, no card. */
@@ -237,8 +223,6 @@ export type Settings = {
   speechTestDeclinedAt: number
   /** Start Tyts when Windows starts. */
   startWithWindows: boolean
-  /** The offer of the natural voice was closed. */
-  naturalDismissed: boolean
   /** The local models whose offer to Translate on Fast was answered (taken or Not now): it shows once per model, once the model is here already. */
   shareOfferSeen: LlmModel[]
   /** The Home's opening moment (one line through fix, translate, listen) has played once; Replay plays it again. */
@@ -249,7 +233,7 @@ export type Settings = {
   awakeHours: AwakeHours
   /** While kept awake, the screen stays on too; off by default (the screen may turn off, the computer does not sleep). */
   awakeScreen: boolean
-  /** The settings file's keys are of this kind (`KEYS_VERSION`); an older file held Ctrl+C twice as a switch, `doubleCopy`. */
+  /** The settings file's keys are of this kind (`KEYS_VERSION`). */
   keysVersion: number
   /**
    * The first-run setup (the window's wizard: language, this computer, what to
@@ -262,10 +246,6 @@ export type Settings = {
 export const DEFAULTS: Settings = {
   native: 'Russian',
   languages: [],
-  voice: '',
-  rate: 1,
-  autoRead: true,
-  oneAtATime: false,
   theme: 'system',
   uiLanguage: 'en',
   cardWidth: 440,
@@ -274,8 +254,6 @@ export const DEFAULTS: Settings = {
   clipboardHistory: false,
   selectionBar: false,
   clipboardKey: '',
-  selectKey: '',
-  snipKey: 'Control+Alt+S',
   translateKey: '',
   textKey: 'Control+Alt+T',
   inPlaceKey: '',
@@ -341,7 +319,6 @@ export const DEFAULTS: Settings = {
   speechTestDeclinedKey: '',
   speechTestDeclinedAt: 0,
   startWithWindows: true,
-  naturalDismissed: false,
   shareOfferSeen: [],
   introSeen: false,
   paused: false,
@@ -351,23 +328,11 @@ export const DEFAULTS: Settings = {
   setupDone: true,
 }
 
-/** Since 0.16 Ctrl+C twice is a key of an action (`COPY_TWICE`), no longer the switch `doubleCopy`. */
+/** Since 0.16 Ctrl+C twice is a key of an action (`COPY_TWICE`). */
 export const KEYS_VERSION = 2
 
 /** The actions on the selected text, the only ones Ctrl+C twice may be the key of (it copies the selection itself). */
-export const COPY_TWICE_KEYS = ['selectKey', 'translateKey', 'inPlaceKey'] as const
-
-/**
- * A settings file (or a backup's) from before Ctrl+C twice was a key held it as
- * a switch, on unless turned off (absent: on, the default then): it becomes
- * the key of "Translate and read aloud" (`selectKey`) when that has none; one
- * that has a key keeps it, and Ctrl+C twice is off. A fresh install has none.
- */
-function movedSelectKey(raw: unknown, r: Record<string, unknown>, selectKey: string): string {
-  if (!raw || typeof raw !== 'object' || r.keysVersion === KEYS_VERSION) return selectKey
-  if (selectKey || r.doubleCopy === false || Object.values(r).includes(COPY_TWICE)) return selectKey
-  return COPY_TWICE
-}
+export const COPY_TWICE_KEYS = ['translateKey', 'inPlaceKey'] as const
 
 export const VOCABULARY = { lines: 200, chars: 120 }
 
@@ -466,7 +431,7 @@ function levelAndModel(level: unknown, model: unknown): Pick<Settings, 'translat
 }
 
 export function normalize(raw: unknown, native = DEFAULTS.native): Settings {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof Settings | 'fixApps' | 'doubleCopy', unknown>>
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof Settings | 'fixApps' | 'selectKey', unknown>>
   const flag = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d)
   const key = (v: unknown, d: string) => (typeof v === 'string' ? v.trim() : d)
   const within = (v: unknown, range: { min: number; max: number }, d: number) =>
@@ -480,10 +445,6 @@ export function normalize(raw: unknown, native = DEFAULTS.native): Settings {
     native: own,
     // The person's own and English are always in, so they are never listed twice.
     languages: strings(r.languages, s => s.trim().toLowerCase()).filter(c => c !== 'en' && c !== ownCode && LANGUAGES.some(l => l.code === c)),
-    voice: typeof r.voice === 'string' ? r.voice : DEFAULTS.voice,
-    rate: typeof r.rate === 'number' && r.rate >= 0.5 && r.rate <= 1.5 ? r.rate : DEFAULTS.rate,
-    autoRead: flag(r.autoRead, DEFAULTS.autoRead),
-    oneAtATime: flag(r.oneAtATime, DEFAULTS.oneAtATime),
     theme: r.theme === 'light' || r.theme === 'dark' ? r.theme : 'system',
     uiLanguage: isUiLanguage(r.uiLanguage) ? r.uiLanguage : DEFAULTS.uiLanguage,
     cardWidth: within(r.cardWidth, CARD_WIDTH, DEFAULTS.cardWidth),
@@ -492,9 +453,8 @@ export function normalize(raw: unknown, native = DEFAULTS.native): Settings {
     clipboardHistory: flag(r.clipboardHistory, DEFAULTS.clipboardHistory),
     selectionBar: flag(r.selectionBar, DEFAULTS.selectionBar),
     clipboardKey: key(r.clipboardKey, DEFAULTS.clipboardKey),
-    selectKey: movedSelectKey(raw, r, key(r.selectKey, DEFAULTS.selectKey)),
-    snipKey: key(r.snipKey, DEFAULTS.snipKey),
-    translateKey: key(r.translateKey, DEFAULTS.translateKey),
+    // Ctrl+C twice was the key of Translate and read aloud (gone): it translates now, unless Translate has a key already.
+    translateKey: key(r.translateKey, DEFAULTS.translateKey) || (r.selectKey === COPY_TWICE && r.inPlaceKey !== COPY_TWICE ? COPY_TWICE : ''),
     textKey: key(r.textKey, DEFAULTS.textKey),
     inPlaceKey: key(r.inPlaceKey, DEFAULTS.inPlaceKey),
     typeKey: key(r.typeKey, DEFAULTS.typeKey),
@@ -559,7 +519,6 @@ export function normalize(raw: unknown, native = DEFAULTS.native): Settings {
     speechTestDeclinedKey: key(r.speechTestDeclinedKey, DEFAULTS.speechTestDeclinedKey),
     speechTestDeclinedAt: typeof r.speechTestDeclinedAt === 'number' && Number.isFinite(r.speechTestDeclinedAt) ? r.speechTestDeclinedAt : 0,
     startWithWindows: flag(r.startWithWindows, DEFAULTS.startWithWindows),
-    naturalDismissed: flag(r.naturalDismissed, DEFAULTS.naturalDismissed),
     notesModel: r.notesModel === 'accurate' || r.notesModel === 'most' ? r.notesModel : '',
     shareOfferSeen: strings(r.shareOfferSeen).filter((m): m is LlmModel => m === 'accurate' || m === 'most'),
     introSeen: flag(r.introSeen, DEFAULTS.introSeen),

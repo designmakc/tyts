@@ -141,8 +141,6 @@ export class KeyboardHelper {
       // On a Mac a key Electron can hold stays Electron's (main.ts registers it): it works without Accessibility.
       if (s.menuKey && !isCopyTwice(s.menuKey) && !(process.platform === 'darwin' && isAccelerator(s.menuKey))) keys.menu = s.menuKey
       for (const [action, key] of [
-        ['select', s.selectKey],
-        ['snip', s.snipKey],
         ['translate', s.translateKey],
         ['text', s.textKey],
         ['inPlace', s.inPlaceKey],

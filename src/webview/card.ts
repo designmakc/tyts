@@ -1,23 +1,16 @@
-// The card: two halves, a text on top and its other side under it, each with
-// Copy under it (halves.ts); Listen and Translate differ in their buttons.
-// Listen: the English on top, read aloud, with a remote that highlights the
-// spoken sentence and word from a cursor the arrows move; "one by one" reads
-// a sentence and waits; each paragraph has its own play button in the margin.
-// Translate: the text as it is in a field the person edits, translated into
-// any language, Swap and Paste; ▶ Listen reads its English half when pressed.
-// In either, a click on a sentence marks its other side. The HTML of the halves arrives rendered from the main process.
+// The card, a translator: the text as it is in a field the person edits, on
+// top, and its translation under it, each with Copy under it (halves.ts); the
+// two languages, Swap and Paste. A click on a sentence marks its other side.
+// The HTML of the translation arrives rendered from the main process.
 
 import { hotkeyLabel } from '../hotkey'
-import { findLanguage, labelCode, langCode, voiceMatches } from '../languages'
-import { chosenNatural } from '../natural'
+import { findLanguage } from '../languages'
 import { languageName as uiLanguageName, levelName, t, type Key } from '../i18n'
 import { updateSentences } from './sweep'
-import type { BusyPart, CardKind, CardState, CardView, HostVoice, NaturalState, TextResult, ToHost, ToView, TranslationState, TutorHost, ViewConfig } from '../protocol'
+import type { BusyPart, CardKind, CardState, CardView, TextResult, ToHost, ToView, TutorHost } from '../protocol'
 import { dwmFlag, el, html, icon } from './dom'
 import { glyph } from './glyphs'
-import { caretAt, fieldText, halfBar, paint, plainOf, rangeIndexAt, sentenceRanges } from './halves'
-import { Player } from './player'
-import { canOpenSpeechSettings, voiceSteps } from './voices'
+import { caretAt, fieldText, halfBar, paint, rangeIndexAt, sentenceRanges } from './halves'
 
 declare global {
   interface Window {
@@ -31,97 +24,14 @@ const post = (message: ToHost) => window.tutorHost.post(message)
 
 const state = {
   card: undefined as CardView | undefined,
-  config: { voice: '', rate: 1, oneAtATime: false } as ViewConfig,
   pinned: false,
   /** The card fills the screen's work area. */
   maximized: false,
-  /** The translation under the English; the native-language button hides it. */
-  showTranslation: true,
-  hostVoices: undefined as HostVoice[] | undefined,
-  hostCanSpeak: false,
-  platform: '',
-  webVoices: [] as SpeechSynthesisVoice[],
-  natural: undefined as NaturalState | undefined,
-  /** The person pressed Listen: the natural voice is offered from then on. */
-  listened: false,
-  naturalJustReady: false,
-  /** The card whose text is on screen, and the last one read aloud by itself. */
+  /** The card whose text is on screen. */
   shownId: -1,
-  readId: -1,
-  /** The English sentence Listen starts from, and the first sentence of the reading under way (-1: a word, not the text). */
-  cursor: 0,
-  readFrom: -1,
-  reading: '' as string,
   /** The text card whose text is in the field: later messages for it keep the person's edits and languages. */
   textId: -1,
 }
-
-// ---------------------------------------------------------------- voices
-
-function targetCode(): string {
-  return langCode(state.card?.target ?? 'English')
-}
-
-function webVoice(): SpeechSynthesisVoice | undefined {
-  const named = state.config.voice ? state.webVoices.find(v => v.name === state.config.voice) : undefined
-  if (named) return named
-  if (state.config.voice && state.hostVoices?.some(v => v.name === state.config.voice)) return undefined
-  const matching = state.webVoices.filter(v => voiceMatches(v.lang, targetCode()))
-  return matching.find(v => v.localService) ?? matching[0]
-}
-
-function hasVoice(): boolean {
-  const code = targetCode()
-  if (code === 'en' && state.natural?.status === 'ready') return true
-  if (state.webVoices.some(v => voiceMatches(v.lang, code))) return true
-  if (state.hostVoices === undefined) return true
-  return state.hostCanSpeak && state.hostVoices.some(v => voiceMatches(v.lang, code))
-}
-
-function naturalVoice(): string | undefined {
-  if (targetCode() !== 'en' || state.natural?.status !== 'ready') return undefined
-  return chosenNatural(state.config.voice)?.id
-}
-
-// Chromium starts audio on a gesture unless told otherwise; the main process tells it otherwise.
-let audioOut: AudioContext | undefined
-function openAudio(): AudioContext | undefined {
-  if (!audioOut) {
-    try {
-      audioOut = new AudioContext({ sampleRate: 24_000 })
-    } catch {
-      return undefined
-    }
-  }
-  if (audioOut.state === 'suspended') void audioOut.resume()
-  return audioOut
-}
-
-const player = new Player(
-  post,
-  {
-    lang: () => targetCode(),
-    voice: webVoice,
-    rate: () => state.config.rate,
-    hostCanSpeak: () => state.hostCanSpeak,
-    natural: naturalVoice,
-    audio: () => openAudio(),
-    naturalFailed: message => showHint([t('card.naturalStopped', { message })], 10_000),
-    entered: index => {
-      // The field's sentence being read, marked where the person typed it.
-      if (state.reading === 'src') return paint('reading', readRanges[index])
-      if (state.readFrom < 0) return
-      state.cursor = state.readFrom + index
-      markCursor()
-    },
-    // The whole text read through: Listen starts over. One by one, the cursor stays for a repeat.
-    finished: () => {
-      if (state.reading === 'card' && !state.config.oneAtATime) state.cursor = 0
-      markCursor()
-    },
-  },
-  () => updatePlayButtons(),
-)
 
 // ---------------------------------------------------------------- skeleton
 
@@ -142,30 +52,11 @@ function viaKeys(via: string | undefined): HTMLElement | null {
 const root = document.getElementById('root') as HTMLDivElement
 
 const kindLabel = el('span', { class: 'card-kind' })
-const translationButton = el('button', { class: 'toggle', 'aria-pressed': 'true', onclick: () => toggleTranslation() }, 'RU')
 const pinButton = el('button', { class: 'icon-btn', 'aria-pressed': 'false', onclick: () => togglePin() }, glyph('pin'))
 // The card fills the screen and goes back; main says which it is (a double click on the bar does the same).
 const maximizeButton = el('button', { class: 'icon-btn', 'aria-pressed': 'false', onclick: () => post({ type: 'maximize', on: !state.maximized }) }, glyph('maximize'))
 const closeButton = el('button', { class: 'icon-btn', title: `${t('common.close')} (Esc)`, 'aria-label': t('common.close'), onclick: () => post({ type: 'close' }) }, glyph('close'))
-const header = el('header', { class: 'bar' }, kindLabel, el('span', { class: 'grow' }), translationButton, pinButton, maximizeButton, closeButton)
-
-const voiceText = el('span', { class: 'banner-text' })
-const voiceButton = el('button', { class: 'primary-btn', onclick: () => downloadNatural() })
-const voiceClose = el(
-  'button',
-  {
-    class: 'icon-btn',
-    title: t('common.notNow'),
-    'aria-label': t('common.notNow'),
-    onclick: () => {
-      if (state.natural?.status === 'ready') state.naturalJustReady = false
-      else post({ type: 'dismissNatural' })
-      renderVoiceBanner()
-    },
-  },
-  icon('close'),
-)
-const voiceBanner = el('div', { class: 'banner voice-banner', hidden: true }, voiceText, voiceButton, voiceClose)
+const header = el('header', { class: 'bar' }, kindLabel, el('span', { class: 'grow' }), pinButton, maximizeButton, closeButton)
 
 /**
  * Fast translated it, the local model too slow just now (another program on
@@ -187,34 +78,9 @@ function busyNotice(): { box: HTMLElement; show(busy: BusyPart | undefined): voi
     },
   }
 }
-const listenBusy = busyNotice()
 const textBusy = busyNotice()
 
 const stateView = el('div', { class: 'empty', hidden: true })
-// The English half.
-const body = el('div', { class: 'body' })
-const listenButton = el('button', { class: 'listen', 'data-play': 'message', 'data-key': 'card' }, glyph('play'), el('span', { class: 'listen-label' }, t('common.listen')))
-const prevButton = el('button', { class: 'icon-btn', title: `${t('card.prev')} (←)`, 'aria-label': t('card.prev'), onclick: () => step(-1) }, glyph('prev'))
-const nextButton = el('button', { class: 'icon-btn', title: `${t('card.next')} (→)`, 'aria-label': t('card.next'), onclick: () => step(1) }, glyph('next'))
-const oneButton = el('button', { class: 'chip', 'aria-pressed': 'false', onclick: () => toggleOneAtATime() }, t('card.oneByOne'))
-// The keyboard is the interface: Space's job, next to the buttons it stands for.
-const spaceLabel = el('span', { class: 'kl' }, t('card.spaceListen'))
-const spaceHint = el('span', { class: 'space-hint', 'aria-hidden': 'true' }, spaceLabel, el('span', { class: 'key' }, 'Space'))
-const translation = el('div', { class: 'translation' })
-// The translation's Copy, once there is one.
-const translationBar = halfBar([copyButton(() => plainOf(translation))], [])
-const remote = el('div', { class: 'remote' }, spaceHint, prevButton, listenButton, nextButton, oneButton)
-// What the card has to say of its text (a long one translated in part).
-const note = el('footer', { class: 'card-foot', hidden: true })
-const article = el(
-  'article',
-  { class: 'msg assistant' },
-  body,
-  halfBar([copyButton(() => plainOf(body))], [remote]),
-  el('section', { class: 'lower' }, translation, translationBar, listenBusy.box),
-)
-const list = el('main', { class: 'list', hidden: true }, article, note)
-
 /** After an edit, the text is translated again once typing pauses this long. */
 const RETRANSLATE_MS = 700
 
@@ -228,8 +94,6 @@ let focusByTab = false
 let sentText = ''
 /** The field's sentences as ranges, numbered as the translation's; none while the text differs from the one translated. */
 let fieldRanges: (Range | undefined)[] | undefined
-/** The ranges of the field's sentences being read aloud, in the reading's order. */
-let readRanges: (Range | undefined)[] = []
 // Plain text only, so the caret stays where it is: the marks are highlights over it.
 const textField = el('div', {
   class: 'text-field',
@@ -239,11 +103,10 @@ const textField = el('div', {
   spellcheck: 'false',
   dir: 'auto',
   'aria-label': t('card.text'),
-  // An edit: the marks go, the reading stops, and the text is translated again once typing pauses.
+  // An edit: the marks go, and the text is translated again once typing pauses.
   oninput: () => {
     updateTextButtons()
     pasteWhenReady = false
-    stopTextReading()
     unmarkField()
     window.clearTimeout(retranslate)
     retranslate = window.setTimeout(() => {
@@ -262,7 +125,6 @@ const textField = el('div', {
   },
 })
 const textCopy = copyButton(() => fieldText(textField))
-const textListen = listenText('src')
 const fromSelect = el('select', { 'aria-label': t('card.from'), title: t('card.fromTitle'), onchange: () => pickLanguage('from') })
 const toSelect = el('select', { 'aria-label': t('card.into'), title: t('card.intoTitle'), onchange: () => pickLanguage('to') })
 const swapButton = el('button', { class: 'swap-btn', title: t('card.swapTitle'), onclick: () => swapLanguages() }, icon('arrow-swap'), el('span', {}, t('card.swap')))
@@ -276,14 +138,14 @@ const textView = el(
   'main',
   { class: 'text-view', hidden: true },
   textField,
-  halfBar([textCopy, textListen], [textLangs]),
+  halfBar([textCopy], [textLangs]),
   textResult,
   textBusy.box,
   textFoot,
 )
 const hint = el('div', { class: 'toast', role: 'status', hidden: true })
 
-root.append(header, voiceBanner, stateView, list, textView, hint)
+root.append(header, stateView, textView, hint)
 
 // The window is as tall as the card's content, with the page's border above and below; a maximized card fills the screen instead
 // (its page as tall as the window), so its height says nothing until it is restored.
@@ -294,74 +156,21 @@ new ResizeObserver(() => postHeight()).observe(document.body)
 
 // ---------------------------------------------------------------- rendering
 
-function downloadNatural(): void {
-  if (state.natural) state.natural = { ...state.natural, status: 'downloading', progress: 0 }
-  post({ type: 'downloadNatural' })
-  renderVoiceBanner()
-}
-
-function renderVoiceBanner(): void {
-  const n = state.natural
-  const shown =
-    !!n &&
-    n.status !== 'unsupported' &&
-    targetCode() === 'en' &&
-    // The translator reads only when asked: its offer waits for a Listen.
-    (!translator(state.card) || state.listened) &&
-    (n.status === 'ready' ? state.naturalJustReady : n.status === 'downloading' || (state.listened && !n.dismissed))
-  voiceBanner.hidden = !shown
-  if (!shown || !n) return
-  voiceButton.hidden = n.status !== 'absent' && n.status !== 'failed'
-  voiceClose.hidden = n.status === 'downloading'
-  switch (n.status) {
-    case 'absent':
-      voiceText.textContent = t('card.voiceOffer')
-      voiceButton.textContent = t('card.voiceDownload', { size: n.size })
-      return
-    case 'failed':
-      voiceText.textContent = t('card.voiceFailed')
-      voiceButton.textContent = t('common.retry')
-      return
-    case 'downloading':
-      voiceText.textContent = t('card.voiceDownloading', { pct: Math.round(n.progress * 100) })
-      return
-    case 'ready':
-      voiceText.textContent = t('card.voiceReady')
-      return
-  }
-}
-
 /** The header's name for the card: its function, and the screen when the text was read from it. */
 const KINDS: Record<CardKind, [Key, Key?]> = {
-  selection: ['kind.listen'],
-  screenshot: ['kind.listen', 'kind.screen'],
   translate: ['kind.translate'],
   text: ['kind.translate', 'kind.screen'],
   explain: ['kind.explain'],
   rewrite: ['kind.rewrite'],
 }
 
-/** The kinds with the text as it is in a field, and its other side under it: the translator's. */
-const translator = (c: CardView | undefined) => c?.kind === 'translate' || c?.kind === 'text' || c?.kind === 'explain' || c?.kind === 'rewrite'
-
 function renderChrome(): void {
   const c = state.card
-  const [kindName, source] = KINDS[c?.kind ?? 'selection']
+  const [kindName, source] = KINDS[c?.kind ?? 'translate']
   kindLabel.replaceChildren(viaKeys(c?.via) ?? '', el('span', { class: 'kind-name' }, t(kindName), source ? el('span', { class: 'kind-source' }, ` · ${t(source)}`) : null))
-  // The translator has no translation under an English text to hide.
-  translationButton.hidden = translator(c)
-  translationButton.textContent = labelCode(c?.native)
-  translationButton.setAttribute('aria-pressed', String(state.showTranslation))
-  translationButton.title = t(state.showTranslation ? 'card.hideTranslation' : 'card.showTranslation', { lang: uiLanguageName(c?.native ?? '') })
   pinButton.setAttribute('aria-pressed', String(state.pinned))
   pinButton.title = state.pinned ? t('card.unpin') : t('card.pin')
   renderMaximized()
-  document.body.classList.toggle('no-translation', !state.showTranslation)
-  oneButton.setAttribute('aria-pressed', String(state.config.oneAtATime))
-  oneButton.title = state.config.oneAtATime ? t('card.oneOn') : t('card.oneOff')
-  document.body.classList.toggle('no-voice', !hasVoice())
-  renderVoiceBanner()
-  updatePlayButtons()
 }
 
 function status(text: string): HTMLElement {
@@ -407,70 +216,21 @@ function failed(message: string, retry: () => void = () => post({ type: 'retry' 
   ]
 }
 
-/** The lower half; the same translation is left as it is, so a mark on it stays, and a draft becomes the accurate one sentence by sentence (sweep.ts). */
-function renderTranslation(c: CardView, tr: TranslationState): void {
-  translationBar.hidden = tr.status !== 'ready'
-  listenBusy.show(tr.status === 'ready' ? tr.busy : undefined)
-  if (tr.status === 'ready') {
-    if (translation.dataset.html === tr.html) return
-    const next = html(tr.html)
-    if (!translation.dataset.html || !updateSentences(translation, next, () => undefined)) translation.replaceChildren(next)
-    translation.dataset.html = tr.html
-    return
-  }
-  delete translation.dataset.html
-  switch (tr.status) {
-    case 'translating':
-      translation.replaceChildren(status(translating()))
-      return
-    case 'downloading':
-      translation.replaceChildren(downloading(pairName(c.native), tr.progress, tr.size, t('card.readMeanwhile')))
-      return
-    case 'failed':
-      translation.replaceChildren(...failed(tr.message))
-      return
-  }
-}
-
 function renderState(): void {
   const c = state.card
   const s = c?.state
-  const done = s?.status === 'done'
   const text = s?.status === 'text'
-  list.hidden = !done
   textView.hidden = !text
-  stateView.hidden = done || text || !s
+  stateView.hidden = text || !s
   if (!c || !s) return
   if (s.status === 'text') {
     renderText(c, s)
-    return
-  }
-  if (s.status === 'done') {
-    // The English stays as it is while its translation comes in: the voice reads on.
-    if (state.shownId !== c.id || body.dataset.html !== s.html) {
-      if (player.reads(body)) player.stop()
-      body.replaceChildren(html(s.html))
-      body.dataset.html = s.html
-      addParagraphButtons()
-    }
-    renderTranslation(c, s.translation)
-    note.textContent = s.note ?? ''
-    note.hidden = !s.note
-    if (state.shownId !== c.id) window.scrollTo({ top: 0 })
-    state.shownId = c.id
-    autoRead(c)
     return
   }
   state.shownId = c.id
   switch (s.status) {
     case 'reading':
       stateView.replaceChildren(status(t('card.readingScreen')))
-      return
-    case 'translating':
-      stateView.replaceChildren(status(translating()))
-      return
-    case 'downloading':
-      stateView.replaceChildren(downloading(pairName(c.native), s.progress, s.size))
       return
     case 'empty':
       stateView.replaceChildren(
@@ -551,18 +311,16 @@ function setFieldText(text: string): void {
   unmarkField()
 }
 
-/** The field's marks (pairs, the sentence read), dropped while its text is not the one translated. */
+/** The field's marks (pairs), dropped while its text is not the one translated. */
 function unmarkField(): void {
   fieldRanges = undefined
   paint('pair')
-  paint('reading')
   for (const marked of textView.querySelectorAll('.pair')) marked.classList.remove('pair')
 }
 
-/** What the languages decide: the field's language, and whether it is English, to read. */
+/** What the languages decide: the field's language. */
 function syncLanguages(): void {
   textField.lang = fromSelect.value
-  textListen.hidden = fromSelect.value !== 'en'
 }
 
 /** Both lists: the languages the person uses first (`mine`, in their order), then the others by name; a code the list lacks falls back to English. */
@@ -591,7 +349,6 @@ function pickLanguage(side: 'from' | 'to'): void {
   if (other.value === changed.value && changed.dataset.was) other.value = changed.dataset.was
   fromSelect.dataset.was = fromSelect.value
   toSelect.dataset.was = toSelect.value
-  stopTextReading()
   syncLanguages()
   const s = state.card?.state
   if (s?.status === 'text' && s.result.status !== 'none') translateText()
@@ -606,7 +363,6 @@ function swapLanguages(): void {
   ;[fromSelect.value, toSelect.value] = [toSelect.value, fromSelect.value]
   fromSelect.dataset.was = fromSelect.value
   toSelect.dataset.was = toSelect.value
-  stopTextReading()
   syncLanguages()
   if (s?.status === 'text' && s.result.status === 'ready') {
     // A long text's end, left untranslated, stays in the field: it is cut again and goes back on Paste.
@@ -633,8 +389,8 @@ type Out = { text: string; to: string; html: string }
 let lastOut: Out | undefined
 
 /**
- * The translation with Copy, ▶ Listen when it is in English, and Paste when
- * it came from a selection; `ready`: Listen and Paste may be pressed (not
+ * The translation with Copy, and Paste when
+ * it came from a selection; `ready`: Paste may be pressed (not
  * while drafts are still being replaced); `stale`: the last one, faded, while
  * a newer one comes.
  */
@@ -646,7 +402,7 @@ function outBar(out: Out, canPaste: boolean, ready: boolean): HTMLElement {
   // Its key, Enter, is drawn on it by card.css, so the button's name stays "Paste".
   const title = ready ? t('card.pasteOver') : t('card.pasteLater')
   const pasteButton = el('button', { class: 'paste-btn', title, disabled: !ready, onclick: () => paste() }, t('common.paste'))
-  return halfBar([copyButton(() => out.text), out.to === 'en' && ready ? listenText('out') : null], canPaste ? [pasteButton] : [])
+  return halfBar([copyButton(() => out.text)], canPaste ? [pasteButton] : [])
 }
 
 /** Under the bar: what the translation is doing, or the translation with its own Copy and Paste. The same result is left as it is, so a selection in it stays. */
@@ -668,8 +424,6 @@ function renderTextResult(r: TextResult, canPaste: boolean): void {
     }
     return
   }
-  // The translation read aloud is about to be replaced.
-  if (player.key === 'out') player.stop()
   for (const marked of textView.querySelectorAll('.pair')) marked.classList.remove('pair')
   paint('pair')
   switch (r.status) {
@@ -685,7 +439,7 @@ function renderTextResult(r: TextResult, canPaste: boolean): void {
     case 'ready':
       lastOut = { text: r.text, to: r.to, html: r.html }
       textResult.replaceChildren(...outBlock(lastOut, canPaste, ready, false))
-      // The translation of exactly the text in the field: its sentences are found there, to mark and to read.
+      // The translation of exactly the text in the field: its sentences are found there, to mark.
       fieldRanges = retranslate === undefined && fieldText(textField) === sentText ? sentenceRanges(textField, r.sentences) : undefined
       if (ready && pasteWhenReady) {
         pasteWhenReady = false
@@ -698,11 +452,10 @@ function renderTextResult(r: TextResult, canPaste: boolean): void {
   }
 }
 
-/** An empty field has nothing to copy, read or translate. */
+/** An empty field has nothing to copy or translate. */
 function updateTextButtons(): void {
   const empty = !fieldText(textField).trim()
   textCopy.disabled = empty
-  textListen.disabled = empty
   swapButton.disabled = empty
 }
 
@@ -737,159 +490,12 @@ function copyButton(text: () => string): HTMLButtonElement {
   return el('button', { class: 'quiet-btn', title: t('common.copy'), onclick: () => copy(text()) }, icon('copy'), el('span', {}, t('common.copy')))
 }
 
-/** The translator's ▶ Listen, beside Copy under its English half (`src` the field, `out` the translation); it turns into Stop while reading. */
-function listenText(key: 'src' | 'out'): HTMLButtonElement {
-  return el('button', { class: 'quiet-btn icon-only', 'data-play': 'text', 'data-key': key, title: t('card.listenSpace'), 'aria-label': t('common.listen') }, glyph('play'))
-}
-
 function copy(text: string): void {
   post({ type: 'copyText', text })
   showHint([t('common.copied')], 1500)
 }
 
-// ---------------------------------------------------------------- reading
-
-/** The sentences the English voice reads: those with Latin letters; one left untranslated in another script is skipped. */
-function englishSentences(): HTMLElement[] {
-  return [...body.querySelectorAll<HTMLElement>('span.s')].filter(s => /\p{Script=Latin}/u.test(s.textContent ?? ''))
-}
-
-/** With two paragraphs or more, each gets a play button in the margin, outside its words. */
-function addParagraphButtons(): void {
-  const paragraphs = [...body.querySelectorAll<HTMLElement>(':scope > p')]
-  const several = paragraphs.length > 1
-  list.classList.toggle('paragraphs', several)
-  if (!several) return
-  paragraphs.forEach((p, i) =>
-    p.prepend(
-      el('button', { class: 'para-play', 'data-play': 'paragraph', 'data-key': `p:${i}`, title: t('card.listenParagraph'), 'aria-label': t('card.listenParagraph') }, glyph('play')),
-    ),
-  )
-}
-
-/**
- * Starts reading `els`, the first being English sentence `from`; `asked`: the
- * person pressed a button. The sentence after the reading is made ahead, so a
- * step forward, or the next paragraph, starts at once.
- */
-function read(key: string, els: HTMLElement[], from: number, asked: boolean): void {
-  if (els.length === 0) return
-  if (asked) {
-    state.listened = true
-    state.naturalJustReady = false
-    renderVoiceBanner()
-  }
-  state.readFrom = from
-  state.reading = key
-  const after = from >= 0 ? englishSentences()[from + els.length] : undefined
-  // The field's sentences are read from spans of their own, out of sight: the page does not follow them.
-  if (!hasVoice() || !player.play(key, els, { follow: key !== 'src', ahead: after ? [after] : [] })) {
-    if (asked) noVoiceHint()
-  }
-}
-
-/**
- * The translator's English half, to read: the translation's sentences, or
- * the field's, each as a span of its text with its range in the field (the
- * whole lines, while the field's sentences are not found yet).
- */
-function textReading(key: 'src' | 'out'): { els: HTMLElement[]; ranges: (Range | undefined)[] } {
-  const latin = (text: string) => /\p{Script=Latin}/u.test(text)
-  if (key === 'out') return { els: [...textResult.querySelectorAll<HTMLElement>('.text-out:not(.stale) span.t')].filter(s => latin(s.textContent ?? '')), ranges: [] }
-  if (!fieldRanges) return { els: fieldText(textField).split('\n').filter(latin).map(line => el('span', {}, line)), ranges: [] }
-  const found = fieldRanges.filter((r): r is Range => !!r && latin(r.toString()))
-  return { els: found.map(r => el('span', {}, r.toString())), ranges: found }
-}
-
-/** ▶ Listen in the translator: its English half from the top; never by itself. */
-function readText(key: 'src' | 'out'): void {
-  const { els, ranges } = textReading(key)
-  readRanges = ranges
-  read(key, els, -1, true)
-}
-
-/** The translator's reading, stopped when its text or languages change. */
-function stopTextReading(): void {
-  if (player.key === 'src' || player.key === 'out') player.stop()
-}
-
-/** Space in the translator: its English half read, or stopped. */
-function toggleTextReading(): void {
-  if (player.key === 'src' || player.key === 'out') return player.stop()
-  if (fromSelect.value === 'en' && fieldText(textField).trim()) readText('src')
-  else if (toSelect.value === 'en' && lastOut) readText('out')
-}
-
-/** Listen: from the cursor to the end, or the cursor's sentence alone, one by one. */
-function listen(asked = true): void {
-  const all = englishSentences()
-  if (all.length === 0) return
-  state.cursor = Math.min(Math.max(0, state.cursor), all.length - 1)
-  const at = all[state.cursor]
-  read('card', state.config.oneAtATime && at ? [at] : all.slice(state.cursor), state.cursor, asked)
-}
-
-/** The previous or the next sentence, read at once. */
-function step(by: number): void {
-  const all = englishSentences()
-  if (all.length === 0) return
-  state.cursor = Math.min(Math.max(0, state.cursor + by), all.length - 1)
-  markCursor()
-  listen()
-}
-
-function readParagraph(p: Element | null): void {
-  if (!p) return
-  const all = englishSentences()
-  const els = all.filter(s => p.contains(s))
-  const first = els[0]
-  if (first) read(`p:${[...body.querySelectorAll(':scope > p')].indexOf(p)}`, els, all.indexOf(first), true)
-}
-
-/** One by one, the sentence Listen reads next is marked. */
-function markCursor(): void {
-  for (const marked of body.querySelectorAll('span.s.at')) marked.classList.remove('at')
-  if (state.config.oneAtATime) englishSentences()[state.cursor]?.classList.add('at')
-}
-
-function toggleOneAtATime(): void {
-  state.config = { ...state.config, oneAtATime: !state.config.oneAtATime }
-  post({ type: 'saveSettings', patch: { oneAtATime: state.config.oneAtATime } })
-  renderChrome()
-  markCursor()
-}
-
-/** A new translation is read once, when "Read aloud when a card opens" is on; a text card never reads by itself. */
-function autoRead(c: CardView): void {
-  if (!c.autoRead || translator(c) || state.readId === c.id) return
-  state.readId = c.id
-  state.cursor = 0
-  listen(false)
-}
-
-function updatePlayButtons(): void {
-  for (const button of root.querySelectorAll<HTMLElement>('[data-play]')) {
-    const playing = player.key !== null && button.dataset.key === player.key
-    button.classList.toggle('is-playing', playing)
-    // Play turns into stop in place.
-    const shape = button.querySelector<SVGSVGElement>('svg.glyph')
-    if (shape && shape.dataset.shape !== (playing ? 'stop' : 'play')) shape.replaceWith(glyph(playing ? 'stop' : 'play'))
-    const label = button.querySelector('.listen-label')
-    const name = playing ? t('common.stop') : t('common.listen')
-    if (label) label.textContent = name
-    button.setAttribute('aria-label', name)
-    button.title = name
-  }
-  spaceLabel.textContent = player.key === 'card' ? t('card.spaceStop') : t('card.spaceListen')
-  if (player.key !== 'src') paint('reading')
-}
-
 // ---------------------------------------------------------------- interaction
-
-function toggleTranslation(): void {
-  state.showTranslation = !state.showTranslation
-  renderChrome()
-}
 
 function togglePin(): void {
   state.pinned = !state.pinned
@@ -920,33 +526,19 @@ function showHint(content: (Node | string)[], ms = 6000): void {
   hintTimer = window.setTimeout(() => (hint.hidden = true), ms)
 }
 
-function noVoiceHint(): void {
-  const target = state.card?.target ?? 'English'
-  showHint(
-    [
-      `${t('card.noVoice')} ${voiceSteps(target, state.platform)} `,
-      canOpenSpeechSettings(state.platform)
-        ? el('button', { class: 'link', onclick: () => post({ type: 'openSpeechSettings' }) }, t('card.openSpeechSettings'))
-        : '',
-    ],
-    15_000,
-  )
-}
-
 /** Marks sentence `i` in both halves, the text and its other side (in the field, as a highlight); undefined clears the mark. */
 function markPair(i: string | undefined): void {
   for (const marked of root.querySelectorAll('.pair')) marked.classList.remove('pair')
   paint('pair')
   if (i === undefined) return
-  const view = list.hidden ? textView : list
-  for (const side of view.querySelectorAll(`[data-i="${i}"]`)) side.classList.add('pair')
-  if (!textView.hidden) paint('pair', fieldRanges?.[Number(i)])
+  for (const side of textView.querySelectorAll(`[data-i="${i}"]`)) side.classList.add('pair')
+  paint('pair', fieldRanges?.[Number(i)])
 }
 
 /** The number of the sentence clicked: a sentence span's, or the field's sentence under the point. */
 function sentenceClicked(target: HTMLElement, x: number, y: number): string | undefined {
   const sentence = target.closest<HTMLElement>('span.s, span.t')
-  if (sentence && (list.contains(sentence) || textResult.contains(sentence))) return sentence.dataset.i
+  if (sentence && textResult.contains(sentence)) return sentence.dataset.i
   if (!fieldRanges || !target.closest('.text-field')) return undefined
   const caret = caretAt(x, y)
   const i = caret ? rangeIndexAt(fieldRanges, caret.node, caret.offset) : -1
@@ -955,20 +547,10 @@ function sentenceClicked(target: HTMLElement, x: number, y: number): string | un
 
 root.addEventListener('click', event => {
   const target = event.target as HTMLElement
-  const playButton = target.closest<HTMLElement>('[data-play]')
-  if (playButton) {
-    event.stopPropagation()
-    const key = playButton.dataset.key ?? ''
-    if (player.key === key) player.stop()
-    else if (playButton.dataset.play === 'paragraph') readParagraph(playButton.closest('p'))
-    else if (key === 'src' || key === 'out') readText(key)
-    else listen()
-    return
-  }
   markPair(sentenceClicked(target, event.clientX, event.clientY))
 })
 
-// Esc puts the card away, and the voice with it. Space plays or stops, the arrows step through the sentences.
+// Esc puts the card away.
 window.addEventListener('keydown', event => {
   if (event.key === 'Escape') return post({ type: 'close' })
   if (event.key === 'Tab') focusByTab = true
@@ -979,25 +561,8 @@ window.addEventListener('keydown', event => {
     if (!event.repeat) paste()
     return
   }
-  if (event.ctrlKey || event.altKey || event.metaKey) return
-  if (event.target instanceof Element && event.target.closest('button, input, select, textarea, [contenteditable]')) return
-  // The translator: Space reads its English half, outside the field.
-  if (!textView.hidden && event.key === ' ') {
-    event.preventDefault()
-    return toggleTextReading()
-  }
-  if (list.hidden) return
-  if (event.key === ' ') {
-    event.preventDefault()
-    if (player.key === 'card') player.stop()
-    else listen()
-  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-    event.preventDefault()
-    step(event.key === 'ArrowLeft' ? -1 : 1)
-  }
 })
 
-for (const kind of ['wheel', 'touchmove']) window.addEventListener(kind, () => player.userScrolled(), { passive: true })
 window.addEventListener('pointerdown', () => (focusByTab = false), true)
 
 // ---------------------------------------------------------------- messages
@@ -1006,62 +571,16 @@ window.addEventListener('message', (event: MessageEvent<ToView>) => {
   if (event.source !== window) return
   const m = event.data
   switch (m.type) {
-    case 'card': {
-      // A new text: whatever was being read stops, and Listen starts from the top.
-      if (state.card && state.card.id !== m.card.id) {
-        player.stop()
-        state.cursor = 0
-      }
+    case 'card':
       state.card = m.card
-      state.config = m.config
       state.pinned = m.pinned
       state.maximized = m.maximized
       renderChrome()
       renderState()
-      markCursor()
-      updatePlayButtons()
       return
-    }
     case 'app':
-      return
-    case 'hostVoices':
-      state.hostVoices = m.voices
-      state.hostCanSpeak = m.canSpeak
-      state.platform = m.platform
-      renderChrome()
-      return
-    case 'progress':
-      player.onHostProgress(m.id, m.pos, m.len)
-      return
-    case 'speakDone':
-      player.onHostDone(m.id)
-      return
-    case 'stop':
-      player.stop()
-      return
-    case 'natural': {
-      const was = state.natural
-      if (was?.status === 'downloading' && m.state.status === 'ready') state.naturalJustReady = true
-      state.natural = m.state
-      renderChrome()
-      return
-    }
-    case 'naturalAudio':
-      player.onNaturalAudio(m.id, m.index, m.samples, m.words)
-      return
-    case 'naturalFailed':
-      player.onNaturalFailed(m.id, m.message)
       return
   }
 })
-
-if ('speechSynthesis' in window) {
-  const refresh = () => {
-    state.webVoices = window.speechSynthesis.getVoices()
-    renderChrome()
-  }
-  refresh()
-  window.speechSynthesis.addEventListener('voiceschanged', refresh)
-}
 
 post({ type: 'ready' })

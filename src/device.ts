@@ -228,8 +228,6 @@ export async function probeDevice(): Promise<DeviceProfile> {
   return withNvidia(profile, parseNvidiaSmi(await nvidiaSmi()))
 }
 
-/** How fast the natural voice makes speech here: seconds per second of sound, over `n` sentences. */
-export type VoiceSpeed = { rtf: number; n: number }
 /** How fast a local model works here, in seconds, the latest few of each: a sentence translated and a text checked on the model already loaded, and loading it. */
 /** `card`: the MB of the graphics card the model held while loaded, measured once (nvidia-smi, before and after it was let go). */
 /** `reply`: the duck's answer in Talk (duck.ts), kept once there is one. */
@@ -237,7 +235,7 @@ export type ModelSpeed = { sentence: number[]; text: number[]; start: number[]; 
 export type ModelSpeeds = Partial<Record<LlmModel, ModelSpeed>>
 /** Until 0.10.1: TranslateGemma's levels, and the checker (Gemma 4 E4B, Accurate now) with its seconds a text in `sentence`. */
 type OldSpeeds = Partial<Record<'accurate' | 'most' | 'check', { sentence: number[]; start: number[] }>>
-type DeviceFile = { profile?: DeviceProfile; voice?: VoiceSpeed; models?: ModelSpeeds; translate?: OldSpeeds }
+type DeviceFile = { profile?: DeviceProfile; models?: ModelSpeeds; translate?: OldSpeeds }
 
 function readDeviceFile(file: string): DeviceFile {
   try {
@@ -262,29 +260,11 @@ export function loadProfile(file: string): DeviceProfile | undefined {
   return p && Array.isArray(p.gpus) && p.cpu ? p : undefined
 }
 
-/** A new profile; another computer's voice and translation speeds go with the old one. */
+/** A new profile; another computer's translation speeds go with the old one. */
 export function saveProfile(file: string, profile: DeviceProfile): void {
   const old = readDeviceFile(file)
   const same = old.profile && fingerprint(old.profile) === fingerprint(profile)
-  writeDeviceFile(file, same ? { profile } : { profile, voice: undefined, models: undefined, translate: undefined })
-}
-
-export function loadVoiceSpeed(file: string): VoiceSpeed | undefined {
-  const v = readDeviceFile(file).voice
-  return v && typeof v.rtf === 'number' && v.rtf > 0 ? v : undefined
-}
-
-export function saveVoiceSpeed(file: string, speed: VoiceSpeed): void {
-  writeDeviceFile(file, { voice: speed })
-}
-
-/** A sentence made in `took` seconds that plays `seconds`: the speed moved towards it (the first ones count fully). */
-export function nextVoiceSpeed(old: VoiceSpeed | undefined, took: number, seconds: number): VoiceSpeed | undefined {
-  if (seconds < 1 || took <= 0) return old
-  const rtf = took / seconds
-  if (!old) return { rtf, n: 1 }
-  const weight = Math.max(0.15, 1 / (old.n + 1))
-  return { rtf: old.rtf + (rtf - old.rtf) * weight, n: old.n + 1 }
+  writeDeviceFile(file, same ? { profile } : { profile, models: undefined, translate: undefined })
 }
 
 /** Seconds of each kind kept: the median of the latest few, so one slow first run (Vulkan preparing its shaders) does not decide. */

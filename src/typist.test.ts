@@ -871,16 +871,16 @@ describe('the switch key', () => {
 
 describe('keys of the main process', () => {
   test('Ctrl tapped twice translates the selection; the first tap\'s layout switch is taken back', () => {
-    const desk = new Desk({ keys: { switch: 'LeftControl', select: 'LeftControl*2' } })
+    const desk = new Desk({ keys: { switch: 'LeftControl', translate: 'LeftControl*2' } })
     desk.tap(VK_LCONTROL)
     expect(desk.layout).toBe('ru')
     desk.tap(VK_LCONTROL)
     expect(desk.layout).toBe('en')
-    expect(desk.sent).toContainEqual({ type: 'hotkey', action: 'select' })
+    expect(desk.sent).toContainEqual({ type: 'hotkey', action: 'translate' })
   })
 
   test('two taps far apart are two switches', () => {
-    const desk = new Desk({ keys: { switch: 'LeftControl', select: 'LeftControl*2' } })
+    const desk = new Desk({ keys: { switch: 'LeftControl', translate: 'LeftControl*2' } })
     desk.tap(VK_LCONTROL)
     desk.wait(600)
     desk.tap(VK_LCONTROL)
@@ -889,7 +889,7 @@ describe('keys of the main process', () => {
   })
 
   test('a side button of the mouse, with or without a modifier, is kept from the program', () => {
-    const desk = new Desk({ keys: { text: 'MouseForward', snip: 'Control+MouseBack' } })
+    const desk = new Desk({ keys: { text: 'MouseForward', type: 'Control+MouseBack' } })
     expect(desk.typist.mouse('x-down', 0, 0, 0, 2)).toBe(true)
     expect(desk.typist.mouse('x-up', 0, 0, 0, 2)).toBe(true)
     expect(desk.typist.mouse('x-down', 0, 0, 0, 1)).toBe(false)
@@ -898,7 +898,7 @@ describe('keys of the main process', () => {
     desk.event(VK_LCONTROL, false)
     expect(desk.sent.filter(m => m.type === 'hotkey')).toEqual([
       { type: 'hotkey', action: 'text' },
-      { type: 'hotkey', action: 'snip' },
+      { type: 'hotkey', action: 'type' },
     ])
   })
 })
@@ -957,7 +957,7 @@ test('Alt tapped twice is the translate key, with a mask key from another progra
 })
 
 test('an Alt or Win tap that is a key of Tyts\'s is let go behind a key that types nothing, so no menu takes the focus', () => {
-  const desk = new Desk({ keys: { text: 'LeftAlt*2', snip: 'RightSuper' } })
+  const desk = new Desk({ keys: { text: 'LeftAlt*2', type: 'RightSuper' } })
   // Both taps of the double: the first cannot know a second comes.
   expect(desk.typist.key(0xa4, 0, true)).toBe(false)
   expect(desk.typist.key(0xa4, 0, false)).toBe(true)
@@ -1036,7 +1036,7 @@ describe('keys bound that Windows would take: Ctrl+Esc, Shift+Caps Lock', () => 
   })
 
   test('Ctrl+C twice is no key of the thread: Ctrl+C goes on copying', () => {
-    const desk = new Desk({ keys: { select: 'Control+C*2' } })
+    const desk = new Desk({ keys: { translate: 'Control+C*2' } })
     for (let i = 0; i < 2; i++) {
       desk.event(VK_LCONTROL, true)
       expect(desk.typist.key(VK_C, 0, true)).toBe(false)

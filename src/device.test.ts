@@ -10,7 +10,6 @@ import {
   mainCard,
   median,
   nextModelSpeed,
-  nextVoiceSpeed,
   parseNvidiaSmi,
   parseMac,
   parseWindows,
@@ -93,16 +92,6 @@ describe('device profile', () => {
     expect(fingerprint({ ...base, gpus: [{ ...card, driver: '610.91' }] })).toBe(a)
     expect(fingerprint({ ...base, gpus: [{ ...card, driver: '615.10' }] })).not.toBe(a)
     expect(fingerprint({ ...base, ramGb: 16, gpus: [card] })).not.toBe(a)
-  })
-
-  it('keeps the voice speed as an average that settles', () => {
-    let v = nextVoiceSpeed(undefined, 1, 4)
-    expect(v).toEqual({ rtf: 0.25, n: 1 })
-    v = nextVoiceSpeed(v, 3, 4)
-    expect(v?.rtf).toBeCloseTo(0.5, 5)
-    expect(nextVoiceSpeed(v, 5, 0.5)).toBe(v)
-    for (let i = 0; i < 40; i++) v = nextVoiceSpeed(v, 1.2, 1)
-    expect(v!.rtf).toBeGreaterThan(1.1)
   })
 
   it('keeps a model’s latest times; their median sets aside one slow first run', () => {

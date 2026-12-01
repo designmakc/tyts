@@ -53,7 +53,7 @@ describe('normalize', () => {
 
   test('keeps valid values, replaces the rest', () => {
     const s = normalize({ native: 'Українська', voice: 'natural:bf_emma', rate: 3, autoRead: false, wordHint: 'hover', theme: 'blue', oneAtATime: 'yes', keysVersion: KEYS_VERSION })
-    expect(s).toEqual({ ...DEFAULTS, native: 'Ukrainian', voice: 'natural:bf_emma', autoRead: false, wordHint: 'hover' })
+    expect(s).toEqual({ ...DEFAULTS, native: 'Ukrainian', voice: 'natural:bf_emma', autoRead: false })
     expect(normalize({ rate: 1.5, theme: 'dark', oneAtATime: true })).toMatchObject({ rate: 1.5, theme: 'dark', oneAtATime: true })
   })
 
@@ -118,9 +118,8 @@ describe('normalize', () => {
       layoutKeys: { '04190419': 'RightControl' },
     })
     expect(normalize({ translateKey: ' LeftShift*2 ' }).translateKey).toBe('LeftShift*2')
-    // Check my English: its key and the practice key, none by default.
-    expect(normalize({})).toMatchObject({ checkKey: '', practiceKey: '' })
-    expect(normalize({ checkKey: ' RightControl*2 ', practiceKey: 'Control+Alt+P' })).toMatchObject({ checkKey: 'RightControl*2', practiceKey: 'Control+Alt+P' })
+    // An older file's keys of what Tyts no longer does (Check my English, practice, Talk) are dropped.
+    expect(Object.keys(normalize({ checkKey: ' RightControl*2 ', practiceKey: 'Control+Alt+P', talkKey: 'F9', talkAbout: 'me', wordHint: 'hover' }))).toEqual(Object.keys(DEFAULTS))
   })
 
   test('programs: the old list of programs left out of fixing becomes rules; a rule keeps known parts and a layout id only', () => {
@@ -157,7 +156,6 @@ describe('Reset all settings', () => {
       vocabulary: ['Tyts (тиц)'],
       corrections: [{ heard: 'тиц', right: 'Tyts' }],
       keepWords: ['ghbdtn'],
-      talkAbout: 'I am a designer',
       callOwn: 'Short, in bullets',
       callTemplates: [{ name: 'Mine', text: 'Short' }],
       dictateEditOwn: 'No filler words',

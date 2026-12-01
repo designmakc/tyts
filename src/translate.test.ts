@@ -4,15 +4,12 @@ import { describe, expect, test } from 'vitest'
 
 import {
   cutLong,
-  drafted,
   languageOf,
   plainText,
   targetFor,
-  throughEnglish,
   translatePairs,
   translatePlain,
   type LanguageWords,
-  type TextLine,
   type Translate,
 } from './translate'
 
@@ -196,89 +193,6 @@ describe('translatePairs', () => {
     const lines = await translatePairs('Hallo. Wie geht es?\n\n- Gut', 'de', 'ru', translate)
     expect(plainText(lines)).toBe(await translatePlain('Hallo. Wie geht es?\n\n- Gut', 'de', 'ru', translate))
     expect(plainText(lines)).toBe('ru(en(Hallo.)) ru(en(Wie geht es?))\n\n- ru(en(Gut))')
-  })
-
-  test('a direct translator goes from one language into the other without English between', async () => {
-    expect(await translatePlain('Hallo. Wie geht es?', 'de', 'ru', translate, true)).toBe('ru(Hallo.) ru(Wie geht es?)')
-  })
-})
-
-describe('a draft first, the accurate translation sentence by sentence', () => {
-  /** An accurate translator answering its sentences one by one, in the order `order` gives, a tick apart. */
-  const accurate =
-    (order: number[] = []): Translate =>
-    async (sentences, _from, to, progress) => {
-      const out = sentences.map(s => `${to}{${s}}`)
-      for (const i of order.length ? order : sentences.map((_, i) => i)) {
-        await new Promise(resolve => setTimeout(resolve, 2))
-        progress?.(i, out[i], false)
-      }
-      return out
-    }
-  const quick: Translate = async (sentences, _from, to) => sentences.map(s => `${to}~${s}`)
-
-  test('the draft comes first, every sentence of it, and each accurate one replaces its own', async () => {
-    const seen: TextLine[][] = []
-    const lines = await translatePairs('One. Two. Three.', 'en', 'ru', drafted(accurate([1, 0, 2]), quick), true, l => seen.push(structuredClone(l)))
-    expect(seen[2]?.[0]?.pairs).toEqual([
-      { src: 'One.', out: 'ru~One.', draft: true },
-      { src: 'Two.', out: 'ru~Two.', draft: true },
-      { src: 'Three.', out: 'ru~Three.', draft: true },
-    ])
-    // The second sentence was ready first: it alone is accurate in the update after the draft.
-    expect(seen.find(l => l[0]?.pairs.some(p => !p.draft))?.[0]?.pairs.map(p => p.out)).toEqual(['ru~One.', 'ru{Two.}', 'ru~Three.'])
-    expect(seen.at(-1)?.[0]?.pairs.map(p => p.draft)).toEqual([undefined, undefined, undefined])
-    expect(lines[0]?.pairs).toEqual([
-      { src: 'One.', out: 'ru{One.}' },
-      { src: 'Two.', out: 'ru{Two.}' },
-      { src: 'Three.', out: 'ru{Three.}' },
-    ])
-  })
-
-  test('a draft later than the accurate sentence never replaces it', async () => {
-    const late: Translate = async (sentences, from, to) => (await new Promise(resolve => setTimeout(resolve, 30)), quick(sentences, from, to))
-    const seen: TextLine[][] = []
-    await translatePairs('One. Two.', 'en', 'ru', drafted(accurate(), late), true, l => seen.push(structuredClone(l)))
-    await new Promise(resolve => setTimeout(resolve, 50))
-    expect(seen.flat().flatMap(l => l.pairs).some(p => p.out.includes('~'))).toBe(false)
-  })
-
-  test('a draft that fails changes nothing; nobody listening, only the accurate one runs', async () => {
-    let asked = 0
-    const broken: Translate = async () => {
-      asked++
-      throw new Error('no models')
-    }
-    expect(plainText(await translatePairs('One. Two.', 'en', 'ru', drafted(accurate(), broken), true, () => undefined))).toBe('ru{One.} ru{Two.}')
-    expect(asked).toBe(1)
-    expect(await drafted(accurate(), broken)(['One.'], 'en', 'ru')).toEqual(['ru{One.}'])
-    expect(asked).toBe(1)
-  })
-
-  test('a model that gives up leaves the draft as the translation, its own sentences kept; any other error still fails', async () => {
-    class Slow extends Error {}
-    const givesUp: Translate = async (sentences, _from, to, progress) => {
-      await new Promise(resolve => setTimeout(resolve, 2))
-      progress?.(0, `${to}{${sentences[0]}}`, false)
-      throw new Slow()
-    }
-    const gaveUp = (error: unknown) => error instanceof Slow
-    const seen: TextLine[][] = []
-    const lines = await translatePairs('One. Two.', 'en', 'ru', drafted(givesUp, quick, gaveUp), true, l => seen.push(structuredClone(l)))
-    expect(lines[0]?.pairs).toEqual([
-      { src: 'One.', out: 'ru{One.}' },
-      { src: 'Two.', out: 'ru~Two.' },
-    ])
-    // Nobody listening: the draft is made then.
-    expect(await drafted(givesUp, quick, gaveUp)(['One.'], 'en', 'ru')).toEqual(['ru~One.'])
-    await expect(drafted(givesUp, quick)(['One.'], 'en', 'ru')).rejects.toBeInstanceOf(Slow)
-  })
-
-  test("Firefox's translator goes through English when neither side is", async () => {
-    const english: Translate = async (sentences, from, to) => sentences.map(s => `${from}>${to}(${s})`)
-    expect(await throughEnglish(english)(['Hallo.'], 'de', 'ru')).toEqual(['en>ru(de>en(Hallo.))'])
-    expect(await throughEnglish(english)(['Hallo.'], 'de', 'en')).toEqual(['de>en(Hallo.)'])
-    expect(await throughEnglish(english)(['Hallo.'], 'de', 'de')).toEqual(['Hallo.'])
   })
 })
 

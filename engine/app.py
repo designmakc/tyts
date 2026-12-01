@@ -489,8 +489,6 @@ def setup_again():
 
 # Library ------------------------------------------------------------------
 
-SUMMARY_MAX = 100_000
-
 def transcript_or_404(id: str) -> dict:
     try:
         t = state.get_store().transcript(id)
@@ -600,51 +598,6 @@ def patch_transcript(id: str, changes: dict = Body(...)):
     t["edited"] = now_iso()
     store.save(id, t)
     return public(t, id)
-
-
-@app.put("/transcripts/{id}/summary")
-def put_summary(id: str, body: dict = Body(...)):
-    """A call's summary, made by Tyts's local model: {summary: {text, template, mine, language, made, edited?, name?} | null}.
-
-    `name`, what the call was about in a few words, becomes the call's title unless the person has named it themselves."""
-    store = state.get_store()
-    row = store.row(id)
-    if row is None:
-        raise HTTPException(404, "No such transcript")
-    if row["status"] != "done":
-        raise HTTPException(409, "This recording is still being transcribed")
-    t = transcript_or_404(id)
-    summary = body.get("summary")
-    if summary is None:
-        t.pop("summary", None)
-    else:
-        text = summary.get("text") if isinstance(summary, dict) else None
-        if not isinstance(text, str) or len(text) > SUMMARY_MAX:
-            raise HTTPException(400, "A summary's text is needed, 100 000 characters at most")
-        t["summary"] = {"text": text, "template": str(summary.get("template") or ""), "mine": bool(summary.get("mine")),
-                        "language": summary.get("language") if isinstance(summary.get("language"), str) else None,
-                        "made": str(summary.get("made") or now_iso())}
-        if isinstance(summary.get("edited"), str):
-            t["summary"]["edited"] = summary["edited"]
-        name = summary.get("name")
-        # ponytail: a title the person gave before 0.5.3 has no "titled" mark and is replaced by a summary made again.
-        if isinstance(name, str) and name.strip() and row["source"] in ("system", "meet") and not t.get("titled"):
-            t["title"] = name.strip()[:80]
-    store.save(id, t)
-    if row.get("file"):
-        try:
-            calls.write_md(t, row["file"], store.root)
-        except OSError as error:
-            log.warning("transcripts folder: could not write the Markdown: %s", error)
-    return {"ok": True}
-
-
-@app.get("/ask")
-def ask(q: str = "", kind: str = "", id: str = ""):
-    """The pieces of the transcripts that answer a question best, for Tyts's local model to answer from.
-
-    `kind` ("note" or "call") keeps to the dictated notes or the recordings, `id` to one transcript."""
-    return calls.passages(state.get_store(), q, kind=kind, only=id)
 
 
 @app.post("/transcripts/{id}/speakers")

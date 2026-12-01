@@ -5,11 +5,10 @@
 // (speechplan.ts), the parts' sizes (speechhost.ts view), the
 // translator's size.
 
-import { translationAdvice } from './hardware'
-import { languageName, levelName, sizeText, t } from './i18n'
+import { languageName, sizeText, t } from './i18n'
 import { scriptFor } from './languages'
 import type { AppView } from './protocol'
-import type { Settings, TranslationLevel } from './settings'
+import type { Settings } from './settings'
 import type { SpeechPart } from './speechpack'
 import { minutes, seconds } from './speechplan'
 
@@ -161,11 +160,10 @@ export type ModelChange = { what: string; from: string; to: string; mb: number }
 
 /**
  * Use recommended on this computer: the settings to save, each change in words,
- * what it downloads in all (MB), and what to fetch: the language model a change
- * gives Translate, the speech engine's parts (the
+ * what it downloads in all (MB), and what to fetch: the speech engine's parts (the
  * graphics card's; the speakers' moved to where they are advised).
  */
-export type ModelAdvice = { patch: Partial<Settings>; changes: ModelChange[]; download: number; model: boolean; parts: SpeechPart[] }
+export type ModelAdvice = { patch: Partial<Settings>; changes: ModelChange[]; download: number; parts: SpeechPart[] }
 
 /** Where who spoke when runs, as a change names it: graphics card, processor. */
 const placeName = (on: 'cuda' | 'cpu') => t(on === 'cuda' ? 'busy.card' : 'busy.processor')
@@ -179,20 +177,6 @@ export function recommendedModels(v: AppView): ModelAdvice {
   const changes: ModelChange[] = []
   const parts: SpeechPart[] = []
   const change = (what: string, from: string, to: string, mb = 0) => changes.push({ what, from, to, mb })
-  const translate = t('kind.translate')
-
-  // Translate and Check: the level the graphics card holds; without one Fast translates and Check keeps its model.
-  const level: TranslationLevel = translationAdvice(sp.device).advised
-  const model = level === 'fast' ? s.model : level
-  if (level !== s.translationLevel) (patch.translationLevel = level), change(translate, levelName(s.translationLevel), levelName(level))
-  if (model !== s.model) (patch.model = model), change(t('rec.check'), levelName(s.model), levelName(model))
-  // A model given to Translate or Check comes with Apply, on the first line that names it.
-  const fetchModel = (level !== 'fast' && patch.translationLevel !== undefined) || patch.model !== undefined ? v.models[model].status !== 'ready' && v.models[model].status !== 'downloading' : false
-  const named = changes.find(c => c.to === levelName(model))
-  if (fetchModel && named) named.mb = v.models[model].size
-  const fast = changes.find(c => c.what === translate && level === 'fast')
-  if (fast && v.translation.fast.status !== 'ready' && v.translation.fast.status !== 'downloading') fast.mb = v.translation.fast.size
-
   // Voice typing and recordings: Automatic, accuracy first, on the graphics card when it can take them; who spoke when where advised.
   if (sp.pack.parts.includes('core')) {
     const features = [
@@ -211,7 +195,7 @@ export function recommendedModels(v: AppView): ModelAdvice {
       if (now !== then) change(t('setup.speakers'), placeName(now), placeName(then), moving ? sp.speakers.sizes[then].download : 0)
     }
   }
-  return { patch, changes, download: changes.reduce((n, c) => n + c.mb, 0), model: fetchModel, parts }
+  return { patch, changes, download: changes.reduce((n, c) => n + c.mb, 0), parts }
 }
 
 /** 480 MB, 2.9 GB, in the interface's language (i18n's). */

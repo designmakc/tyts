@@ -195,8 +195,6 @@ window.addEventListener('message', event => {
     if (message.command === 'start') void start(message.mode, message.session, message.expected)
     else if (message.command === 'stop') void stop()
     else void cancel()
-  } else if (message.type === 'dictationEditing') {
-    show('busy', said ? wordsOf(said) : null, el('span', { class: 'spin' }), el('span', { class: 'what' }, t('dict.editing')))
   } else if (message.type === 'dictationDone') {
     show('done', wordsOf(message.text), el('span', { class: 'check' }, '✓'), el('span', { class: 'what' }, message.note ?? (mode === 'note' ? t('dict.saved') : t('dict.typed'))))
   } else if (message.type === 'dictationError') {

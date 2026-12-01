@@ -6,15 +6,11 @@
 // engine's work by asking it again every moment and a half; the bar moves in
 // place, so its light keeps running.
 
-import { formatDate, languageName, levelName, t } from '../i18n'
-import type { Answer } from '../ask'
-import { CITE, cited } from '../ask'
+import { formatDate, languageName, t } from '../i18n'
 import { liveAnswer, liveRows, type LiveState } from '../calllive'
 import type { AppView } from '../protocol'
-import { NOTES_MAX, SUMMARY_OWN_MAX, SUMMARY_TEMPLATES_MAX, TEMPLATE_NAME_MAX } from '../settings'
-import type { SummaryLength, SummaryTemplate } from '../summary'
+import { NOTES_MAX } from '../settings'
 import { shownShots } from '../shots'
-import { secondsLeft, shotIn, topicIn } from '../summaryflow'
 import { el, icon } from './dom'
 import { caps } from './keycaps'
 import { ChunkRecorder, micTrouble } from './recorder'
@@ -34,7 +30,6 @@ import {
   running,
   showFile,
   SpeechError,
-  size as speechSize,
   speakersMissing,
   toast,
   type Row,
@@ -42,7 +37,7 @@ import {
   type Transcript,
   type Utterance,
 } from './speech'
-import { aside, bar, btn, card, linkBtn, post, row, seg, select, toggleKnob } from './ui'
+import { aside, btn, card, linkBtn, post, row, seg } from './ui'
 
 type Hooks = {
   view: () => AppView | undefined
@@ -98,12 +93,7 @@ const tx = {
   row: undefined as Row | undefined,
   transcript: undefined as Transcript | undefined,
   recorder: undefined as ChunkRecorder | undefined,
-  /** A question to the calls (ask.ts): the one asked, its answer, or why there is none. */
-  question: '',
-  asking: false,
-  answer: undefined as Answer | undefined,
-  askError: '',
-  /** A moment to play from once the transcript opens (a cited passage). */
+  /** A moment to play from once the transcript opens. */
   seekTo: undefined as number | undefined,
   language: 'auto',
   speakers: 0,
@@ -113,25 +103,11 @@ const tx = {
   exporting: false,
   /** "Transcribe again" was tapped once: it asks. */
   redoing: false,
-  // The summary block of the transcript `sumFor`: the template, the person's own instruction, the language, and its two questions.
-  sumFor: '',
-  /** The template picked: a built-in one, `t<n>` the person's own n-th (settings.callTemplates), `new` one being written. */
-  template: 'general' as string,
-  /** The own template being written or changed: its name and its instruction. */
-  ownName: '',
-  own: '',
-  mine: false,
-  editing: false,
-  replacing: false,
-  /** Shorter or Longer was pressed: the length the summary being asked for (or confirmed) is made with. */
-  length: undefined as SummaryLength | undefined,
-  /** The transcript whose summary was being made when last drawn: it is read again once that is over. */
-  sumBusy: '',
-  /** What an open transcript shows: its lines, the person's notes, or the summary. */
+  /** What an open transcript shows: its lines, or the person's notes. */
   tab: 'text' as Tab,
 }
 
-type Tab = 'text' | 'notes' | 'summary'
+type Tab = 'text' | 'notes'
 
 const DATE: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
 const DAY: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }
@@ -333,81 +309,13 @@ export function libraryFolderCard(v: AppView): HTMLElement | null {
   return card('folder', t('transcribe.keptIn'), [pathNote(dataDir), t('tr.folderNote')], linkBtn(t('tr.open'), () => post({ type: 'openPath', path: dataDir })), linkBtn(t('dictate.change'), () => void change()))
 }
 
-async function askCalls(question: string): Promise<void> {
-  tx.question = question
-  tx.answer = undefined
-  tx.askError = ''
-  tx.asking = true
-  redrawPage()
-  try {
-    tx.answer = (await window.tutorHost.call({ call: 'askCalls', question })) as Answer
-  } catch (error) {
-    tx.askError = problem(error) === 'needModel' ? t('tr.askNeedModel') : problem(error)
-  }
-  tx.asking = false
-  redrawPage()
-}
-
-/** The question's field, and under it the answer with its citations as links into the calls. */
-function askRows(): HTMLElement[] {
-  const input = el('input', { type: 'search', placeholder: t('tr.ask'), value: tx.question })
-  const form = el(
-    'form',
-    { class: 'search ask', onsubmit: (event: Event) => (event.preventDefault(), input.value.trim() && !tx.asking && void askCalls(input.value.trim())) },
-    icon('comment-discussion'),
-    input,
-    btn(t('tr.askBtn'), () => form.requestSubmit(), 'primary'),
-  )
-  const out: HTMLElement[] = [form]
-  // The starts of a question, while nothing is asked: one puts its words in the field, the person names the topic.
-  if (!tx.asking && !tx.answer && !tx.askError)
-    out.push(
-      el(
-        'div',
-        { class: 'confirm' },
-        ...(['tr.askStart1', 'tr.askStart2', 'tr.askStart3', 'tr.askStart4'] as const).map(key =>
-          linkBtn(`${t(key)}…`, () => {
-            input.value = `${t(key)} `
-            input.focus()
-          }),
-        ),
-      ),
-    )
-  if (tx.asking) out.push(el('p', { class: 'answer muted' }, t('tr.asking')))
-  else if (tx.askError) out.push(el('p', { class: 'answer muted' }, tx.askError))
-  else if (tx.answer) {
-    const a = tx.answer
-    if (!a.sources.length) out.push(el('p', { class: 'answer muted' }, t('tr.askNothing')))
-    else {
-      const open = (n: number) => {
-        const p = a.sources[n - 1]
-        if (p) openTranscript(p.id, p.at)
-      }
-      const text = el('div', { class: 'answer' })
-      let last = 0
-      for (const m of a.text.matchAll(CITE)) {
-        text.append(a.text.slice(last, m.index), el('button', { class: 'cite', onclick: () => open(Number(m[1])) }, m[1] as string))
-        last = (m.index ?? 0) + m[0].length
-      }
-      text.append(a.text.slice(last))
-      const used = cited(a.text, a.sources.length)
-      const list = (used.length ? used : a.sources.map((_, i) => i + 1)).map(n => {
-        const p = a.sources[n - 1]!
-        return el('li', {}, el('button', { class: 'cite', onclick: () => open(n) }, String(n)), ' ', linkBtn(`${p.title} · ${formatDate(new Date(p.created), DATE)} · ${clock(p.at)}`, () => open(n)))
-      })
-      out.push(text, el('ul', { class: 'sources' }, ...list))
-    }
-  }
-  return out
-}
-
 function libraryPage(v: AppView): HTMLElement[] {
   const [tools, ...rest] = transcriptsHome(v)
   tools!.append(btn([icon('window'), t('calls.openWindow')], () => post({ type: 'tray', command: 'transcripts' }), '', t('calls.openWindowNote')))
   return [tools!, ...rest, list(v)]
 }
 
-/** The search, the questions to the calls and the folders: what the library has besides its list. */
+/** The search and the folders: what the library has besides its list. */
 function transcriptsHome(v: AppView): HTMLElement[] {
   const kb = v.speech.health?.kbDir
   return [
@@ -431,7 +339,6 @@ function transcriptsHome(v: AppView): HTMLElement[] {
       ),
       btn([icon('add'), t('tr.new')], () => hooks.setup(), '', t('tr.newTitle')),
     ),
-    ...askRows(),
     libraryFolderCard(v),
     kb === '' ? aside('book-open', t('tr.needKb'), ' ', linkBtn(t('tr.choose'), () => void pickKb())) : null,
     speakersMissing(v, () => hooks.setup()),
@@ -440,7 +347,7 @@ function transcriptsHome(v: AppView): HTMLElement[] {
 
 /**
  * The calls window: every recording on the left (the search over it), and on the right the one
- * open, or the questions to the calls and the folders while none is.
+ * open, or the folders while none is.
  */
 export function callsColumns(v: AppView): { list: HTMLElement[]; open: HTMLElement[] } {
   if (!installed(v) || !running(v)) return { list: [], open: transcriptsBody(v) }
@@ -479,7 +386,7 @@ function list(v: AppView): HTMLElement {
           { class: r.id === tx.openId ? 'ti on' : 'ti', 'aria-current': r.id === tx.openId ? 'true' : undefined, onclick: () => openTranscript(r.id) },
           el('span', { class: 'src' }, icon(SOURCES[r.source]?.icon ?? 'file')),
           el('span', { class: 'tm' }, el('b', {}, r.title), el('small', {}, meta(r)), r.snippet ? snippet(r.snippet) : null),
-          statusChip(r) ?? (r.summarized ? el('span', { class: 'chip lit' }, t('sum.title')) : null),
+          statusChip(r),
         ),
       ),
     ),
@@ -509,7 +416,7 @@ function statusChip(r: Row): HTMLElement | null {
 /** Opens a transcript on the Transcripts page; an empty id, the library. */
 export function openTranscript(id: string, at?: number): void {
   if (id !== tx.openId) stopPlayer()
-  // Another recording, or a cited moment of this one: its lines.
+  // Another recording, or a moment of this one: its lines.
   if (id !== tx.openId || at !== undefined) tx.tab = 'text'
   tx.openId = id
   tx.seekTo = at
@@ -585,8 +492,8 @@ function transcriptPage(v: AppView): HTMLElement[] {
     stopPlayer()
     return [head, progressCard(r)]
   }
-  const tab = tr.source === 'note' && tx.tab === 'summary' ? 'text' : tx.tab
-  const shown = tab === 'notes' ? [notesBlock(tr)] : tab === 'summary' ? [summaryBlock(v, tr)] : [speakersStrip(tr), utterances(v, tr)]
+  const tab = tx.tab
+  const shown = tab === 'notes' ? [notesBlock(tr)] : [speakersStrip(tr), utterances(v, tr)]
   const nodes = [head, actions(tr), ...notices(v, r, tr), tabs(tr, tab), ...shown, player(v, tr)].filter((n): n is HTMLElement => n !== null)
   if (tx.seekTo !== undefined) {
     const at = tx.seekTo
@@ -596,13 +503,11 @@ function transcriptPage(v: AppView): HTMLElement[] {
   return nodes
 }
 
-/** Transcript · Notes · Summary (a note has no summary); the summary's tab says when one is made or being made. */
+/** Transcript · Notes. */
 function tabs(tr: Transcript, tab: Tab): HTMLElement {
-  const making = !!tx.sumBusy && tx.sumBusy === tr.id
   const items: [Tab, string, boolean][] = [
     ['text', t('calls.tabText'), false],
     ['notes', t('calls.tabNotes'), !!tr.notes?.trim()],
-    ...(tr.source === 'note' ? [] : [['summary', t('calls.tabSummary'), !!tr.summary || making] as [Tab, string, boolean]]),
   ]
   return el(
     'div',
@@ -613,7 +518,7 @@ function tabs(tr: Transcript, tab: Tab): HTMLElement {
   )
 }
 
-/** The person's own notes on the recording: saved when the field is left; the summary reads them. */
+/** The person's own notes on the recording: saved when the field is left. */
 function notesBlock(tr: Transcript): HTMLElement {
   const field = el('textarea', { class: 'field report tnotes', 'data-live': `notes-${tr.id}`, maxlength: NOTES_MAX, placeholder: t('calls.notesPlaceholder'), 'aria-label': t('calls.tabNotes') })
   field.value = tr.notes ?? ''
@@ -1168,232 +1073,7 @@ function utterances(v: AppView, tr: Transcript): HTMLElement {
   return list
 }
 
-// ---------------------------------------------------------------- the summary
-
-const TEMPLATES = (): [SummaryTemplate, string][] => [
-  ['general', t('sum.tGeneral')],
-  ['standup', t('sum.tStandup')],
-  ['interview', t('sum.tInterview')],
-  ['lecture', t('sum.tLecture')],
-]
-
-/** The block over a transcript: make a summary, how it goes, the summary itself (editable, copied, made again). */
-function summaryBlock(v: AppView, tr: Transcript): HTMLElement | null {
-  if (tr.source === 'note') return null
-  if (tx.sumFor !== tr.id) {
-    tx.sumFor = tr.id
-    const was = tr.summary?.template ?? v.settings.callTemplate
-    // The person's own instruction of a summary is not told apart later: the first own template stands for it.
-    pickTemplate(was === 'own' ? (v.settings.callTemplates.length ? 't0' : 'general') : was, v)
-    tx.mine = tr.summary?.mine ?? v.settings.callSummaryMine
-    tx.editing = tx.replacing = false
-  }
-  const run = v.summaries[tr.id]
-  if (run && !run.error) tx.sumBusy = tr.id
-  else if (tx.sumBusy === tr.id) {
-    // Made (or called off): what the engine now keeps is read.
-    tx.sumBusy = ''
-    void reloadSummary(tr.id)
-  }
-  const box = el('div', { class: 'sum' }, el('div', { class: 'sumhead' }, el('b', {}, t('sum.title'))))
-  if (run && !run.error) {
-    const stat = el('small', { class: 'sumstat' }, summaryLine(run))
-    box.append(el('div', { class: 'sumrun' }, stat, bar(run.part / (run.parts + 1)), btn(t('common.cancel'), () => post({ type: 'cancelSummary', id: tr.id }))))
-    return box
-  }
-  if (run?.error) {
-    box.append(
-      el(
-        'div',
-        { class: 'card bad' },
-        el('b', {}, t('sum.failed')),
-        el('small', {}, t('sum.failedNote')),
-        el('div', { class: 'cardbtns' }, btn(t('common.tryAgain'), () => startSummary(tr))),
-      ),
-    )
-  }
-  const model = v.settings.model
-  const files = v.models[model]
-  if (files.status !== 'ready') {
-    const fetching = files.status === 'downloading'
-    box.append(
-      el(
-        'div',
-        { class: 'sumneed' },
-        el('div', { class: 'l' }, el('b', {}, t('sum.needModel', { name: levelName(model), size: speechSize(files.size) })), el('small', {}, fetching ? t('sum.downloading') : t('sum.needModelNote')), fetching ? bar(files.progress) : null),
-        fetching ? el('span', { class: 'pct' }, `${Math.round(files.progress * 100)}%`) : btn(files.status === 'failed' ? t('common.tryAgain') : t('settings.download'), () => post({ type: 'useModel', model }), 'primary'),
-      ),
-    )
-  }
-  if (tr.summary) box.append(summaryView(v, tr))
-  if (files.status === 'ready') box.append(summaryControls(v, tr))
-  return box
-}
-
-/** "Making the summary: part 2 of 5 · 0:43 passed · about 1:20 left". */
-function summaryLine(run: { part: number; parts: number; started: number }): string {
-  if (run.part < 1 && run.parts <= 1) return t('sum.starting')
-  const now = Date.now()
-  const parts = [run.part > run.parts ? t('sum.joining') : run.part < 1 ? t('sum.starting') : t('sum.working', { part: run.part, parts: run.parts }), t('sum.passed', { time: clock((now - run.started) / 1000) })]
-  const left = secondsLeft(run.part, run.parts, run.started, now)
-  if (left !== null) parts.push(t('sum.left', { time: clock(left) }))
-  return parts.join(' · ')
-}
-
-// The elapsed time and the time left tick between main's updates.
-window.setInterval(() => {
-  const stat = document.querySelector('.sumstat')
-  const run = tx.sumBusy ? hooks.view()?.summaries[tx.sumBusy] : undefined
-  if (stat && run) stat.textContent = summaryLine(run)
-}, 1000)
-
-function startSummary(tr: Transcript): void {
-  tx.replacing = false
-  const length = tx.length
-  tx.length = undefined
-  const own = ownAt(tx.template)
-  const text = own === undefined ? undefined : hooks.view()?.settings.callTemplates[own]?.text
-  post({ type: 'summarize', id: tr.id, template: text === undefined ? (tx.template as SummaryTemplate) : 'own', ...(text === undefined ? {} : { own: text.slice(0, SUMMARY_OWN_MAX) }), mine: tx.mine, ...(length ? { length } : {}) })
-}
-
-/** `t3` → 3: the person's own template picked; undefined for a built-in one or a new one. */
-const ownAt = (pick: string): number | undefined => (/^t\d+$/.test(pick) ? Number(pick.slice(1)) : undefined)
-
-/** Picks a template; an own one (or a new one) fills the fields it is written in. */
-function pickTemplate(pick: string, v: AppView): void {
-  const own = ownAt(pick)
-  const kept = own === undefined ? undefined : v.settings.callTemplates[own]
-  tx.template = own !== undefined && !kept ? 'general' : pick
-  tx.ownName = kept?.name ?? ''
-  tx.own = kept?.text ?? ''
-}
-
-/** The person's own templates as the list shows them: by name, else by their first words. */
-const ownLabel = (o: { name: string; text: string }) => o.name || (o.text.length > 40 ? `${o.text.slice(0, 40).trim()}…` : o.text)
-
-/** Saves the template in the fields (a new one is added), or with `remove` takes it away. */
-function saveTemplate(v: AppView, remove = false): void {
-  const list = [...v.settings.callTemplates]
-  const at = ownAt(tx.template)
-  if (remove) {
-    if (at !== undefined) list.splice(at, 1)
-    tx.template = 'general'
-  } else {
-    const kept = { name: tx.ownName.trim(), text: tx.own.trim() }
-    if (!kept.text) return toast(t('sum.templateEmpty'), undefined, true)
-    if (at === undefined) {
-      if (list.length >= SUMMARY_TEMPLATES_MAX) return toast(t('sum.templatesFull', { n: SUMMARY_TEMPLATES_MAX }), undefined, true)
-      list.push(kept)
-      tx.template = `t${list.length - 1}`
-    } else list[at] = kept
-  }
-  post({ type: 'saveSettings', patch: { callTemplates: list } })
-  toast(remove ? t('sum.templateRemoved') : t('sum.templateSaved'))
-}
-
-function summaryControls(v: AppView, tr: Transcript): HTMLElement {
-  // A summary the person corrected is replaced only after a second yes, whatever length was asked for.
-  const again = (length?: SummaryLength) => () => {
-    tx.length = length
-    if (tr.summary?.edited && !tx.replacing) (tx.replacing = true), redrawPage()
-    else startSummary(tr)
-  }
-  const make = el('span', { class: 'confirm' }, ...(tr.summary ? [linkBtn(t('sum.shorter'), again('brief')), linkBtn(t('sum.longer'), again('full'))] : []), btn(tr.summary ? t('sum.again') : t('sum.make'), again(), tr.summary ? '' : 'primary'))
-  const ask = tx.replacing
-    ? el('span', { class: 'confirm' }, el('small', {}, t('sum.replaceAsk')), btn(t('sum.replace'), () => startSummary(tr), 'danger'), linkBtn(t('common.cancel'), () => ((tx.replacing = false), (tx.length = undefined), redrawPage())))
-    : make
-  const options: [string, string][] = [...TEMPLATES(), ...v.settings.callTemplates.map((o, i): [string, string] => [`t${i}`, ownLabel(o)]), ['new', t('sum.newTemplate')]]
-  const writing = tx.template === 'new' || ownAt(tx.template) !== undefined
-  const name = el('input', { type: 'text', class: 'field', 'data-live': `tname-${tx.template}`, maxlength: TEMPLATE_NAME_MAX, placeholder: t('sum.templateName'), 'aria-label': t('sum.templateName') })
-  name.value = tx.ownName
-  name.addEventListener('input', () => (tx.ownName = name.value))
-  const text = el('textarea', { class: 'field report about', 'data-live': `ttext-${tx.template}`, rows: 4, maxlength: SUMMARY_OWN_MAX, placeholder: t('sum.ownPlaceholder'), 'aria-label': t('sum.tOwn') })
-  text.value = tx.own
-  text.addEventListener('input', () => (tx.own = text.value))
-  const editor = writing
-    ? el(
-        'div',
-        { class: 'sumown' },
-        name,
-        text,
-        el(
-          'div',
-          { class: 'cardbtns' },
-          btn(t('sum.templateSave'), () => saveTemplate(v)),
-          tx.template === 'new' ? null : linkBtn(t('sum.templateDelete'), () => saveTemplate(v, true)),
-        ),
-      )
-    : null
-  return el(
-    'div',
-    { class: 'sumctl' },
-    el(
-      'div',
-      { class: 'sumrow' },
-      select(tx.template, options, pick => {
-        pickTemplate(pick, v)
-        redrawPage()
-      }),
-      el('label', { class: 'summine' }, toggleKnob(tx.mine, on => (tx.mine = on), t('sum.mine')), t('sum.mine')),
-      el('span', { class: 'gap' }),
-      tx.template === 'new' ? null : ask,
-    ),
-    editor,
-  )
-}
-
-function summaryView(v: AppView, tr: Transcript): HTMLElement {
-  const sum = tr.summary!
-  const tools = el(
-    'div',
-    { class: 'sumtools' },
-    btn([icon('copy'), t('common.copy')], async () => {
-      try {
-        await window.tutorHost.call({ call: 'copy', text: tr.summary?.text ?? '' })
-        toast(t('sum.copied'))
-      } catch (error) {
-        fault(error)
-      }
-    }),
-    btn(tx.editing ? t('sum.done') : t('sum.edit'), () => ((tx.editing = !tx.editing), redrawPage())),
-    tx.editing ? el('small', {}, t('sum.editHint')) : null,
-  )
-  if (!tx.editing) return el('div', { class: 'sumbody' }, summaryText(v, tr, sum.text), tools)
-  const field = el('textarea', { class: 'field report sumedit', 'aria-label': t('sum.title') })
-  field.value = sum.text
-  field.rows = Math.min(24, Math.max(8, sum.text.split('\n').length + 1))
-  field.addEventListener('blur', () => void saveSummary(tr, field.value.trim()))
-  return el('div', { class: 'sumbody' }, field, tools)
-}
-
-/** The summary's Markdown as headings, lines and bullets; a topic's time is a link to that place in the recording. */
-function summaryText(v: AppView, tr: Transcript, text: string): HTMLElement {
-  const out = el('div', { class: 'sumtext' })
-  for (const raw of text.split('\n')) {
-    const line = raw.trim()
-    if (!line) continue
-    if (line.startsWith('#')) {
-      out.append(el('h4', {}, line.replace(/^#+\s*/, '')))
-      continue
-    }
-    const bullet = line.startsWith('- ')
-    const body = bullet ? line.slice(2) : line
-    const node = el('div', { class: bullet ? 'sli' : 'sp' })
-    const topic = topicIn(body)
-    // A topic's screenshot, "(снимок 12:41)", opens it large.
-    const shot = topic ? shotIn(topic.after) : null
-    const file = shot ? tr.shots?.find(s => Math.abs(s.at - shot.at) <= 1)?.file : undefined
-    const after = shot && file
-      ? [shot.text, ' ', el('button', { class: 'stamp', title: t('sum.shot'), onclick: () => showShot(shotImage(v, tr, file)) }, shot.mark)]
-      : [topic?.after ?? '']
-    if (topic) node.append(topic.before, el('button', { class: 'stamp', title: t('sum.seek'), onclick: () => jumpTo(tr, topic.at) }, topic.stamp), ...after)
-    else node.append(body)
-    out.append(node)
-  }
-  return out
-}
-
-/** A topic's time: the sound goes there and the page to its line. */
+/** A moment of the recording: the sound goes there and the page to its line. */
 function jumpTo(tr: Transcript, at: number): void {
   seek(at)
   let found = 0
@@ -1401,36 +1081,6 @@ function jumpTo(tr: Transcript, at: number): void {
     if (u.start <= at + 0.3) found = i
   })
   document.querySelector(`.utt[data-i="${found}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-}
-
-async function saveSummary(tr: Transcript, text: string): Promise<void> {
-  if (!tr.summary || !text || text === tr.summary.text) return
-  const before = tr.summary
-  const next = { ...before, text, edited: new Date().toISOString() }
-  // Shown at once; put back should the engine refuse.
-  tr.summary = next
-  try {
-    await api('PUT', `/transcripts/${tr.id}/summary`, { summary: next })
-  } catch (error) {
-    tr.summary = before
-    fault(error)
-  }
-}
-
-/** The summary is made: the transcript is read again for it. */
-async function reloadSummary(id: string): Promise<void> {
-  try {
-    const r = await api<{ row: Row; transcript: Transcript | null }>('GET', `/transcripts/${id}`)
-    if (id !== tx.openId) return
-    tx.row = r.row
-    tx.transcript = r.transcript ?? tx.transcript
-    tx.editing = tx.replacing = false
-    if (hooks.shown()) redrawPage()
-    // A summary names its call: the list shows the new name.
-    void loadRows()
-  } catch (error) {
-    fault(error)
-  }
 }
 
 // ---------------------------------------------------------------- the sound

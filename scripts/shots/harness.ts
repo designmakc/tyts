@@ -85,12 +85,6 @@ const NOTE_FILES = [
   { path: '/kb/tokens-naming.md', title: 'Правила именования токенов', created: '2026-10-28T09:00:00' },
 ]
 const NOTE_TEXT = 'По Button осталось три вопроса.\n\nЗагрузку берёт Андрей, обещал до четырнадцатого.\n\nИконку справа обсудим на следующем синке.'
-const NOTE_PASSAGES = [
-  { id: 'c2', title: 'Дизайн-система, синк', created: '2026-11-04T12:00:00', source: 'system', at: 760, text: 'Андрей: Оставляем три размера, тридцать шестой никто не использует, убираем.' },
-  { id: 'c1', title: 'Ревью компонентов, часть 2', created: NOTE_ROWS[1]!.created, source: 'system', at: 485, text: 'Оля: ghost переименуем в tertiary, а иконку справа давайте в следующий раз.' },
-  { id: '', file: '/kb/Button open questions.md', title: 'Button: открытые вопросы', created: NOTE_FILES[0]!.created, source: 'kb', at: 0, text: 'Загрузку берёт Андрей, обещал до четырнадцатого.' },
-  { id: '', file: '/kb/tokens-naming.md', title: 'Правила именования токенов', created: '2026-10-28T09:00:00', source: 'kb', at: 0, text: 'Для кнопки: button-bg-hover, никогда не имя цвета.' },
-]
 function notesAnswer(r: { call: string; method?: string; route?: string; query?: string }): unknown {
   const has = (title: string, q = '') => title.toLowerCase().includes(q.toLowerCase())
   if (r.call === 'speech' && r.method === 'GET' && r.route?.startsWith('/transcripts?')) {
@@ -116,8 +110,6 @@ function notesAnswer(r: { call: string; method?: string; route?: string; query?:
     }
   if (r.call === 'kbList') return { dir: '/kb', files: NOTE_FILES.filter(f => has(f.title, r.query)).map(f => (r.query ? { ...f, snippet: '…по [Button] осталось три вопроса…' } : f)) }
   if (r.call === 'kbRead') return { title: NOTE_FILES[0]!.title, created: NOTE_FILES[0]!.created, text: NOTE_TEXT }
-  if (r.call === 'findPassages') return NOTE_PASSAGES
-  if (r.call === 'answerNotes') return 'По кнопке решили три вещи. Размеров остаётся три, тридцать шестой убираем [1]. Вариант ghost переименовываем в tertiary [2]. Состояние загрузки делает Андрей, срок до четырнадцатого [3].\n\nПро иконку справа решения нет: обсуждение отложили [2].'
   return undefined
 }
 
@@ -188,8 +180,8 @@ async function cardShots(theme: 'dark' | 'light'): Promise<void> {
     if (h) w.setSize(440, Math.min(700, h))
     await sleep(350)
   }
-  const card = (id: number, kind: string, state: unknown, level = 'fast') =>
-    send(w, { type: 'card', card: { id, kind, state, target: 'English', native: 'Russian', level, via: 'RightControl*2' }, pinned: false, maximized: false })
+  const card = (id: number, kind: string, state: unknown) =>
+    send(w, { type: 'card', card: { id, kind, state, target: 'English', native: 'Russian', via: 'RightControl*2' }, pinned: false, maximized: false })
 
   // Translate, Russian into English: the English half is the translation, its words dotted and clickable.
   const translate = async (id: number, text: string, from: string, to: string) => {
@@ -222,46 +214,12 @@ async function cardShots(theme: 'dark' | 'light'): Promise<void> {
   await sleep(300)
   await shot(w, `card-${theme}-translate-typed`)
 
-  // Accurate picked: its model downloading the first time, then the translation said to be its.
+  // The translator for a pair downloading the first time.
   const chest = 'Кнопки сундука и молнии поменять местами.'
-  const level = (id: number, result: unknown) =>
-    card(id, 'translate', { status: 'text', text: chest, from: 'ru', to: 'en', languages: ['en', 'ru', 'uk', 'de'], mine: ['ru', 'en'], result, canPaste: true }, 'accurate')
-  level(4, { status: 'downloading', language: 'ru', progress: 0.42, size: 5155 })
+  card(4, 'translate', { status: 'text', text: chest, from: 'ru', to: 'en', languages: ['en', 'ru', 'uk', 'de'], mine: ['ru', 'en'], result: { status: 'downloading', language: 'ru', progress: 0.42, size: 84 }, canPaste: true })
   await fit()
-  await shot(w, `card-${theme}-accurate-downloading`)
-  level(5, { status: 'ready', text: 'Swap the chest and lightning buttons.', from: 'ru', to: 'en', html: textOutHtml([{ prefix: '', pairs: [{ src: chest, out: 'Swap the chest and lightning buttons.' }] }]), sentences: [chest] })
-  await fit()
-  await shot(w, `card-${theme}-accurate-done`)
+  await shot(w, `card-${theme}-downloading`)
 
-  // Accurate after Fast's draft (2026-10-31): the draft at once, the model's sentences swept in one by one (sweep.ts), frames of the sweep.
-  const built = 'Сборка опять упала. Кнопки сундука и молнии поменять местами. Завтра проверю на ноутбуке.'
-  const srcs = ['Сборка опять упала.', chest, 'Завтра проверю на ноутбуке.']
-  const drafts = ['The assembly fell again.', 'The chest buttons and lightning change places.', 'Tomorrow I will check on a laptop.']
-  const finals = ['The build failed again.', 'Swap the chest and lightning buttons.', 'I’ll check it on the laptop tomorrow.']
-  const improving = (done: number) => {
-    const pairs = [{ prefix: '', pairs: srcs.map((src, i) => (i < done ? { src, out: finals[i]! } : { src, out: drafts[i]!, draft: true })) }]
-    const result = { status: 'ready', text: pairs[0]!.pairs.map(p => p.out).join(' '), from: 'ru', to: 'en', html: textOutHtml(pairs), sentences: srcs, drafts: srcs.length - done }
-    card(7, 'translate', { status: 'text', text: built, from: 'ru', to: 'en', languages: ['en', 'ru', 'uk', 'de'], mine: ['ru', 'en'], result, canPaste: true }, 'accurate')
-  }
-  improving(0)
-  await fit()
-  await shot(w, `card-${theme}-draft`)
-  improving(1)
-  const began = Date.now()
-  for (const at of [40, 120, 200, 300, 450, 700]) {
-    await sleep(Math.max(0, at - (Date.now() - began)))
-    await shot(w, `sweep-${theme}-${String(Date.now() - began).padStart(4, '0')}ms`)
-  }
-  improving(3)
-  await sleep(1200)
-  await fit()
-  await shot(w, `card-${theme}-draft-done`)
-  // The model too slow just now (another program on the card): Fast's translation stands, the card says so and offers the model.
-  const busyPairs = [{ prefix: '', pairs: srcs.map((src, i) => ({ src, out: drafts[i]! })) }]
-  const busyResult = { status: 'ready', text: drafts.join(' '), from: 'ru', to: 'en', html: textOutHtml(busyPairs), sentences: srcs, busy: 'card' }
-  card(9, 'translate', { status: 'text', text: built, from: 'ru', to: 'en', languages: ['en', 'ru', 'uk', 'de'], mine: ['ru', 'en'], result: busyResult, canPaste: true }, 'accurate')
-  await fit()
-  await shot(w, `card-${theme}-busy`)
   w.destroy()
 }
 
@@ -315,15 +273,7 @@ async function appShots(theme: 'dark' | 'light', narrow = false): Promise<void> 
   } else if (theme === 'dark') {
     // Each action with its lists and its second-level pages, reached as a person reaches them.
     await page('translate', ['translations', 'card', 'screen'])
-    await page('voice', ['vocabulary', 'phrases', 'notes', 'edit'])
-    // Text editing on, with the person's own instruction.
-    await click(w, '[data-sub="edit"]')
-    send(w, { type: 'app', view: appView({ dictateEdit: true, dictateEditStyle: 'own', dictateEditOwn: 'Пиши короче, без вводных слов.' }) })
-    await sleep(500)
-    await shot(w, tag('voice-edit-own'))
-    send(w, { type: 'app', view: v })
-    await esc(w)
-    await sleep(400)
+    await page('voice', ['vocabulary', 'phrases', 'notes'])
     await page('recordings', ['transcripts', 'speakers'])
     await page('layout', ['kept', 'learned', 'programs', 'layouts', 'fixing'])
     await page('settings', ['languages'])

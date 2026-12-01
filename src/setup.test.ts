@@ -57,12 +57,8 @@ function view(profile: DeviceProfile, over: Partial<AppView> = {}): AppView {
       keysOk: { dictate: true, note: true, english: true, again: true, meeting: true, shot: true },
     },
     call: { state: 'idle', seconds: 0 },
-    summaries: {},
     dictation: { recent: [] },
     translatorState: { status: 'absent', progress: 0, size: 84 },
-    translation: { fast: { status: 'absent', progress: 0, size: 84 }, accurate: { status: 'absent', progress: 0, size: 5155 }, most: { status: 'absent', progress: 0, size: 6976 } },
-    models: { accurate: { status: 'absent', progress: 0, size: 5155 }, most: { status: 'absent', progress: 0, size: 6976 } },
-    modelSpeed: {},
     ...over,
   }
 }
@@ -156,37 +152,22 @@ describe('recommendedModels', () => {
     speech: { ...v.speech, pack: { ...v.speech.pack, status: 'ready', parts, ...(speakersOn ? { speakersOn } : {}) } },
   })
 
-  it('an RTX 2080 SUPER of 8 GB: Accurate for Translate and Check, downloaded once; Automatic speech', () => {
+  it('speech models picked by hand go back to Automatic, accuracy first', () => {
     const base = view(i9)
     const v = withEngine({ ...base, settings: { ...base.settings, dictationModel: 'large-v3', speechPrefer: 'speed' } }, ['core', 'gpu'])
     const a = recommendedModels(v)
-    expect(a.patch).toEqual({ translationLevel: 'accurate', dictationModel: '', speechPrefer: 'accuracy' })
+    expect(a.patch).toEqual({ dictationModel: '', speechPrefer: 'accuracy' })
     expect(a.changes.map(c => `${c.what}: ${c.from} → ${c.to} ${c.mb}`)).toEqual([
-      'Translate: Fast → Accurate 5155',
       `Voice typing: ${v.speech.plan.dictation.chosen.label} → Automatic 0`,
       'Automatic speech models: Speed first → Accuracy first 0',
     ])
-    expect(a.download).toBe(5155)
-    expect(a.model).toBe(true)
+    expect(a.download).toBe(0)
     expect(a.parts).toEqual([])
-  })
-
-  it('a laptop without a card: Fast, the model left as it is', () => {
-    const base = view(laptop)
-    const v = {
-      ...base,
-      settings: { ...base.settings, translationLevel: 'accurate' as const, model: 'accurate' as const },
-    }
-    const a = recommendedModels(v)
-    expect(a.patch).toEqual({ translationLevel: 'fast' })
-    expect(a.changes.map(c => `${c.what}: ${c.from} → ${c.to} ${c.mb}`)).toEqual(['Translate: Accurate → Fast 84'])
-    expect(a.model).toBe(false)
   })
 
   it('what is as advised already changes nothing', () => {
     const base = view(i9)
-    const v = { ...base, settings: { ...base.settings, translationLevel: 'accurate' as const }, models: { ...base.models, accurate: { status: 'ready' as const, progress: 1, size: 5155 } } }
-    expect(recommendedModels(v)).toEqual({ patch: {}, changes: [], download: 0, model: false, parts: [] })
+    expect(recommendedModels(base)).toEqual({ patch: {}, changes: [], download: 0, parts: [] })
   })
 
   it('the graphics card\'s part added, and who spoke when moved to the card', () => {

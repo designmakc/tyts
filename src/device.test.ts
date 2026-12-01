@@ -1,25 +1,15 @@
-import * as fs from 'node:fs'
-import * as os from 'node:os'
-import * as path from 'node:path'
-
 import { describe, expect, it } from 'vitest'
 
 import {
   fingerprint,
-  loadModelSpeeds,
   mainCard,
-  median,
-  nextModelSpeed,
   parseNvidiaSmi,
   parseMac,
   parseWindows,
   quickProfile,
-  saveModelSpeeds,
-  saveProfile,
   vendorOf,
   withNvidia,
 } from './device'
-import { translationAdvice, type DeviceProfile } from './hardware'
 
 const base = { cpu: { name: 'node cpu', cores: 8, threads: 16 }, ramGb: 32, gpus: [], laptop: false, at: 0 }
 
@@ -31,7 +21,6 @@ describe('device profile', () => {
     expect(p.ramGb).toBe(8)
     expect(p.laptop).toBe(true)
     expect(p.gpus).toEqual([{ name: 'Apple M1 GPU', vendor: 'other', vramMb: 0, driver: '' }])
-    expect(translationAdvice(p).advised).toBe('fast')
     // An Intel Mac: no perflevel keys, the physical cores as they are.
     expect(parseMac('machdep.cpu.brand_string: Intel(R) Core(TM) i7\nhw.physicalcpu: 4\nhw.logicalcpu: 8\nhw.model: Macmini8,1', base)).toMatchObject({ cpu: { cores: 4, threads: 8 }, gpus: [], laptop: false })
   })
@@ -94,71 +83,10 @@ describe('device profile', () => {
     expect(fingerprint({ ...base, ramGb: 16, gpus: [card] })).not.toBe(a)
   })
 
-  it('keeps a model’s latest times; their median sets aside one slow first run', () => {
-    let s = nextModelSpeed(undefined, { sentence: 9.5, start: 7.5 })
-    expect(s).toEqual({ sentence: [9.5], text: [], start: [7.5] })
-    for (const sentence of [0.3, 0.35, 0.3]) s = nextModelSpeed(s, { sentence })
-    s = nextModelSpeed(s, { text: 0.7 })
-    expect(s.start).toEqual([7.5])
-    expect(s.text).toEqual([0.7])
-    expect(median(s.sentence)).toBeCloseTo(0.325, 5)
-    for (let i = 0; i < 12; i++) s = nextModelSpeed(s, { sentence: 0.4, start: 3 })
-    expect(s.sentence).toHaveLength(9)
-    expect(median(s.start)).toBe(3)
-    expect(median([])).toBeUndefined()
-  })
-
-  it('another computer’s speeds go with its profile', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'device-'))
-    const file = path.join(dir, 'device.json')
-    try {
-      const p = { ...base, gpus: [] }
-      saveProfile(file, p)
-      saveModelSpeeds(file, { accurate: { sentence: [0.3], text: [0.7], start: [3] } })
-      saveProfile(file, p)
-      expect(loadModelSpeeds(file).accurate).toEqual({ sentence: [0.3], text: [0.7], start: [3] })
-      saveProfile(file, { ...p, ramGb: p.ramGb + 16 })
-      expect(loadModelSpeeds(file)).toEqual({})
-      // 0.10.1's file: its checker's times are Accurate's (the same Gemma 4 E4B), TranslateGemma's are dropped.
-      fs.writeFileSync(file, JSON.stringify({ translate: { accurate: { sentence: [0.8], start: [2] }, check: { sentence: [0.7, 0.6], start: [3.2] } } }))
-      expect(loadModelSpeeds(file)).toEqual({ accurate: { sentence: [], text: [0.7, 0.6], start: [3.2] } })
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
-  })
-
   it('knows the processor and memory at once', () => {
     const p = quickProfile()
     expect(p.cpu.threads).toBeGreaterThan(0)
     expect(p.ramGb).toBeGreaterThan(0)
     expect(p.at).toBe(0)
-  })
-})
-
-describe('translationAdvice', () => {
-  const pc = (vramMb: number[], vendor: 'amd' | 'nvidia' = 'amd', driver = '1'): DeviceProfile => ({
-    cpu: { name: 'cpu', cores: 8, threads: 16 },
-    ramGb: 32,
-    gpus: vramMb.map(v => ({ name: 'card', vendor, vramMb: v, driver })),
-    laptop: false,
-    at: 1,
-  })
-  const on = { slow: false, cuda: false }
-
-  it('advises the most accurate level whose model the card holds', () => {
-    expect(translationAdvice(pc([24576]))).toEqual({ advised: 'most', accurate: { where: 'card', ...on }, most: { where: 'card', ...on } })
-    expect(translationAdvice(pc([0, 8192]))).toEqual({ advised: 'accurate', accurate: { where: 'card', ...on }, most: { where: 'part', slow: true, cuda: false } })
-  })
-
-  it('a model partly on an NVIDIA card goes to its CUDA build, when the driver takes CUDA 12.4', () => {
-    // The RTX 2080 SUPER: 4B on the card, 12B only partly, quicker with CUDA.
-    expect(translationAdvice(pc([8192], 'nvidia', '610.88')).most).toEqual({ where: 'part', slow: true, cuda: true })
-    expect(translationAdvice(pc([8192], 'nvidia', '610.88')).accurate).toEqual({ where: 'card', ...on })
-    expect(translationAdvice(pc([8192], 'nvidia', '537.42')).most.cuda).toBe(false)
-  })
-
-  it('advises Fast without a card of its own memory, the others slow on the processor', () => {
-    expect(translationAdvice(pc([0]))).toEqual({ advised: 'fast', accurate: { where: 'processor', slow: true, cuda: false }, most: { where: 'processor', slow: true, cuda: false } })
-    expect(translationAdvice(undefined).advised).toBe('fast')
   })
 })

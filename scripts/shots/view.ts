@@ -138,10 +138,6 @@ function full(over: Partial<AppView['settings']>, plan: AppView['speech']['plan'
       ],
     },
     translatorState: { status: 'ready', progress: 1, size: 84 },
-    // Fast in use; Accurate (the one model) here and timed; Most accurate on its way.
-    translation: { fast: { status: 'ready', progress: 1, size: 84 }, accurate: { status: 'ready', progress: 1, size: 5155 }, most: { status: 'downloading', progress: 0.42, size: 6976 } },
-    models: { accurate: { status: 'ready', progress: 1, size: 5155 }, most: { status: 'downloading', progress: 0.42, size: 6976 } },
-    modelSpeed: { accurate: { sentence: 0.71, start: 3.2 } },
     // The owner's computer on 2026-10-31: the speech engine's packages hard-linked into uv's cache; what each part serves, as main.ts withUse says.
     storage: {
       measuring: false,
@@ -151,11 +147,6 @@ function full(over: Partial<AppView['settings']>, plan: AppView['speech']['plan'
       parts: [
         { id: 'fast', item: 'ru', path: 'models-ru', bytes: 80e6, shared: 0, users: ['Translate'] },
         { id: 'fast', item: 'uk', path: 'models-uk', bytes: 55e6, shared: 0, unused: true },
-        { id: 'accurate', path: 'a.gguf', bytes: 5155e6, shared: 0, users: ['Translate', 'Transcribe'] },
-        { id: 'most', path: 'm.gguf', bytes: 0, shared: 0, unused: true },
-        { id: 'unused', path: 'models', bytes: 2490e6, shared: 0, unused: true },
-        { id: 'llama', item: 'vulkan', path: 'engine', bytes: 38e6, shared: 0, users: ['Translate', 'Transcribe'] },
-        { id: 'llama', item: 'cuda', path: 'engine', bytes: 0, shared: 0, unused: true },
         { id: 'speechModel', item: 'large-v3-turbo', path: 'whisper', bytes: 1620e6, shared: 0, users: ['Dictate', 'Transcribe'] },
         { id: 'speechModel', item: 'parakeet-tdt-0.6b-v3', path: 'parakeet', bytes: 670e6, shared: 0, reserve: 'Dictate' },
         { id: 'speechModel', item: 'small', path: 'whisper', bytes: 484e6, shared: 0, unused: true },

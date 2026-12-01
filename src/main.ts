@@ -22,7 +22,6 @@
 //   models\         the translator's models, one folder per language pair
 //   speech.json     the speech engine's settings (engine/settings.py), speech.log
 // %LOCALAPPDATA%\Tyts\speech\   the speech engine's Python, packages and models
-// %LOCALAPPDATA%\Tyts\translate\   llama.cpp and the Gemma 4 models (Accurate, Most accurate)
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
@@ -39,13 +38,9 @@ import { addressHints } from './addressed'
 import { answer as answerCall, idleWatch, keepRecording, step as stepCall, type CallAct, type MicUser } from './callwatch'
 import { watchMic } from './micwatch'
 import { CallCapture } from './capture'
-import { keyShots, shotAt, shownShots, speakerHints, type Shot } from './shots'
+import { keyShots, shotAt, speakerHints, type Shot } from './shots'
 import { accessRows, type AccessId, type AccessRow, type MediaStatus } from './access'
-import { createSummarizer, type ScreenText, type SummaryLength, type SummaryTemplate } from './summary'
-import { createAsker, type Passage } from './ask'
-import { best, filePassages, inside, listRows, parseNote, readKb, renamed, terms, type KbNote } from './kbnotes'
-import { autoSummaryWanted, summaryInput, type SummarySource } from './summaryflow'
-import { createEditor, type Editor } from './dictedit'
+import { inside, listRows, parseNote, readKb, renamed, type KbNote } from './kbnotes'
 import { DoubleCopy } from './clipboard'
 import { ClipboardGuard } from './clipguard'
 import { Dictation } from './dictation'
@@ -57,34 +52,27 @@ import { fetchPinned, openStream } from './download'
 import { findUpdate } from './update'
 import { frameWindow, WIN11 } from './dwm'
 import { createTranslator, NATIVES } from './engine'
-import { LEVEL_VRAM_MB, translationAdvice } from './hardware'
 import { COPY_TWICE, hotkeyLabel, isAccelerator, onMac } from './hotkey'
 import { setUiLanguage, t } from './i18n'
 import { engineMessage } from './i18n/engine'
 import { FIX_LANGUAGES, KeyboardHelper, keyboardLayouts } from './keyboard'
-import { cardMemoryFree, cardMemoryUsed, driveOf, freeMb, loadModelSpeeds, median, nextModelSpeed, saveModelSpeeds, type ModelSpeeds } from './device'
+import { driveOf, freeMb } from './device'
 import { defaultNative, findLanguage, langCode, scriptFor } from './languages'
 import { convertText, layoutsAfter, nextLayout, sourceLayout, type KeyTable } from './layoutfix'
 import { LearnStore } from './learning'
-import { LlamaServer } from './llama'
-import { createLlmFiles, llmPaths, loadedModel, type LlmFiles } from './llmfiles'
-import { createLlmTranslators, ModelSlow, type LlmTranslators } from './llmtranslator'
-import { BUSY_MS, busyName, slowAfter, tryAgain, type ModelBusy } from './modelbusy'
-import { cardRoom, sharedReading } from './resources'
 import { log, logTo } from './log'
 import { setMacLogin } from './loginmac'
 import { recognize, recognizeMac } from './ocr'
 import { pickLines } from './ocrpick'
 import { paragraphsOf } from './ocrtext'
-import { clipGroups, menuGroups, rewriteGroups, type BarAction, type MenuAction } from './menu'
-import { createRewriter, REWRITE_MOST_CHARS, type Rewriter, type RewriteStyle } from './rewrite'
+import { clipGroups, menuGroups, type BarAction, type MenuAction } from './menu'
 import { TytsMenu } from './menuwindow'
 import { SelectionBar, type BarSelection } from './barwindow'
 import { placeByTray, placeNear, resize, type Point } from './placement'
-import type { AppTab, AppView, BusyPart, EdgeView, CardKind, CardState, DictationMode, HostCall, Refused, StorageId, StorageView, TextResult, ToHost, ToView, TrayCommand, TrayView } from './protocol'
-import { draftsIn, textOutHtml } from './render'
+import type { AppTab, AppView, EdgeView, CardKind, CardState, DictationMode, HostCall, Refused, StorageId, StorageView, TextResult, ToHost, ToView, TrayCommand, TrayView } from './protocol'
+import { textOutHtml } from './render'
 import { issueUrl, mailUrl, makeReport, namesHere, reportName, type ReportFacts } from './report'
-import { addKept, CARD_WIDTH, DEFAULTS, keptForm, LEVEL_NAMES, myLanguages, normalize, resetAll, SUMMARY_OWN_MAX, TARGET, type LlmModel, type Settings, type TranslationLevel } from './settings'
+import { addKept, CARD_WIDTH, DEFAULTS, keptForm, myLanguages, normalize, resetAll, TARGET, type Settings } from './settings'
 import { SpeechHost } from './speechhost'
 import { minutes as minutesText, MODELS as SPEECH_MODELS } from './speechplan'
 import { SPEECH_PORT } from './speechservice'
@@ -93,22 +81,17 @@ import { cleanable, measureParts, partPackages, speechModelDir, splitSpeech, wit
 import { leftoverPackages } from './speechpack'
 import { system32 } from './system32'
 import {
-  drafted,
   cutLong,
   languageOf,
   plainText,
   targetFor,
-  throughEnglish,
   translatePairs,
   translatePlain,
   type LanguageWords,
-  type TextLine,
-  type Translate,
 } from './translate'
 import { TranslationLog } from './translationlog'
 import { ClipHistory, PINS_MOST, clipLine } from './cliphistory'
 import type { Translator } from './translator'
-import { vocabularyFor } from './vocabulary'
 import { focus, focusedElement, focusedIsPassword, release, saysNothingSelected, selectedText } from './uia'
 import { ctrlHeld, handleOf, inFront, keysLetGo, macConcealed, pressCopy, pressPaste, pressSelectBack, watchClipboard, watchRendering } from './winclip'
 import {
@@ -494,31 +477,6 @@ function applyColors(): void {
   // The dictation badge needs nothing: its page draws its ground and edge, and follows the theme itself.
 }
 
-const deviceFile = () => path.join(userDir(), 'device.json')
-/** How fast each local model translates on this computer, measured on real use. */
-let modelSpeeds: ModelSpeeds = {}
-/** Shown once a few were timed. */
-const LEVEL_SURE_AFTER = 3
-
-function modelTimed(model: LlmModel, timed: { sentence?: number; start?: number }): void {
-  modelSpeeds = { ...modelSpeeds, [model]: nextModelSpeed(modelSpeeds[model], timed) }
-  saveModelSpeeds(deviceFile(), modelSpeeds)
-  postApp()
-}
-
-/** Each model's measured seconds (a sentence, loading it), each once timed a few times. */
-function modelSpeedView(): AppView['modelSpeed'] {
-  const sure = (list: number[] | undefined) => (list && list.length >= LEVEL_SURE_AFTER ? median(list) : undefined)
-  const out: AppView['modelSpeed'] = {}
-  for (const model of ['accurate', 'most'] as const) {
-    const s = modelSpeeds[model]
-    const view = { sentence: sure(s?.sentence), start: sure(s?.start), card: s?.card }
-    const known = Object.fromEntries(Object.entries(view).filter(([, n]) => n !== undefined))
-    if (Object.keys(known).length) out[model] = known
-  }
-  return out
-}
-
 /** A translator's models for the person's language downloaded ahead of their first use; the window follows it at most four times a second. */
 function prepareTranslator(t: Translator): void {
   let last = 0
@@ -563,13 +521,12 @@ function reportFacts(): ReportFacts {
   return { version: app.getVersion(), build: app.isPackaged ? '' : buildText(), electron: process.versions.electron, windows: process.getSystemVersion(), arch: process.arch, ...(process.platform === 'darwin' ? { os: 'macOS' } : {}) }
 }
 
-/** The parts' state at the moment of a report: the speech engine, the translation level and the model loaded. */
+/** The parts' state at the moment of a report: the speech engine. */
 function reportStatus(): string[] {
   const service = speech?.service
   return [
     `Speech engine: ${service ? `${service.state}${service.trouble ? ` (${service.trouble})` : ''}` : 'not set up'}`,
     service?.health ? `Speech engine's health: ${JSON.stringify(service.health)}` : '',
-    `Translation: ${LEVEL_NAMES[settings.translationLevel]}; the model ${LEVEL_NAMES[settings.model]} is ${llmFiles.state(settings.model).status}, ${llmFiles.server.model ? `loaded (${path.basename(llmFiles.server.model)})` : 'not loaded'}`,
   ].filter(Boolean)
 }
 
@@ -771,7 +728,7 @@ function post(message: ToView): void {
 }
 
 /** What a text is picked for: the card that reads its English aloud, the translator, or its translation pasted over it. */
-type Purpose = 'translate' | 'inPlace' | 'rewrite'
+type Purpose = 'translate' | 'inPlace'
 
 let languageWordsRead: LanguageWords | undefined
 /** The words that tell a text's language, read once. */
@@ -843,9 +800,6 @@ function namesIn(dir: string): string[] {
 }
 
 function storagePlaces(): Place[] {
-  const translate = localPart('translate')
-  const models = llmPaths(translate)
-  const builds = path.join(translate, 'engine')
   const fast = downloads('models')
   const speechDir = localPart('speech')
   const site = onMac ? path.join(speechDir, 'env', 'lib', 'python3.12', 'site-packages') : path.join(speechDir, 'env', 'Lib', 'site-packages')
@@ -858,11 +812,6 @@ function storagePlaces(): Place[] {
   const transcripts = speech?.service.health?.dataDir
   return [
     ...namesIn(fast).map((code): Place => ({ id: 'fast', item: code, path: path.join(fast, code) })),
-    { id: 'accurate', path: models.model('accurate') },
-    { id: 'most', path: models.model('most') },
-    { id: 'unused', path: path.join(translate, 'models'), only: llmFiles.unused() },
-    // Each build with what is left of an older one of its kind, or of one half unpacked.
-    ...(['vulkan', 'cuda'] as const).map((kind): Place => ({ id: 'llama', item: kind, path: builds, only: namesIn(builds).filter(name => name.startsWith(`${kind}-`)).map(name => path.join(builds, name)) })),
     ...SPEECH_MODELS.map((m): Place => ({ id: 'speechModel', item: m.name, path: speechModelDir(path.join(speechDir, 'models'), m) })),
     // The engine but its speech models; its two parts are measured on their own and taken out of it (splitSpeech).
     ...(onMac
@@ -911,16 +860,12 @@ function measureStorage(): void {
 /** Measured again after a removal, when the page has been opened. */
 const remeasure = () => (storage ? measureStorage() : postApp())
 
-/** What the parts serve now (storage.ts withUse): the settings, the build the model runs on here, the speech plan with its reserve on the other device. */
+/** What the parts serve now (storage.ts withUse): the settings, the speech plan with its reserve on the other device. */
 function useContext(): UseContext {
   const plan = speech.plan
   const other = plan.device === 'cuda' ? plan.engine.cpu : plan.engine.cuda
   return {
-    level: settings.translationLevel,
-    model: settings.model,
-    edit: settings.dictateEdit,
     languages: myLanguages(settings),
-    build: translationAdvice(speech.profile)[settings.model].cuda ? 'cuda' : 'vulkan',
     speech: { dictation: plan.dictation.chosen.model, transcripts: plan.transcripts.chosen.model, reserve: { dictation: other?.dictation.model, transcripts: other?.transcripts.model } },
   }
 }
@@ -948,17 +893,6 @@ async function removeStored(id: StorageId, item?: string): Promise<void> {
       for (const code of codes) fs.rmSync(path.join(downloads('models'), code), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
       return
     }
-    case 'accurate':
-    case 'most':
-      // Fast translates in its place.
-      if (settings.translationLevel === id) saveSettings({ translationLevel: 'fast' })
-      return llmFiles.remove(id)
-    case 'unused':
-      llmFiles.removeUnused()
-      return
-    case 'llama':
-      if (item === 'vulkan' || item === 'cuda') await llmFiles.removeEngine(item)
-      return
     case 'speechModel': {
       if (!item) return
       const r = await speech.removeModel(item)
@@ -1000,8 +934,6 @@ async function cleanUp(): Promise<void> {
 function useRecommended(): void {
   const advice = recommendedModels(appView())
   if (Object.keys(advice.patch).length) saveSettings(advice.patch)
-  if ('translationLevel' in advice.patch) prepareTranslator(activeTranslator())
-  if (advice.model && settings.translationLevel === 'fast') prepareModel()
   if (advice.parts.length)
     speech.install(advice.parts).then(
       () => (registerShortcuts(), applyKeyboard()),
@@ -1021,16 +953,8 @@ function appView(): AppView {
       .filter(l => l !== undefined)
       .map(l => ({ name: l.name, native: l.native })),
     keysOk,
-    translator: activeTranslator().state(langCode(settings.native)).status,
+    translator: translator.state(langCode(settings.native)).status,
     translatorState: translator.state(langCode(settings.native)),
-    translation: {
-      fast: translator.state(langCode(settings.native)),
-      accurate: llm.accurate.state(langCode(settings.native)),
-      most: llm.most.state(langCode(settings.native)),
-    },
-    models: { accurate: llmFiles.state('accurate'), most: llmFiles.state('most') },
-    modelSpeed: modelSpeedView(),
-    ...llmLoadedView(),
     ...(storage ? { storage: storageView(storage) } : {}),
     layouts: keyboardLayouts(),
     ...(keyboardTrouble ? { keyboardTrouble } : {}),
@@ -1044,7 +968,6 @@ function appView(): AppView {
     foreignKeys,
     speech: speech.view(speechKeysOk),
     call: { state: capture?.state ?? 'idle', seconds: capture?.seconds ?? 0 },
-    summaries: Object.fromEntries(summaries),
     dictation: { recent: dictationLog.list(10) },
   }
 }
@@ -1170,8 +1093,8 @@ function openTranscript(id: string): void {
 
 // ---------------------------------------------------------------- the calls window
 // The Transcripts page in a window of its own (media/calls.html, webview/calls.ts):
-// every recording on the left, one on the right with its transcript, notes and
-// summary. It sends what the app window sends (bridge.ts `full`). Closing hides it.
+// every recording on the left, one on the right with its transcript and notes.
+// It sends what the app window sends (bridge.ts `full`). Closing hides it.
 
 function createCallsWindow(): BrowserWindow {
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
@@ -1237,7 +1160,7 @@ function postCard(): void {
   if (!shown) return
   post({
     type: 'card',
-    card: { ...shown, target: TARGET, native: settings.native, level: settings.translationLevel, ...busySpell() },
+    card: { ...shown, target: TARGET, native: settings.native },
     pinned,
     maximized: !!maximizedFrom,
   })
@@ -1274,7 +1197,7 @@ function setState(id: number, state: CardState): void {
 function hideCard(): void {
   // A translation the translator holds as it closes is kept for the Translate page.
   const state = shown?.state
-  if (state?.status === 'text' && state.result.status === 'ready' && !state.result.drafts && card?.isVisible()) logTranslation(state.text, state.result.text, state.result.from, state.result.to)
+  if (state?.status === 'text' && state.result.status === 'ready' && card?.isVisible()) logTranslation(state.text, state.result.text, state.result.from, state.result.to)
   pinned = false
   card?.hide()
   // The next card opens at its usual size.
@@ -1422,14 +1345,6 @@ function onMessage(message: ToHost, page: Page): void {
     case 'prepareTranslator':
       prepareTranslator(translator)
       return
-    case 'translationLevel':
-      saveSettings(message.level === 'fast' ? { translationLevel: 'fast' } : { translationLevel: message.level, model: message.level })
-      prepareTranslator(activeTranslator())
-      return
-    case 'useModel':
-      saveSettings({ model: message.model })
-      prepareModel()
-      return
     case 'testSpeech':
       saveSettings({ speechTestAgreed: true })
       void speech.test(true)
@@ -1486,10 +1401,6 @@ function onMessage(message: ToHost, page: Page): void {
       return
     case 'close':
       closeCard().catch(error => console.warn('Tyts: could not give the keyboard back', error))
-      return
-    case 'waitForModel':
-      if (shown?.id !== message.id) return
-      if (shown.state.status === 'text') void translateTextCard(message.id, shown.state.text, shown.state.from, shown.state.to, true)
       return
     case 'translateText':
       void translateTextCard(message.id, message.text, message.from, message.to)
@@ -1580,12 +1491,6 @@ function onMessage(message: ToHost, page: Page): void {
     case 'toggleCall':
       toggleCall()
       return
-    case 'summarize':
-      void makeSummary(message.id, { template: message.template, own: message.own, mine: message.mine, ...(message.length === 'brief' || message.length === 'full' ? { length: message.length } : {}) })
-      return
-    case 'cancelSummary':
-      summaryAborts.get(message.id)?.abort()
-      return
     case 'trayReady':
       trayReady = true
       refreshTray()
@@ -1644,173 +1549,11 @@ function onMessage(message: ToHost, page: Page): void {
 
 // ---------------------------------------------------------------- translating
 
-/** Firefox's models (Fast), and the local models' two levels. */
+/** Firefox's models, on the processor. */
 let translator: Translator
-let llm: LlmTranslators
-
-/** The translator of the level picked in Settings; a card waits for it, never another. */
-function activeTranslator(): Translator {
-  return settings.translationLevel === 'fast' ? translator : llm[settings.translationLevel]
-}
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-/** A translation's translator, its Translate, and whether Fast did it for the model, too slow just now (`busy`: where). */
-type TranslationJob = { t: Translator; translate: Translate; busy(): BusyPart | undefined }
-
-/**
- * The level's translator with Fast's before it as a draft (2026-10-31): with
- * Accurate or Most accurate, Firefox's models (on the processor, quick, no
- * model to load) show a translation at once and the model's sentences
- * replace it one by one. Fast's models for the pair (`codes`, besides
- * English) download once by themselves when missing; until then there is
- * no draft. Paste and Translate in place take the model's translation only.
- * A model far slower than usual here (another program on the graphics card
- * or the processor, modelbusy.ts) gives the job up and Fast's translation
- * stands; Fast then translates by itself until the model is tried again.
- * Without Fast's models nothing is given up: the model is all there is.
- * `wait`: the person asked for the model on this text (Use Accurate anyway):
- * Fast's draft first, then the model, however long it takes.
- */
-function translationJob(codes: readonly string[], wait = false): TranslationJob {
-  const level = settings.translationLevel
-  const fast = { t: translator, translate: translator.translate, busy: () => undefined }
-  if (level === 'fast') return fast
-  const t = llm[level]
-  const missing = codes.filter(code => code !== 'en' && translator.state(code).status !== 'ready')
-  if (missing.length) {
-    for (const code of missing) {
-      if (translator.state(code).status !== 'absent') continue
-      translator
-        .prepare(code, () => undefined)
-        .catch(error => console.warn('Tyts: the draft translator did not download', error))
-        .finally(() => postApp())
-    }
-    return { t, translate: t.translate, busy: () => undefined }
-  }
-  if (wait) return { t, translate: drafted(t.translate, throughEnglish(translator.translate)), busy: () => undefined }
-  const busy = busyFor(level)
-  if (busy) return { ...fast, busy: () => busy }
-  let fell: BusyPart | undefined
-  const gaveUp = (error: unknown) => error instanceof ModelSlow && ((fell = modelSlow(error)), true)
-  return { t, translate: drafted(roomFirst(level, t.hurried(slowAfter(modelSpeeds[level]?.sentence ?? [], LEVEL_SURE_AFTER))), throughEnglish(translator.translate), gaveUp), busy: () => fell }
-}
-
-/** The graphics card's free memory, one nvidia-smi reading shared by a key press and the job after it. */
-const cardFree = sharedReading(cardMemoryFree, 5000)
-
-/**
- * The card too full to hold the level's model whole (resources.ts): the free
- * memory and what the model needs, else nothing. Only an NVIDIA card says how
- * full it is; a model already running holds its memory, so there is nothing
- * to look at then; and one advised partly on the card or on the processor here
- * runs so anyway.
- */
-async function cardFull(model: LlmModel): Promise<{ free: number; need: number } | undefined> {
-  if (llmFiles.server.model !== undefined || translationAdvice(speech?.profile)[model].where !== 'card') return undefined
-  const need = modelSpeeds[model]?.card ?? LEVEL_VRAM_MB[model]
-  const free = await cardFree()
-  return free !== undefined && !cardRoom(free, need) ? { free, need } : undefined
-}
-
-/** A job that starts the model only when the card holds it whole; else it is given up at once, and Fast's translation stands (modelSlow). */
-function roomFirst(model: LlmModel, translate: Translate): Translate {
-  return async (sentences, from, to, progress) => {
-    const full = await cardFull(model)
-    if (full) throw new ModelSlow(model, 0, full)
-    return translate(sentences, from, to, progress)
-  }
-}
-
-/** A job's `busy`, for its result. */
-function busyOf(job: TranslationJob): { busy?: BusyPart } {
-  const busy = job.busy()
-  return busy ? { busy } : {}
-}
-
-/** How long the badge by the cursor says that Fast translated in place. */
-const BUSY_SAY_MS = 2500
-
-/** The local model found too slow here just now: Fast translates until it is tried again (modelbusy.ts). */
-let modelBusy: ModelBusy | undefined
-let recheckingBusy = false
-
-/** Where the level's model is kept busy now, if it is. */
-function busyFor(level: TranslationLevel): BusyPart | undefined {
-  return level !== 'fast' && modelBusy?.model === level ? modelBusy.where : undefined
-}
-
-/** The card's `busy`: the picked level's model kept busy now. */
-function busySpell(): { busy?: BusyPart } {
-  const busy = busyFor(settings.translationLevel)
-  return busy ? { busy } : {}
-}
-
-/**
- * A job given up: Fast translates for a while, and the model's server goes,
- * so that, started again, llama.cpp fits the model on the card as it is then
- * (and the other program gets its memory meanwhile).
- */
-function modelSlow(slow: ModelSlow): BusyPart {
-  const server = llmFiles.server
-  const where: BusyPart = !slow.full && (server.onProcessor || translationAdvice(speech?.profile)[slow.model].where === 'processor') ? 'processor' : 'card'
-  if (modelBusy?.model !== slow.model)
-    log(
-      slow.full
-        ? `model: ${slow.model} not started: the graphics card has ${slow.full.free} MB free, it needs ${slow.full.need} and room for the programs around it; Fast translates`
-        : `model: ${slow.model} too slow just now (a sentence over ${slow.limit.toFixed(1)} s): Fast translates, the ${busyName(where)} busy`,
-    )
-  modelBusy = { model: slow.model, where, until: Date.now() + BUSY_MS }
-  if (server.restingFor !== undefined) void server.stop()
-  return where
-}
-
-/** On the model clock: the model tried again once its time is out, on an NVIDIA card once its memory is free for it. */
-async function recheckBusy(): Promise<void> {
-  const busy = modelBusy
-  if (!busy || recheckingBusy || Date.now() < busy.until) return
-  const need = modelSpeeds[busy.model]?.card ?? LEVEL_VRAM_MB[busy.model]
-  let free: number | undefined
-  // A server running now holds its memory, and its model loaded: nothing to look at.
-  if (busy.where === 'card' && llmFiles.server.model === undefined) {
-    recheckingBusy = true
-    free = await cardFree().finally(() => (recheckingBusy = false))
-  }
-  if (modelBusy !== busy) return
-  if (tryAgain(busy, Date.now(), free, need)) {
-    modelBusy = undefined
-    log(`model: ${busy.model} tried again`)
-    return
-  }
-  modelBusy = { ...busy, until: Date.now() + BUSY_MS }
-  log(`model: the graphics card has ${free} MB free, ${busy.model} needs ${need}: Fast a while longer`)
-}
-
-/** A card's translation as it comes in, sentence by sentence: at most ten updates a second, the latest always sent; `cancel` before the last. */
-const UPDATE_MS = 100
-
-function every(ms: number, send: () => void): { ask(): void; cancel(): void } {
-  let timer: NodeJS.Timeout | undefined
-  let sent = 0
-  return {
-    ask() {
-      if (timer) return
-      timer = setTimeout(
-        () => {
-          timer = undefined
-          sent = Date.now()
-          send()
-        },
-        Math.max(0, sent + ms - Date.now()),
-      )
-    },
-    cancel() {
-      clearTimeout(timer)
-      timer = undefined
-    },
-  }
 }
 
 /**
@@ -1961,26 +1704,25 @@ async function pasteText(text: string): Promise<void> {
  * for the pair not downloaded yet, or the window left meanwhile: the card
  * opens instead, so nothing is lost.
  */
+/** How long the badge by the cursor says that a long text's end was left as it was. */
+const LONG_SAY_MS = 2500
+
 async function translateInPlace(text: string, at: Point, window: bigint, via?: string): Promise<void> {
   const { from, to } = textState(text)
-  const job = translationJob([from, to])
-  const missing = [from, to].some(code => code !== 'en' && job.t.state(code).status !== 'ready')
+  const missing = [from, to].some(code => code !== 'en' && translator.state(code).status !== 'ready')
   if (missing) return translateWindow(text, at, window, via)
   keyboard.say('…')
   try {
     // A text too long to translate at once: its end goes back as it was, after the translation, and the badge says so.
     const long = cutLong(text, MAX_TEXT_CHARS)
-    const out = await translatePlain(long.head, from, to, job.translate, job.t.direct)
+    const out = await translatePlain(long.head, from, to, translator.translate)
     keyboard.say('')
     if (!out.trim()) return
     logTranslation(long.head, out, from, to)
     if (foreground().hwnd !== window) return translateWindow(text, at, window, via)
     await keysLetGo()
     await pasteInto(window, undefined, out + long.rest)
-    // Fast did it: said by the cursor, as no card shows.
-    const busy = job.busy()
-    if (long.rest) keyboard.say(t('badge.longText'), BUSY_SAY_MS)
-    else if (busy) keyboard.say(t(busy === 'card' ? 'badge.fastCard' : 'badge.fastProcessor'), BUSY_SAY_MS)
+    if (long.rest) keyboard.say(t('badge.longText'), LONG_SAY_MS)
   } catch (error) {
     keyboard.say('')
     tray?.displayBalloon({ title: t('app.name'), content: t('main.notTranslated', { why: messageOf(error) }) })
@@ -2011,60 +1753,39 @@ async function readScreenText(png: Buffer, via?: string): Promise<void> {
 let textAsked = 0
 
 /** Translates the translator's text, as it stands, from one language into another. */
-async function translateTextCard(id: number, text: string, from: string, to: string, wait = false): Promise<void> {
+async function translateTextCard(id: number, text: string, from: string, to: string): Promise<void> {
   const set = (result: TextResult) => {
     if (shown?.id === id && shown.state.status === 'text') setState(id, { ...shown.state, text, from, to, result })
   }
   const asked = ++textAsked
   const current = () => asked === textAsked
-  const job = translationJob([from, to], wait)
-  const { t } = job
   const long = cutLong(text, MAX_TEXT_CHARS)
   try {
     set({ status: 'translating' })
     for (const code of [from, to]) {
-      if (code === 'en' || t.state(code).status === 'ready') continue
-      await t.prepare(code, state => {
+      if (code === 'en' || translator.state(code).status === 'ready') continue
+      await translator.prepare(code, state => {
         if (current() && state.status === 'downloading') set({ status: 'downloading', language: code, progress: state.progress, size: state.size })
       })
       if (current()) set({ status: 'translating' })
     }
-    const ready = (lines: TextLine[]): TextResult => ({
-      status: 'ready',
-      text: plainText(lines),
-      from,
-      to,
-      html: textOutHtml(lines),
-      sentences: lines.flatMap(line => line.pairs.map(p => p.src)),
-      drafts: draftsIn(lines),
-      ...busyOf(job),
-      ...(long.rest ? { rest: long.rest } : {}),
-    })
-    let now: TextLine[] = []
-    const update = every(UPDATE_MS, () => current() && set(ready(now)))
-    try {
-      const lines = await translatePairs(long.head, from, to, job.translate, t.direct, lines => ((now = lines), update.ask()))
-      update.cancel()
-      if (current()) set(ready(lines))
-    } finally {
-      update.cancel()
-    }
+    const lines = await translatePairs(long.head, from, to, translator.translate)
+    if (current())
+      set({
+        status: 'ready',
+        text: plainText(lines),
+        from,
+        to,
+        html: textOutHtml(lines),
+        sentences: lines.flatMap(line => line.pairs.map(p => p.src)),
+        ...(long.rest ? { rest: long.rest } : {}),
+      })
   } catch (error) {
     if (current()) set({ status: 'failed', message: messageOf(error) })
   }
 }
 
-// ---------------------------------------------------------------- the local model
-
-/** The one local model (which translates too, on llama.cpp's server). */
-let llmFiles: LlmFiles
-let summarizer: ReturnType<typeof createSummarizer>
-let asker: ReturnType<typeof createAsker>
-/** The model a question to the notes and the recordings is answered by: the one picked on the Notes page, else the one model. */
-const askModel = () => settings.notesModel || settings.model
-
-/** The answer to a question to the notes being written now: Stop on the Notes page ends it. */
-let answering: AbortController | undefined
+// ---------------------------------------------------------------- the knowledge base's notes
 
 /** The knowledge base folder's notes, without the files Tyts wrote from a transcript the library still has (the same note twice). */
 async function kbNotes(): Promise<{ dir: string; notes: KbNote[] }> {
@@ -2085,20 +1806,9 @@ async function kbFile(p: unknown): Promise<string> {
   if (!inside(base, full)) throw new Error('Not a note of the knowledge base')
   return full
 }
-let editor: Editor
-let rewriter: Rewriter
-/** The model in use downloaded ahead (the Models page's Use). */
-function prepareModel(): void {
-  llmFiles
-    .prepare(settings.model, () => postApp())
-    .catch(error => console.warn('Tyts: the model did not download', error))
-    .finally(() => (postApp(), remeasure()))
-}
-
 /** Opens Windows' snipping overlay; the text of the picture it puts on the clipboard is translated. */
 function snip(via?: string): void {
   hideCard()
-  warmModel('translate')
   snipVia = via
   snipSince = Date.now()
   if (process.platform === 'darwin') return snipMac(via)
@@ -2130,7 +1840,6 @@ function endSnip(): void {
 function showText(text: string, purpose: Purpose, at: Point, window?: bigint, via?: string, field?: unknown): void {
   if (purpose === 'translate') return translateWindow(text, at, window, via, field)
   releaseField(field)
-  if (purpose === 'rewrite') return void rewriteSelection(text, rewriteStyle, at, window, via)
   if (purpose === 'inPlace' && window) void translateInPlace(text, at, window, via)
   else translateWindow(text, at, window, via)
 }
@@ -2141,195 +1850,11 @@ async function useClipboard(purpose: Purpose): Promise<void> {
   else tray?.displayBalloon({ title: t('app.name'), content: t('main.noClipText') })
 }
 
-/** How often a running model looks for a program on the full screen, and how long it rests before it gives the card to one. */
-const FULL_SCREEN_LOOK_MS = 5000
-const FULL_SCREEN_REST_MS = 15_000
-
-/**
- * A game, a video or a presentation on the full screen wants the graphics
- * card: a model resting on it is stopped (2026-10-31) and loads again with
- * the next translation or check. One that has just answered rests a moment
- * first, so texts translated over a full-screen reader are not reloaded each time.
- */
-function stopForFullScreen(): void {
-  const resting = llmFiles.server.restingFor
-  if (resting === undefined || resting < FULL_SCREEN_REST_MS || !fullScreenNow()) return
-  log(`model: stopped for a program on the full screen (${path.basename(llmFiles.server.model ?? '')})`)
-  void llmFiles.server.stop()
-}
-
-/** The card's memory used while a model was loaded, to learn what it held once it is let go. */
-let cardSample: { model: LlmModel; file: string; used: number } | undefined
-let sampling = false
-
-/**
- * What a model holds of the graphics card, measured once per computer on an
- * NVIDIA card (the Models page says it): nvidia-smi's memory used while the
- * model is loaded, and again once it is let go and nothing else is loaded;
- * the difference, when it is more than a little (a model on the processor holds none).
- */
-async function measureCard(): Promise<void> {
-  if (sampling) return
-  const server = llmFiles.server
-  const loaded = server.loaded
-  if (!cardSample) {
-    const model = loadedModel(llmFiles, loaded)
-    if (!model || !loaded || modelSpeeds[model]?.card !== undefined) return
-    sampling = true
-    const used = await cardMemoryUsed().finally(() => (sampling = false))
-    if (used !== undefined && server.loaded === loaded) cardSample = { model, file: loaded, used }
-    return
-  }
-  if (loaded === cardSample.file) return
-  const sample = cardSample
-  cardSample = undefined
-  // Another model loading meanwhile would spoil the difference.
-  if (server.model !== undefined) return
-  sampling = true
-  const after = await cardMemoryUsed().finally(() => (sampling = false))
-  const held = after === undefined ? 0 : sample.used - after
-  if (held < CARD_HELD_MIN_MB) return
-  log(`model: ${sample.model} held ${held} MB of the graphics card`)
-  modelSpeeds = { ...modelSpeeds, [sample.model]: { ...nextModelSpeed(modelSpeeds[sample.model], {}), card: held } }
-  saveModelSpeeds(deviceFile(), modelSpeeds)
-  postApp()
-}
-
-/** Less than this is no model on the card (one on the processor), or the noise of other programs. */
-const CARD_HELD_MIN_MB = 300
-
-/** The local model loaded now, for the Models page's "Right now". */
-function llmLoadedView(): { llmLoaded?: { model: LlmModel; onCard: boolean } } {
-  const server = llmFiles.server
-  const model = loadedModel(llmFiles, server.loaded)
-  return model ? { llmLoaded: { model, onCard: !server.onProcessor } } : {}
-}
-
-/** What the window last heard of the loaded model: a change is sent to it. */
-let loadedShown = ''
-
-/** Every few seconds while Tyts runs: a model on a full screen's card let go, and what one holds measured. */
-function watchModel(): void {
-  const loaded = JSON.stringify(llmLoadedView())
-  if (loaded !== loadedShown) {
-    loadedShown = loaded
-    postApp()
-  }
-  stopForFullScreen()
-  recheckBusy().catch(error => console.warn('Tyts: could not look at the graphics card', error))
-  measureCard().catch(error => console.warn('Tyts: could not measure the graphics card', error))
-}
-
-/**
- * The local model starts loading the moment a key asks for it (2026-10-31),
- * while the text is still being copied, snipped or typed: its 3 s start after
- * an idle stop would else come after them. Only for a purpose that uses it
- * (the level's model, Rewrite's always) and once its files are here.
- */
-function warmModel(purpose: Purpose): void {
-  const own = purpose === 'rewrite'
-  const model = own ? settings.model : settings.translationLevel
-  if (model === 'fast' || llmFiles.state(model).status !== 'ready') return
-  // Rewrite always uses the model.
-  if (own) return llmFiles.server.warm(llmFiles.target(model))
-  warmWhole(model)
-}
-
-/** The model started ahead, unless it is too slow just now or the card cannot hold it whole: the job finds that out itself. */
-function warmWhole(model: LlmModel): void {
-  if (busyFor(model)) return
-  cardFull(model).then(
-    full => full || busyFor(model) || llmFiles.server.warm(llmFiles.target(model)),
-    () => llmFiles.server.warm(llmFiles.target(model)),
-  )
-}
-
-/** How long a phrase waits for its edit, the model's load included: then it is typed as said. */
-const EDIT_WAIT_MS = { card: 8000, processor: 20_000 }
-
-/**
- * Text editing: the phrase as the local model leaves it (dictedit.ts). Dictation
- * never waits for a model that cannot work now: the phrase is typed as it was
- * said and the badge says why. Never a word of the phrase in the log.
- */
-async function editPhrase(text: string, stop: AbortSignal): Promise<{ text: string; note?: string }> {
-  const model = settings.model
-  if (llmFiles.state(model).status !== 'ready') return { text, note: t('dict.editNoModel') }
-  const busy = busyFor(model)
-  if (busy) return { text, note: t(busy === 'card' ? 'dict.editCard' : 'dict.editProcessor') }
-  if (await cardFull(model).catch(() => undefined)) return { text, note: t('dict.editCard') }
-  const wait = EDIT_WAIT_MS[translationAdvice(speech?.profile)[model].where === 'card' ? 'card' : 'processor']
-  const style = settings.dictateEditStyle
-  const began = Date.now()
-  try {
-    const terms = vocabularyFor(settings).map(entry => entry.word)
-    const out = await editor.edit(text, style, settings.dictateEditOwn, terms, AbortSignal.any([stop, AbortSignal.timeout(wait)]))
-    log(`edit: ${style}, ${((Date.now() - began) / 1000).toFixed(1)} s${out.doubt ? `, typed as said (${out.doubt})` : ''}`)
-    return out.doubt ? { text, note: t('dict.editDoubt') } : { text: out.text }
-  } catch (error) {
-    if (stop.aborted) return { text }
-    log(`edit: ${style}, gave up after ${((Date.now() - began) / 1000).toFixed(1)} s: ${error instanceof Error ? error.name : 'failed'}`)
-    return { text, note: t('dict.editSlow') }
-  }
-}
-
-/** What the menu's Rewrite… item was asked to do with the selection being copied. */
-let rewriteStyle: RewriteStyle = 'shorten'
-
-/** How long a selection waits for its rewrite, the model's load included: then it stays as it was. A selection may be a paragraph, so longer than a phrase's. */
-const REWRITE_WAIT_MS = { card: 15_000, processor: 45_000 }
-
-/** How long the badge says what a rewrite did, or why it did not. */
-const REWRITE_SAY_MS = 3500
-
-/**
- * Rewrite… (rewrite.ts): the selection shortened, made more polite, formal or
- * natural English and pasted over it, or explained in the card. The selection
- * is never lost: no model, a busy model, a slow or odd answer leave it as it
- * was and the badge says why; no window to paste into (a Mac, or the person
- * went elsewhere meanwhile) shows the rewrite in the card. Never a word of the
- * text in the log.
- */
-async function rewriteSelection(text: string, style: RewriteStyle, at: Point, window: bigint | undefined, via?: string): Promise<void> {
-  const say = (key: Parameters<typeof t>[0]) => keyboard.say(t(key), REWRITE_SAY_MS)
-  const model = settings.model
-  if (llmFiles.state(model).status !== 'ready') return say('rewrite.noModel')
-  if (text.length > REWRITE_MOST_CHARS) return say('rewrite.tooLong')
-  const busy = busyFor(model) ?? ((await cardFull(model).catch(() => undefined)) ? 'card' : undefined)
-  if (busy) return say(busy === 'card' ? 'rewrite.card' : 'rewrite.processor')
-  const explain = style === 'explain'
-  const id = explain ? openCard('explain', { status: 'explain', text, answer: '' }, at, via) : undefined
-  if (!explain) keyboard.say('…', REWRITE_WAIT_MS.processor)
-  const wait = REWRITE_WAIT_MS[translationAdvice(speech?.profile)[model].where === 'card' ? 'card' : 'processor']
-  const began = Date.now()
-  const secs = () => ((Date.now() - began) / 1000).toFixed(1)
-  let out: { text: string; doubt: string }
-  try {
-    out = await rewriter.rewrite(text, style, settings.uiLanguage, AbortSignal.timeout(wait))
-  } catch (error) {
-    log(`rewrite: ${style}, gave up after ${secs()} s: ${error instanceof Error ? error.name : 'failed'}`)
-    if (id !== undefined) return setState(id, { status: 'explain', text, answer: t('rewrite.explainSlow'), failed: true })
-    return say('rewrite.slow')
-  }
-  log(`rewrite: ${style}, ${secs()} s${out.doubt ? `, left as it was (${out.doubt})` : ''}`)
-  if (id !== undefined) return setState(id, out.doubt ? { status: 'explain', text, answer: t('rewrite.explainDoubt'), failed: true } : { status: 'explain', text, answer: out.text })
-  if (out.doubt) return say(out.doubt === 'same' ? 'rewrite.same' : 'rewrite.doubt')
-  if (!window || foreground().hwnd !== window) {
-    keyboard.say('')
-    openCard('rewrite', { status: 'explain', text, answer: out.text }, at, via)
-    return
-  }
-  await keysLetGo()
-  await pasteInto(window, undefined, out.text)
-  say('rewrite.done')
-}
-
 /**
  * A selection key: Tyts presses Ctrl+C in the program in front and shows what it copies; the clipboard is put back after.
  * `nothing`: what to do when no copy comes in time, in place of saying so (the menu's items).
  */
 async function useSelection(purpose: Purpose, via?: string, nothing?: () => void): Promise<void> {
-  warmModel(purpose)
   const at = screen.getCursorScreenPoint()
   const front = foreground()
   const window = front.hwnd
@@ -2487,7 +2012,6 @@ function doubleCopyChange(now: number, ctrl: boolean): void {
   const purpose = copyTwicePurpose()
   if (card?.isFocused() || !purpose || settings.paused || privateCopy()) return
   if (!copies.change(now, ctrl)) return
-  warmModel(purpose)
   const at = screen.getCursorScreenPoint()
   // Paste and Translate in place go back to the window copied from (and the translator's to its field), as the selection keys do.
   const window = foreground().hwnd
@@ -2573,12 +2097,6 @@ function runMenu(action: MenuAction): void {
       return keyboard.say(awake.on ? t('menu.awakeOn', { time: awakeLeft() || t('tray.awakeUntilOff') }) : t('menu.awakeOff'), NOTHING_SAY_MS)
     case 'clipboard':
       return openClips()
-    case 'rewrite':
-      // Its own list, opened by the menu itself (menuwindow.ts sub).
-      return
-    default:
-      rewriteStyle = action
-      return selection('rewrite', via, () => keyboard.say(t('menu.nothingToRewrite'), NOTHING_SAY_MS))
   }
 }
 
@@ -2984,70 +2502,15 @@ export async function stopCall(): Promise<string | null> {
   return (await capture?.stop()) ?? null
 }
 
-// ---------------------------------------------------------------- a call's summary
+/** A saved call's transcript is looked for this often, and waited for this long (a very long recording on the processor). */
+const TRANSCRIPT_POLL_MS = 5000
+const TRANSCRIPT_WAIT_MS = 6 * 3600_000
 
-/** Summaries being made, by transcript id (AppView.summaries): a failed one stays, with its error, until it is tried again. */
-const summaries = new Map<string, { part: number; parts: number; started: number; error?: string }>()
-const summaryAborts = new Map<string, AbortController>()
-const SUMMARY_POLL_MS = 5000
-/** A call's transcript is waited for this long (a very long recording on the processor). */
-const SUMMARY_WAIT_MS = 6 * 3600_000
-
-/**
- * Makes a transcript's summary with the person's local model and keeps it in the
- * engine (PUT /transcripts/{id}/summary); the page shows `summaries` meanwhile
- * and reads the summary back when the entry is gone. Nothing of the text is logged.
- */
-async function makeSummary(id: string, o: { template: SummaryTemplate; own?: string; mine: boolean; length?: SummaryLength }): Promise<void> {
-  if (!speech || (summaries.has(id) && !summaries.get(id)!.error)) return
-  const abort = new AbortController()
-  summaryAborts.set(id, abort)
-  summaries.set(id, { part: 0, parts: 1, started: Date.now() })
-  postApp()
-  try {
-    const got = await speech.call<{ transcript: CallTranscript | null }>('GET', `/transcripts/${encodeURIComponent(id)}`)
-    if (!got.ok || !got.data.transcript) throw new Error('the transcript is not there')
-    const input = summaryInput(got.data.transcript)
-    if (!input.lines.length) throw new Error('the transcript has no words')
-    // The text of the key screenshots and the person's own, as context for the model.
-    const screen: ScreenText[] = []
-    for (const shot of shownShots(got.data.transcript.shots).slice(0, SHOTS_READ_MAX)) {
-      abort.signal.throwIfAborted()
-      const lines = await shotLines(got.data.transcript, shot)
-      if (lines.length) screen.push({ at: shot.at, text: lines.join('\n') })
-    }
-    if (screen.length) input.shots = screen
-    const done = await summarizer.summarize(
-      input,
-      { template: o.template, own: o.own?.slice(0, SUMMARY_OWN_MAX), mine: o.mine, native: settings.native, ...(o.length ? { length: o.length } : {}) },
-      p => {
-        summaries.set(id, { ...p, started: summaries.get(id)?.started ?? Date.now() })
-        postApp()
-      },
-      abort.signal,
-    )
-    const saved = await speech.call('PUT', `/transcripts/${encodeURIComponent(id)}/summary`, { summary: done })
-    if (!saved.ok) throw new Error(saved.error)
-    summaries.delete(id)
-    log(`summary: made (${o.template}, ${input.lines.length} lines, ${screen.length} screenshots read)`)
-  } catch (error) {
-    if (abort.signal.aborted) summaries.delete(id)
-    else {
-      const why = error instanceof Error ? error.message : String(error)
-      log(`summary: failed: ${why}`)
-      summaries.set(id, { part: 0, parts: 1, started: Date.now(), error: why })
-    }
-  } finally {
-    summaryAborts.delete(id)
-    postApp()
-  }
-}
-
-/** After a call is saved: its summary is made once the engine has transcribed it, when the person wants that and the model is here. */
-async function summaryWhenDone(id: string): Promise<void> {
-  const until = Date.now() + SUMMARY_WAIT_MS
+/** After a call is saved: once the engine has transcribed it, its screenshots are marked. */
+async function shotsWhenDone(id: string): Promise<void> {
+  const until = Date.now() + TRANSCRIPT_WAIT_MS
   while (Date.now() < until && !quitting) {
-    await new Promise(resolve => setTimeout(resolve, SUMMARY_POLL_MS))
+    await new Promise(resolve => setTimeout(resolve, TRANSCRIPT_POLL_MS))
     const got = await speech?.call<{ row: { status: string } }>('GET', `/transcripts/${encodeURIComponent(id)}`)
     if (!got?.ok) {
       // Gone (deleted) or the engine is down for good: nothing to wait for.
@@ -3056,24 +2519,20 @@ async function summaryWhenDone(id: string): Promise<void> {
     }
     const status = got.data.row.status
     if (status === 'failed') return
-    if (status !== 'done') continue
-    await markShots(id)
-    if (autoSummaryWanted(settings.callSummaryAuto, llmFiles.state(settings.model).status === 'ready'))
-      void makeSummary(id, { template: settings.callTemplate, own: settings.callOwn, mine: settings.callSummaryMine })
-    return
+    if (status === 'done') return markShots(id)
   }
 }
 
 // ---------------------------------------------------------------- a call's screenshots: key frames, their text, names as hints
 
-/** A call's transcript as main reads it: for its summary and its screenshots (in the folder of its sound). */
-type CallTranscript = SummarySource & { id: string; audioPath?: string; shots?: Shot[] }
+/** A call's transcript as main reads it, for its screenshots (in the folder of its sound). */
+type CallTranscript = { id: string; speakers: Record<string, { name: string }>; utterances: { speaker: string; start: number; text: string }[]; audioPath?: string; shots?: Shot[] }
 /** Screenshots read at most in one pass (OCR: about a second each on a Mac, a few on Windows). */
 const SHOTS_READ_MAX = 40
 /** Screenshots read per speaker for a name. */
 const NAME_SHOTS = 6
 const SHOT_FILE = /^\d{1,9}(-m)?\.jpg$/
-/** Each screenshot's lines, read once while Tyts runs (a summary made again reads none again). Never logged. */
+/** Each screenshot's lines, read once while Tyts runs. Never logged. */
 const shotTexts = new Map<string, string[]>()
 
 async function shotLines(tr: CallTranscript, shot: Shot): Promise<string[]> {
@@ -3089,7 +2548,7 @@ async function shotLines(tr: CallTranscript, shot: Shot): Promise<string[]> {
       log(`shots: one could not be read: ${messageOf(error)}`)
     }
   }
-  // ponytail: dropped whole past 500, an LRU when people make many summaries in one run
+  // ponytail: dropped whole past 500
   if (shotTexts.size > 500) shotTexts.clear()
   shotTexts.set(key, lines)
   return lines
@@ -3183,7 +2642,7 @@ function trayView(): TrayView {
     speech: { installed: speech?.installed ?? false, recording: dictation?.state === 'recording', noteKey: settings.noteKey },
     call: capture?.busy ?? false,
     awake: { on: awake.on, left: awakeLeft() },
-    translator: activeTranslator().state(langCode(settings.native)).status,
+    translator: translator.state(langCode(settings.native)).status,
     native: settings.native,
     version: app.getVersion(),
     build: buildText(),
@@ -3609,7 +3068,6 @@ function hideTrayPanel(): void {
 
 /** An empty translator by the pointer, to type into (the tray's row, its key); nothing to paste back into. */
 function typeInto(via?: string): void {
-  warmModel('translate')
   translateWindow('', screen.getCursorScreenPoint(), undefined, via)
 }
 
@@ -3747,18 +3205,8 @@ function setUpSpeechEngine(): void {
     preload: path.join(__dirname, 'preload.js'),
     speech,
     paste: typeText,
-    toEnglish: async (text, from) => {
-      const job = translationJob([from])
-      const english = await translatePlain(text, from, 'en', job.translate, job.t.direct)
-      const busy = job.busy()
-      return { text: english, ...(busy ? { note: t(busy === 'card' ? 'dict.fastCard' : 'dict.fastProcessor') } : {}) }
-    },
-    edit: editPhrase,
-    editing: () => settings.dictateEdit,
+    toEnglish: (text, from) => translatePlain(text, from, 'en', translator.translate),
     corrections: () => settings.corrections,
-    warm: () => {
-      if (settings.dictateEdit && llmFiles.state(settings.model).status === 'ready') warmWhole(settings.model)
-    },
     expected: () => myLanguages(settings),
     languageOf: text => languageOf(text, settings.native, languageWords(), myLanguages(settings)),
     balloon,
@@ -3844,17 +3292,6 @@ async function hostCall(request: HostCall): Promise<unknown> {
       return null
     case 'runningApps':
       return windowedApps().filter(exe => exe !== path.win32.basename(process.execPath).toLowerCase())
-    case 'askCalls': {
-      const question = request.question.trim().slice(0, 500)
-      if (!speech || !question) return { text: '', sources: [] }
-      if (llmFiles.state(askModel()).status !== 'ready') throw new Error('needModel')
-      const found = await speech.call<Passage[]>('GET', `/ask?q=${encodeURIComponent(question)}`)
-      if (!found.ok) throw new Error(found.error)
-      if (!found.data.length) return { text: '', sources: [] }
-      const answer = await asker.ask(question, found.data)
-      log(`ask: answered from ${found.data.length} passages`)
-      return answer
-    }
     case 'kbList': {
       const { dir, notes } = await kbNotes()
       return { dir, files: listRows(notes, String(request.query).slice(0, 200)) }
@@ -3875,45 +3312,6 @@ async function hostCall(request: HostCall): Promise<unknown> {
     }
     case 'kbTrash':
       await shell.trashItem(await kbFile(request.path))
-      return null
-    case 'findPassages': {
-      const question = request.question.trim().slice(0, 500)
-      if (!question) return []
-      if (llmFiles.state(askModel()).status !== 'ready') throw new Error('needModel')
-      // A follow-up ("and who was against it?") is searched with the question before it: its own words name no topic.
-      const asked = `${question} ${(request.before ?? '').slice(0, 500)}`.trim()
-      const words = terms(asked)
-      const { scope, only } = request
-      const found: Passage[] = []
-      if (speech && !only?.file && scope !== 'kb') {
-        const route = `/ask?q=${encodeURIComponent(asked)}&kind=${scope === 'all' ? '' : scope}${only?.id ? `&id=${encodeURIComponent(only.id)}` : ''}`
-        const calls = await speech.call<Passage[]>('GET', route)
-        if (!calls.ok) throw new Error(calls.error)
-        found.push(...calls.data)
-      }
-      if (!only?.id && (scope === 'all' || scope === 'kb')) {
-        const { notes } = await kbNotes()
-        found.push(...filePassages(only?.file ? notes.filter(n => n.path === only.file) : notes, words))
-      }
-      log(`notes: ${found.length} passages found (${scope}${only ? ', one note' : ''})`)
-      return best(found, words)
-    }
-    case 'answerNotes': {
-      const question = request.question.trim().slice(0, 500)
-      const passages = request.passages.slice(0, 12).map(p => ({ ...p, text: String(p.text).slice(0, 1500), title: String(p.title).slice(0, 200) }))
-      if (!question || !passages.length) return ''
-      answering?.abort()
-      const mine = (answering = new AbortController())
-      try {
-        const answer = await asker.ask(question, passages, request.before.slice(-4), mine.signal)
-        log(`notes: answered from ${passages.length} passages`)
-        return answer.text
-      } finally {
-        if (answering === mine) answering = undefined
-      }
-    }
-    case 'stopAnswer':
-      answering?.abort()
       return null
   }
 }
@@ -3953,20 +3351,6 @@ function start(): void {
     loader: unpacked('vendor', 'bergamot', 'bergamot-translator.js'),
     wasm: unpacked('vendor', 'bergamot', 'bergamot.wasm'),
   })
-  llmFiles = createLlmFiles({
-    root: localPart('translate'),
-    // One server for everything the model does: one model on the card at a time.
-    server: new LlamaServer({ log: path.join(userDir(), 'translate.log') }),
-    // A model that does not fit an NVIDIA card goes to llama.cpp's CUDA build, far quicker there than Vulkan.
-    engineFor: model => (translationAdvice(speech?.profile)[model].cuda ? 'cuda' : 'vulkan'),
-  })
-  llm = createLlmTranslators({ files: llmFiles, onTimed: modelTimed })
-  setInterval(watchModel, FULL_SCREEN_LOOK_MS)
-  summarizer = createSummarizer({ files: llmFiles, model: () => settings.model })
-  asker = createAsker({ files: llmFiles, model: askModel })
-  editor = createEditor({ files: llmFiles, model: () => settings.model })
-  rewriter = createRewriter({ files: llmFiles, model: () => settings.model })
-  modelSpeeds = loadModelSpeeds(deviceFile())
   tray = createTray()
   tray.on('balloon-click', () => balloonClick?.())
   setUpSpeechEngine()
@@ -4093,7 +3477,7 @@ function start(): void {
       callWatch = next
       callAct(act)
     },
-    saved: id => void summaryWhenDone(id),
+    saved: id => void shotsWhenDone(id),
     log,
   })
   capture.allowCapture(session.defaultSession)
@@ -4110,7 +3494,6 @@ function start(): void {
     background: cardColor,
     border: borderColor,
     groups: () => menuGroups(settings.uiLanguage, !!speech?.installed, settings.clipboardHistory),
-    sub: action => (action === 'rewrite' ? rewriteGroups(settings.uiLanguage) : undefined),
     caret: () => {
       const front = foreground()
       return front.tid ? caretOf(front.tid) : undefined
@@ -4201,7 +3584,6 @@ if (!theOnlyOne) {
       ['call', () => (stopMicWatch?.(), capture?.dispose())],
       ['clipboard', () => stopWatching?.()],
       ['translator', () => translator?.dispose()],
-      ['translation models', () => llmFiles?.dispose()],
       ['keyboard', () => keyboard?.dispose()],
       ['learning', () => learned?.flush()],
     ]

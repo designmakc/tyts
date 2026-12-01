@@ -1,75 +1,14 @@
 // Translating a text as it is: its language guessed, each sentence beside its
-// translation; a quick draft first where a slower translator follows.
+// translation.
 
 import { langCode, scriptFor, scriptOf, type Script } from './languages'
 import { lineUnits, unwrapLines } from './sentences'
 
 /**
  * Translates sentences from one language code into another; a missing answer
- * leaves its sentence as it is. `progress`, when given, hears of a sentence
- * as soon as it is translated (a translator that does them all at once may
- * never call it); `draft`: a quick translation, an accurate one still coming.
+ * leaves its sentence as it is.
  */
-export type Translate = (sentences: string[], from: string, to: string, progress?: Progress) => Promise<(string | undefined)[]>
-export type Progress = (index: number, text: string | undefined, draft: boolean) => void
-
-/**
- * A translator that only goes to and from English (Firefox's) made to go
- * between any two languages: through English when neither side is.
- */
-export function throughEnglish(translate: Translate): Translate {
-  return async (sentences, from, to) => {
-    if (from === to) return sentences
-    if (from === 'en' || to === 'en') return translate(sentences, from, to)
-    const english = (await translate(sentences, from, 'en')).map((s, i) => s?.trim() || sentences[i] || '')
-    return translate(english, 'en', to)
-  }
-}
-
-/**
- * The accurate translator with a quick draft before it: both start at once;
- * each sentence the draft has is heard of as a draft until its accurate
- * translation replaces it. Without `progress` nobody sees a draft, so only
- * the accurate one runs. Resolves with the accurate translation; a draft that
- * fails or comes late changes nothing. When the accurate one gives up
- * (`gaveUp` says so of its error: the model too slow just now), the draft
- * stands for every sentence it did not do (made then, without `progress`).
- */
-export function drafted(accurate: Translate, draft: Translate, gaveUp: (error: unknown) => boolean = () => false): Translate {
-  return async (sentences, from, to, progress) => {
-    if (!progress) {
-      try {
-        return await accurate(sentences, from, to)
-      } catch (error) {
-        if (gaveUp(error)) return draft(sentences, from, to)
-        throw error
-      }
-    }
-    const final = new Map<number, string | undefined>()
-    let over = false
-    const drafting = draft(sentences, from, to)
-    drafting.then(
-      out => {
-        if (!over) out.forEach((text, i) => text?.trim() && !final.has(i) && progress(i, text, true))
-      },
-      () => undefined,
-    )
-    try {
-      return await accurate(sentences, from, to, (i, text, isDraft) => {
-        if (isDraft || over) return
-        final.set(i, text)
-        progress(i, text, false)
-      })
-    } catch (error) {
-      if (!gaveUp(error)) throw error
-      over = true
-      const out = await drafting
-      return out.map((text, i) => (final.has(i) ? final.get(i) : text))
-    } finally {
-      over = true
-    }
-  }
-}
+export type Translate = (sentences: string[], from: string, to: string) => Promise<(string | undefined)[]>
 
 // ---------------------------------------------------------------- a text as it is
 
@@ -133,53 +72,26 @@ export function targetFor(from: string, native: string): string {
   return from === own ? 'en' : own
 }
 
-/** One line of a text translated as it is: its list marker, then each sentence and its translation (`draft`: a quick one, the accurate still coming); no pairs is an empty line. */
-export type TextLine = { prefix: string; pairs: { src: string; out: string; draft?: boolean }[] }
-
-type Out = { out: string; draft?: boolean }
+/** One line of a text translated as it is: its list marker, then each sentence and its translation; no pairs is an empty line. */
+export type TextLine = { prefix: string; pairs: { src: string; out: string }[] }
 
 /**
  * A text translated from one language into another, by codes, sentence by
  * sentence: through English when neither is English, as Firefox's translator
- * only goes to and from it (`direct`: one that goes between any two). Lines,
- * list markers and empty lines are kept. `onLines` (a direct translator's):
- * the lines as they stand each time a sentence comes in, drafts marked; a
- * sentence not in yet is its source.
+ * only goes to and from it. Lines, list markers and empty lines are kept.
  */
-export async function translatePairs(
-  text: string,
-  from: string,
-  to: string,
-  translate: Translate,
-  direct = false,
-  onLines?: (lines: TextLine[]) => void,
-): Promise<TextLine[]> {
+export async function translatePairs(text: string, from: string, to: string, translate: Translate): Promise<TextLine[]> {
   const lines = unwrapLines(text.replace(/\r\n?/g, '\n').split('\n')).map(lineUnits)
   const all = lines.flatMap(l => l.sentences)
-  const shape = (out: (i: number, src: string) => Out): TextLine[] => {
-    let i = 0
-    return lines.map(line => ({ prefix: line.prefix, pairs: line.sentences.map(src => ({ src, ...out(i++, src) })) }))
-  }
   let done: (string | undefined)[] = all
-  if (from !== to && all.length > 0 && direct) {
-    const now: (Out | undefined)[] = []
-    const progress: Progress | undefined = onLines
-      ? (i, text, draft) => {
-          const src = all[i]
-          if (src === undefined) return
-          now[i] = { out: text?.trim() || src, ...(draft ? { draft } : {}) }
-          onLines(shape((j, s) => now[j] ?? { out: s, draft: true }))
-        }
-      : undefined
-    done = await translate(all, from, to, progress)
-  } else if (from !== to && all.length > 0) {
+  if (from !== to && all.length > 0) {
     const english = from === 'en' ? all : (await translate(all, from, 'en')).map((s, i) => s?.trim() || all[i])
     done = to === 'en' ? english : await translate(english as string[], 'en', to)
   }
-  return shape((i, src) => ({ out: done[i]?.trim() || src }))
+  let i = 0
+  return lines.map(line => ({ prefix: line.prefix, pairs: line.sentences.map(src => ({ src, out: done[i++]?.trim() || src })) }))
 }
 
-/** A translated text as plain text: every line its marker and its sentences' translations. */
 /**
  * A text too long to translate at once, cut where a line ends (else a sentence, else a word) at or before
  * `max` characters: `head` is translated, `rest` is left as it is and goes back after the translation, so a
@@ -194,10 +106,11 @@ export function cutLong(text: string, max: number): { head: string; rest: string
   return { head: text.slice(0, at), rest: text.slice(at) }
 }
 
+/** A translated text as plain text: every line its marker and its sentences' translations. */
 export function plainText(lines: readonly TextLine[]): string {
   return lines.map(line => line.prefix + line.pairs.map(p => p.out).join(' ')).join('\n')
 }
 
-export async function translatePlain(text: string, from: string, to: string, translate: Translate, direct = false): Promise<string> {
-  return plainText(await translatePairs(text, from, to, translate, direct))
+export async function translatePlain(text: string, from: string, to: string, translate: Translate): Promise<string> {
+  return plainText(await translatePairs(text, from, to, translate))
 }

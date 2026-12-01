@@ -5,9 +5,8 @@
 // that lets speakers be told apart.
 
 import { cardText, mainCard, nvidiaCard, shortCpu } from '../hardware'
-import { levelName, sizeText, t, type Key } from '../i18n'
+import { sizeText, t, type Key } from '../i18n'
 import type { AppView, Choice, Feature, SpeechHealth, SpeechPart, SpeechResult } from '../protocol'
-import type { SummaryTemplate } from '../summary'
 import { estimateText, minutes, MODELS, seconds, type Basis } from '../speechplan'
 import { el, icon } from './dom'
 import { aside, bad, bar, btn, card, chip, grp, ib, link, linkBtn, post, radioRow, recommended, row, seg, toggleKnob } from './ui'
@@ -28,8 +27,6 @@ export type Row = {
   error: string
   language: string
   speakers_status: string
-  /** 1 when the transcript has a summary. */
-  summarized?: number
   /** The call program's name, when the engine gives it with the row. */
   app?: string
   snippet?: string
@@ -57,7 +54,6 @@ export type Transcript = {
   /** The call program recorded (Zoom…), pieces of the recording that never reached the engine. */
   app?: string
   lost?: number
-  summary?: SummaryRecord
   /** A call's screenshots (shots.ts): the transcript shows the person's and the key ones. */
   shots?: Shot[]
   /** Names read off the call's screen (callNames), by speaker: offered until applied or dismissed. */
@@ -69,9 +65,6 @@ export type Transcript = {
   /** The person's own notes on the recording (the calls window's Notes). */
   notes?: string
 }
-
-/** A summary as the engine keeps it (PUT /transcripts/{id}/summary): Markdown with `[mm:ss]` topics. */
-export type SummaryRecord = { text: string; template: SummaryTemplate; mine: boolean; language: string | null; made: string; edited?: string }
 
 /** The engine's own settings (engine/settings.py); the key itself never comes back, only whether there is one. */
 export type EngineSettings = {
@@ -499,11 +492,6 @@ export function computerRows(v: AppView): HTMLElement[] {
 export function heldNow(v: AppView): string {
   const card: string[] = []
   const processor: string[] = []
-  const l = v.llmLoaded
-  if (l) {
-    const mb = v.modelSpeed[l.model]?.card
-    ;(l.onCard ? card : processor).push(`${levelName(l.model)}${l.onCard && mb ? ` (${size(mb)})` : ''}`)
-  }
   for (const m of v.speech.health?.loaded ?? []) {
     const name = m.model === 'speakers' ? t('speech.whoSpoke') : (MODELS.find(c => c.name === m.model)?.label ?? m.model)
     ;(m.device === 'cuda' || m.device === 'metal' ? card : processor).push(name)

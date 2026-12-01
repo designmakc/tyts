@@ -1,13 +1,11 @@
 // The knowledge base folder's Markdown files as notes: the Notes page lists them beside the
-// recordings, finds a word in them, and a question to the notes reads their paragraphs too (ask.ts).
+// recordings, and finds a word in them.
 // The folder is read when the page asks, never kept in memory or indexed ahead.
 // ponytail: every file is read again for each search; an index by modified time when a folder of
 // thousands of notes makes the list slow.
 
 import * as fs from 'node:fs/promises'
 import * as path from 'node:path'
-
-import type { Passage } from './ask'
 
 /** A note file: `made`, the minute Tyts wrote it at (its own voice notes and transcripts sent to the folder). */
 export type KbNote = { path: string; title: string; created: string; made?: string; body: string }
@@ -16,19 +14,7 @@ export type KbRow = { path: string; title: string; created: string; snippet?: st
 
 const MOST_FILES = 5000
 const MOST_BYTES = 1_000_000
-const PASSAGE_CHARS = 1200
 const UNSAFE = /[<>:"/\\|?*\x00-\x1f]+/g
-
-/** The question's words as search prefixes, as the engine cuts them (engine/calls.py terms): "бейджам" → "бейдж". */
-export function terms(question: string): string[] {
-  const out: string[] = []
-  for (const word of question.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []) {
-    if (word.length < 3) continue
-    const prefix = word.length < 5 ? word : word.slice(0, Math.max(4, word.length - 2))
-    if (!out.includes(prefix)) out.push(prefix)
-  }
-  return out
-}
 
 /** A Markdown file as a note: its title (the first heading, else the file's name), its date and its text without the front matter. */
 export function parseNote(file: string, text: string, modified: Date): KbNote {
@@ -67,36 +53,6 @@ export function listRows(notes: KbNote[], query: string): KbRow[] {
     })
     .map(n => ({ path: n.path, title: n.title, created: n.created, snippet: words.length ? snippetOf(n.body, words) : undefined }))
     .sort((a, b) => b.created.localeCompare(a.created))
-}
-
-/** The paragraphs of the notes that have any of the words, each a passage a question can be answered from. */
-export function filePassages(notes: KbNote[], words: string[]): Passage[] {
-  const out: Passage[] = []
-  if (!words.length) return out
-  for (const n of notes)
-    for (const paragraph of n.body.split(/\n\s*\n/)) {
-      const low = paragraph.toLowerCase()
-      if (!words.some(w => low.includes(w))) continue
-      out.push({ id: '', file: n.path, source: 'kb', title: n.title, created: n.created, at: 0, text: paragraph.trim().slice(0, PASSAGE_CHARS) })
-    }
-  return out
-}
-
-/** The passages that say most about the words, the best first, as many as the model reads in one go. */
-export function best(passages: Passage[], words: string[], chars = 6000, most = 10): Passage[] {
-  const score = (p: Passage) => {
-    const low = `${p.title}\n${p.text}`.toLowerCase()
-    const hit = words.filter(w => low.includes(w))
-    return hit.length * 1000 + hit.reduce((n, w) => n + low.split(w).length - 1, 0)
-  }
-  const out: Passage[] = []
-  let used = 0
-  for (const p of passages.map(p => ({ p, s: score(p) })).sort((a, b) => b.s - a.s).map(x => x.p)) {
-    if (out.length >= most || used + p.text.length > chars) break
-    used += p.text.length
-    out.push(p)
-  }
-  return out
 }
 
 /** A file's new path for the name the person typed: the same folder, a name a file may have, `.md` kept. */

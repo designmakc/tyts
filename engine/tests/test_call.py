@@ -119,24 +119,12 @@ def test_bad_lost_and_long_app(client):
     assert client.post(f"/recordings/{id}/finish", headers=KEY, json={"lost": -1}).status_code == 400
 
 
-def test_the_summary_is_kept_searched_and_survives_a_redo(client, fake_sound):
+def test_a_summary_made_before_is_kept_searched_and_survives_a_redo(client, fake_sound):
+    """Tyts no longer makes summaries; one made by an earlier Tyts stays in its transcript."""
     id = record(client)
     store = engine.state.get_store()
-    # Not done yet: no summary.
-    assert client.request("PUT", f"/transcripts/{id}/summary", headers=KEY, json={"summary": SUMMARY}).status_code == 409
     worker()._transcribe(id, store.row(id))
-    assert client.request("PUT", "/transcripts/2020-01-01_000000-dead/summary", headers=KEY, json={"summary": SUMMARY}).status_code == 404
-    assert client.request("PUT", f"/transcripts/{id}/summary", headers=KEY, json={"summary": {**SUMMARY, "text": None}}).status_code == 400
-    assert client.request("PUT", f"/transcripts/{id}/summary", headers=KEY, json={"summary": {**SUMMARY, "text": "x" * 100_001}}).status_code == 400
-    put = client.request("PUT", f"/transcripts/{id}/summary", headers=KEY, json={"summary": SUMMARY})
-    assert put.status_code == 200 and put.json() == {"ok": True}
-    assert store.transcript(id)["summary"] == SUMMARY
-    # The summary names the call, until the person names it themselves.
-    client.request("PUT", f"/transcripts/{id}/summary", headers=KEY, json={"summary": {**SUMMARY, "name": "Bonus centre page"}})
-    assert store.transcript(id)["title"] == "Bonus centre page" and store.transcript(id)["summary"] == SUMMARY
-    assert client.request("PATCH", f"/transcripts/{id}", headers=KEY, json={"title": "Mine"}).status_code == 200
-    client.request("PUT", f"/transcripts/{id}/summary", headers=KEY, json={"summary": {**SUMMARY, "name": "Other"}})
-    assert store.transcript(id)["title"] == "Mine"
+    store.save(id, {**store.transcript(id), "summary": SUMMARY})
     assert [r["summarized"] for r in client.get("/transcripts", headers=KEY).json()] == [1]
     assert [r["id"] for r in client.get("/transcripts", headers=KEY, params={"q": "approved"}).json()] == [id]
     # Transcribed again from its saved sound: the summary, the program and the lost chunks stay.
@@ -145,11 +133,6 @@ def test_the_summary_is_kept_searched_and_survives_a_redo(client, fake_sound):
     worker()._transcribe(id, store.row(id))
     t = store.transcript(id)
     assert t["summary"] == SUMMARY and t["app"] == "Zoom" and t["lost"] == 2
-    # Removed.
-    assert client.request("PUT", f"/transcripts/{id}/summary", headers=KEY, json={"summary": None}).status_code == 200
-    assert "summary" not in store.transcript(id)
-    assert [r["summarized"] for r in client.get("/transcripts", headers=KEY).json()] == [0]
-    assert client.get("/transcripts", headers=KEY, params={"q": "approved"}).json() == []
 
 
 def test_an_older_library_gets_the_new_columns(tmp_path):

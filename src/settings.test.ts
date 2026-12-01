@@ -24,28 +24,6 @@ describe('normalize', () => {
     expect(normalize({ dictationPanel: 'no' }).dictationPanel).toBe(true)
   })
 
-  test('makes a call summary by itself with the general template, an unknown template and a long instruction are tamed', () => {
-    const fresh = normalize({})
-    expect([fresh.callSummaryAuto, fresh.callTemplate, fresh.callOwn, fresh.callSummaryMine]).toEqual([true, 'general', '', false])
-    const odd = normalize({ callTemplate: 'weekly', callOwn: 'x'.repeat(900), callSummaryAuto: false })
-    expect([odd.callTemplate, odd.callOwn.length, odd.callSummaryAuto]).toEqual(['general', 500, false])
-    expect(normalize({ callTemplate: 'lecture' }).callTemplate).toBe('lecture')
-    // The person's templates: the one instruction of before becomes the first; odd entries go, long ones are cut.
-    expect(normalize({ callOwn: 'Only the tasks' }).callTemplates).toEqual([{ name: '', text: 'Only the tasks' }])
-    expect(normalize({}).callTemplates).toEqual([])
-    const kept = normalize({ callOwn: 'old', callTemplates: [{ name: ' Weekly ', text: 'Tasks by owner' }, { name: 'x', text: '  ' }, 'odd', { name: 'n'.repeat(99), text: 't'.repeat(900) }] }).callTemplates
-    expect(kept.map(x => [x.name.length, x.text.length])).toEqual([[6, 14], [60, 500]])
-    expect(kept[0]!.name).toBe('Weekly')
-  })
-
-  test('keeps text editing off until it is turned on, with a known style and a short own instruction', () => {
-    expect(normalize({})).toMatchObject({ dictateEdit: false, dictateEditStyle: 'clean', dictateEditOwn: '' })
-    expect(normalize({ dictateEdit: true, dictateEditStyle: 'aiTask' })).toMatchObject({ dictateEdit: true, dictateEditStyle: 'aiTask' })
-    expect(normalize({ dictateEditStyle: 'poem' }).dictateEditStyle).toBe('clean')
-    expect(normalize({ dictateEditOwn: 'x'.repeat(600) }).dictateEditOwn).toHaveLength(500)
-    expect(normalize({ dictateEditOwn: 7 }).dictateEditOwn).toBe('')
-  })
-
   test('a missing or broken file gives the defaults, with the native language from the system', () => {
     expect(normalize(undefined)).toEqual(DEFAULTS)
     expect(normalize('nonsense', 'German')).toEqual({ ...DEFAULTS, native: 'German' })
@@ -58,26 +36,9 @@ describe('normalize', () => {
     expect(normalize({ theme: 'dark', fixSound: true })).toMatchObject({ theme: 'dark', fixSound: true })
   })
 
-  test('the offers of a model to Translate keep only the local models, once each', () => {
-    expect(normalize({ shareOfferSeen: ['accurate', 'fast', 'accurate', 3, 'most'] }).shareOfferSeen).toEqual(['accurate', 'most'])
-    expect(normalize({ shareOfferSeen: 'accurate' }).shareOfferSeen).toEqual([])
-  })
-
-  test('the translation level is Fast until another one is picked', () => {
-    expect(normalize({}).translationLevel).toBe('fast')
-    expect(normalize({ translationLevel: 'most' }).translationLevel).toBe('most')
-    expect(normalize({ translationLevel: 'best' }).translationLevel).toBe('fast')
-  })
-
-  test('one model translates and checks: the level follows it, and an older file takes it from its level', () => {
-    expect(normalize({})).toMatchObject({ translationLevel: 'fast', model: 'accurate' })
-    // The notes' own model: empty (Check's) unless it is one of the two.
-    expect([normalize({}).notesModel, normalize({ notesModel: 'most' }).notesModel, normalize({ notesModel: 'big' }).notesModel]).toEqual(['', 'most', ''])
-    expect(normalize({ translationLevel: 'most' })).toMatchObject({ translationLevel: 'most', model: 'most' })
-    // Picked on the Check page: a level that was the other model moves with it; Fast stays Fast.
-    expect(normalize({ translationLevel: 'accurate', model: 'most' })).toMatchObject({ translationLevel: 'most', model: 'most' })
-    expect(normalize({ translationLevel: 'fast', model: 'most' })).toMatchObject({ translationLevel: 'fast', model: 'most' })
-    expect(normalize({ model: 'gemma' }).model).toBe('accurate')
+  test('a file from when a local model translated, summed up and edited still loads, its keys dropped', () => {
+    const old = normalize({ translationLevel: 'most', model: 'most', notesModel: 'accurate', shareOfferSeen: ['most'], callSummaryAuto: true, callTemplates: [{ name: 'a', text: 'b' }], dictateEdit: true, keysVersion: KEYS_VERSION })
+    expect(old).toEqual(DEFAULTS)
   })
 
   test('Ctrl+C twice, once the key of Translate and read aloud, translates now', () => {
@@ -145,16 +106,13 @@ describe('Reset all settings', () => {
       vocabulary: ['Tyts (тиц)'],
       corrections: [{ heard: 'тиц', right: 'Tyts' }],
       keepWords: ['ghbdtn'],
-      callOwn: 'Short, in bullets',
-      callTemplates: [{ name: 'Mine', text: 'Short' }],
-      dictateEditOwn: 'No filler words',
       dictateKey: 'Control+Alt+J',
       autoFix: !DEFAULTS.autoFix,
       apps: [{ exe: 'code.exe' }] as typeof DEFAULTS.apps,
       setupDone: false,
     }
     const after = resetAll(mine)
-    for (const key of ['native', 'languages', 'uiLanguage', 'vocabulary', 'corrections', 'keepWords', 'callOwn', 'callTemplates', 'dictateEditOwn'] as const) expect(after[key]).toEqual(mine[key])
+    for (const key of ['native', 'languages', 'uiLanguage', 'vocabulary', 'corrections', 'keepWords'] as const) expect(after[key]).toEqual(mine[key])
     expect(after.dictateKey).toBe(DEFAULTS.dictateKey)
     expect(after.autoFix).toBe(DEFAULTS.autoFix)
     expect(after.apps).toEqual([])

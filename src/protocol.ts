@@ -1,11 +1,9 @@
 // Messages between the main process and the card, the small window that
 // shows one picked text or one snipped piece of the screen at a time.
-import type { NoteScope, Passage, Turn } from './ask'
 import type { DictationEntry } from './dictationlog'
 import type { DeviceProfile } from './hardware'
-import type { EdgeStyle, LlmModel, Settings, TranslationLevel } from './settings'
+import type { EdgeStyle, Settings } from './settings'
 import type { AccessId, AccessRow } from './access'
-import type { SummaryLength, SummaryTemplate } from './summary'
 import type { TopMode, TopRow } from './toplook'
 import type { SpeechPackState, SpeechPart } from './speechpack'
 import type { Choice, Feature, FeaturePlan, SpeechPlan } from './speechplan'
@@ -21,7 +19,7 @@ export type { Choice, DeviceProfile, DictationEntry, Feature, FeaturePlan, Setti
  * What the card is for, and where the text came from: shown as it is with its
  * translation, From and To, like DeepL: `translate` (selected), `text` (read from the screen).
  */
-export type CardKind = 'translate' | 'text' | 'explain' | 'rewrite'
+export type CardKind = 'translate' | 'text'
 
 /** The translation under a text shown as it is (a `translate` or `text` card), asked for with `translateText`. */
 export type TextResult =
@@ -33,16 +31,11 @@ export type TextResult =
    * `text`: the translation as plain text (Copy, Paste); `html`: the same,
    * every sentence a `span.t` (render.ts textOutHtml); `sentences`: the
    * text's sentences in order, as translated, for the card to find in its field;
-   * `drafts`: how many sentences are still quick drafts (`span.t.draft`), the
-   * accurate model's translation replacing them one by one; `busy`: Fast
-   * translated it, the model too slow just now; `rest`: the end of a text too long to
+   * `rest`: the end of a text too long to
    * translate at once, as it was: Paste puts it back after the translation, so none of the selection is lost.
    */
-  | { status: 'ready'; text: string; from: string; to: string; html: string; sentences: string[]; drafts?: number; busy?: BusyPart; rest?: string }
+  | { status: 'ready'; text: string; from: string; to: string; html: string; sentences: string[]; rest?: string }
   | { status: 'failed'; message: string }
-
-/** What kept the local model too slow just now, so Fast translated instead (modelbusy.ts): the graphics card or the processor taken by another program. */
-export type BusyPart = 'card' | 'processor'
 
 /** What the card shows. */
 export type CardState =
@@ -55,8 +48,6 @@ export type CardState =
    */
   /** `mine`: the languages the person uses, put first in From and To. */
   | { status: 'text'; text: string; from: string; to: string; languages: string[]; mine?: string[]; result: TextResult; canPaste?: boolean }
-  /** Rewrite… (rewrite.ts): the selection, and Explain's answer or a rewrite with no window to paste into; `answer` empty while the model works, `failed` when it says why there is none. */
-  | { status: 'explain'; text: string; answer: string; failed?: boolean }
   /** The snipped piece of the screen holds no text. */
   | { status: 'empty' }
   /** Windows has no text recognition installed for any language the card could use. */
@@ -71,10 +62,6 @@ export type CardView = {
   /** The learned language (English) and the person's own. */
   target: string
   native: string
-  /** The translation level the card translates with (Settings). */
-  level: TranslationLevel
-  /** The level's model too slow just now: Fast translates until it is tried again (modelbusy.ts). */
-  busy?: BusyPart
   /**
    * The key that called the card, lit in its header (hotkey.ts notation;
    * "Control+C*2" for Ctrl+C pressed twice); none when it came from the tray.
@@ -194,37 +181,23 @@ export type AppView = {
   speech: SpeechView
   /** The call recording now, and its seconds recorded (the pauses left out). */
   call: { state: CallState; seconds: number }
-  /** Summaries being made, by transcript id: part `part` of `parts` since `started` (ms); `error` when it failed (kept until tried again). */
-  summaries: Record<string, { part: number; parts: number; started: number; error?: string }>
   /** The phrases dictated lately, newest first (the last 10). */
   dictation: { recent: DictationEntry[] }
   /** The translator for the person's language with its download's progress and size (MB), for the setup's list. */
   translatorState: TranslatorState
-  /** Each translation level's models for the person's language (Fast: Firefox's pair), for the Translate page. */
-  translation: Record<TranslationLevel, TranslatorState>
-  /** Each local model's download, whatever the language (Check my English; never `unsupported`). */
-  models: Record<LlmModel, TranslatorState>
-  /**
-   * Seconds a local model takes here, each once measured a few times: a
-   * sentence translated, and loading the model after it was let go;
-   * `card`: the MB of the graphics card it holds while loaded.
-   */
-  modelSpeed: Partial<Record<LlmModel, { sentence?: number; start?: number; card?: number }>>
-  /** The local model loaded now, and whether on the graphics card (Models › This computer says what Tyts holds right now). */
-  llmLoaded?: { model: LlmModel; onCard: boolean }
   /** What Tyts keeps on this computer, measured once the Storage page was opened. */
   storage?: StorageView
 }
 
 /**
- * A part of what Tyts keeps (storage.ts): Firefox's models and the word dictionaries by language, the
- * two language models and an older Tyts's, llama.cpp's builds, each speech model, the speech engine's program and its
+ * A part of what Tyts keeps (storage.ts): Firefox's models by language,
+ * each speech model, the speech engine's program and its
  * graphics card's and speakers' parts, the person's own things.
  */
-export type StorageId = 'fast' | 'accurate' | 'most' | 'unused' | 'llama' | 'speechModel' | 'speech' | 'gpu' | 'speakers' | 'speakersOld' | 'yours' | 'transcripts'
+export type StorageId = 'fast' | 'speechModel' | 'speech' | 'gpu' | 'speakers' | 'speakersOld' | 'yours' | 'transcripts'
 /**
  * Its place, its bytes, and how many of them are files linked from elsewhere too (a developer's uv cache), which a removal does not free.
- * `item`: the language's code (fast, dict), the speech model's name, the build (llama: vulkan, cuda). `users`: the actions it serves now;
+ * `item`: the language's code (fast), the speech model's name. `users`: the actions it serves now;
  * `unused`: nothing uses it, Clean up removes it; `reserve`: kept for when the graphics card fails ("Dictate"), not cleaned up.
  */
 export type StoragePart = { id: StorageId; item?: string; path: string; bytes: number; shared: number; users?: string[]; unused?: boolean; reserve?: string }
@@ -314,10 +287,8 @@ export type ToView =
    * `expected`: the languages the person uses (their own, English, the others named); the phrase is one of them.
    */
   | { type: 'dictation'; command: 'start' | 'stop' | 'cancel'; mode: DictationMode; key: string; session?: string; expected?: string[] }
-  /** `note`: said in place of "Typed" (Fast translated it, the model too slow just now). */
+  /** `note`: said in place of "Typed" (typed as said, and why). */
   | { type: 'dictationDone'; text: string; note?: string }
-  /** The phrase is with the local model (text editing). */
-  | { type: 'dictationEditing' }
   | { type: 'dictationError'; message: string }
   /** The call recording's panel (capture.ts): record, under `title` (`app`: the call program running, for the engine; ), stop and save, pause or go on, take a screenshot now. */
   | { type: 'capture'; command: 'start' | 'stop' | 'pause' | 'resume' | 'discard' | 'ask' | 'unask' | 'shot'; title?: string; app?: string; auto?: boolean; live?: boolean }
@@ -354,10 +325,6 @@ export type ToHost =
   /** The card fills the screen, or goes back to where and how big it was. */
   | { type: 'maximize'; on: boolean }
   | { type: 'close' }
-  /** Translate the last text again, after a failure. */
-  | { type: 'retry' }
-  /** Translate card `id`'s text again with the level's model, however long it takes (Fast did it, the model too slow just now). */
-  | { type: 'waitForModel'; id: number }
   /** Translate a text card's text (as it stands, maybe edited) from one language into another, by codes. */
   | { type: 'translateText'; id: number; text: string; from: string; to: string }
   | { type: 'copyText'; text: string }
@@ -400,10 +367,6 @@ export type ToHost =
   | { type: 'installSpeech'; parts: SpeechPart[]; models?: string[] }
   /** The first-run setup: the translator for the person's language and its word dictionary, downloaded ahead of use. */
   | { type: 'prepareTranslator' }
-  /** The translation level picked on the Translate page (a model: the one model, for Check too): saved, and its models downloaded. */
-  | { type: 'translationLevel'; level: TranslationLevel }
-  /** The one model picked on the Check page (translation too, when it is not Fast): saved and downloaded. */
-  | { type: 'useModel'; model: LlmModel }
   /** Run the speed test (the person agreed), or not now. */
   | { type: 'testSpeech' }
   | { type: 'declineSpeechTest' }
@@ -436,8 +399,7 @@ export type ToHost =
   | { type: 'reportProblem'; via: 'email' | 'github'; text: string }
   | { type: 'openLogs' }
   /**
-   * Measure what Tyts keeps (the Models or Storage page opened). Remove one part (a language model: Fast in its place
-   * when it translated; the speech engine whole, or its graphics card's or speakers' part); each downloads again when
+   * Measure what Tyts keeps (the Models or Storage page opened). Remove one part (the speech engine whole, or its graphics card's or speakers' part); each downloads again when
    * wanted. Clean up removes every part nothing uses. Use recommended: the models advised for this computer, and their downloads.
    */
   | { type: 'storage' }
@@ -476,11 +438,8 @@ export type ToHost =
   | { type: 'captureShot'; ok: boolean }
   /** From the app window's Recordings page: a call recording started, or stopped and saved. */
   | { type: 'toggleCall' }
-  /** Makes (or makes again) a transcript's summary; main saves it in the engine. */
   /** The Permissions page: ask the system for this one, or open its settings where it was refused. */
   | { type: 'grantAccess'; id: AccessId }
-  | { type: 'summarize'; id: string; template: SummaryTemplate; own?: string; mine: boolean; length?: SummaryLength }
-  | { type: 'cancelSummary'; id: string }
   | { type: 'dictationFailed'; message: string }
 
 /** Calls a page makes and waits for (ipcMain.handle), through `window.tutorHost.call`. */
@@ -493,8 +452,6 @@ export type HostCall =
   | { call: 'copy'; text: string }
   /** The programs with a window open now, by .exe name, for the Programs page: answers string[]. */
   | { call: 'runningApps' }
-  /** A question to the recorded calls: the engine's passages, answered by the local model (ask.ts); answers Answer. */
-  | { call: 'askCalls'; question: string }
   /** The Notes page: the knowledge base folder's Markdown files (kbnotes.ts), without those Tyts wrote from a transcript the library still has; answers { dir: string; files: KbRow[] }. */
   | { call: 'kbList'; query: string }
   /** One of those files: answers { title, created, text }. */
@@ -503,11 +460,6 @@ export type HostCall =
   | { call: 'kbRename'; path: string; name: string }
   /** To the system's trash, never deleted for good. */
   | { call: 'kbTrash'; path: string }
-  /** The passages for a question to the notes: the engine's from the transcripts and the folder's files', the best first; `only` keeps to one note, `before` is the question asked before in the conversation. Answers Passage[]. */
-  | { call: 'findPassages'; question: string; scope: NoteScope; only?: { id?: string; file?: string }; before?: string }
-  /** The local model's answer from those passages (ask.ts), as text with [n]; `stopAnswer` ends it early. */
-  | { call: 'answerNotes'; question: string; passages: Passage[]; before: Turn[] }
-  | { call: 'stopAnswer' }
 
 /** What every page has as `window.tutorHost` (preload.ts). */
 export type TutorHost = {

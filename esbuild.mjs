@@ -78,7 +78,7 @@ const menuWindow = { ...card, entryPoints: ['src/webview/menu.ts'], outfile: 'me
 const barWindow = { ...card, entryPoints: ['src/webview/bar.ts'], outfile: 'media/bar.js' }
 /** The call recording's panel: records the computer's sound and the microphone. */
 const captureWindow = { ...card, entryPoints: ['src/webview/capture.ts'], outfile: 'media/capture.js' }
-/** The calls window: every recording, its transcript, notes and summary. */
+/** The calls window: every recording, its transcript and notes. */
 const callsWindow = { ...card, entryPoints: ['src/webview/calls.ts'], outfile: 'media/calls.js' }
 /** The panel at the top of the screen. */
 const edgePanel = { ...card, entryPoints: ['src/webview/edge.ts'], outfile: 'media/edge.js' }

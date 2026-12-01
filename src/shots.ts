@@ -1,11 +1,11 @@
 // A call's screenshots (webview/capture.ts takes them, the engine keeps them in
 // the recording's folder, transcript.json lists them): which ones the transcript
-// shows, and what the summary's pass reads off them. Pure, shared by the pages.
+// shows, and what the pass after a call reads off them. Pure, shared by the pages.
 
-/** One screenshot as transcript.json lists it: seconds from the start, its file, taken by the person, or marked key by the summary's pass. */
+/** One screenshot as transcript.json lists it: seconds from the start, its file, taken by the person, or marked key by the pass after the call. */
 export type Shot = { at: number; file: string; manual?: boolean; key?: boolean }
 
-/** The shots the transcript shows: those the person took and those the summary's pass marked key, by time. */
+/** The shots the transcript shows: those the person took and those the pass after the call marked key, by time. */
 export const shownShots = (shots: readonly Shot[] = []): Shot[] => shots.filter(s => s.manual || s.key).sort((a, b) => a.at - b.at)
 
 // ---------------------------------------------------------------- key frames: what a speaker points at

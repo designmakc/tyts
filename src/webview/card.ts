@@ -5,9 +5,8 @@
 
 import { hotkeyLabel } from '../hotkey'
 import { findLanguage } from '../languages'
-import { languageName as uiLanguageName, levelName, t, type Key } from '../i18n'
-import { updateSentences } from './sweep'
-import type { BusyPart, CardKind, CardState, CardView, TextResult, ToHost, ToView, TutorHost } from '../protocol'
+import { languageName as uiLanguageName, t, type Key } from '../i18n'
+import type { CardKind, CardState, CardView, TextResult, ToHost, ToView, TutorHost } from '../protocol'
 import { dwmFlag, el, html, icon } from './dom'
 import { glyph } from './glyphs'
 import { caretAt, fieldText, halfBar, paint, rangeIndexAt, sentenceRanges } from './halves'
@@ -57,28 +56,6 @@ const pinButton = el('button', { class: 'icon-btn', 'aria-pressed': 'false', onc
 const maximizeButton = el('button', { class: 'icon-btn', 'aria-pressed': 'false', onclick: () => post({ type: 'maximize', on: !state.maximized }) }, glyph('maximize'))
 const closeButton = el('button', { class: 'icon-btn', title: `${t('common.close')} (Esc)`, 'aria-label': t('common.close'), onclick: () => post({ type: 'close' }) }, glyph('close'))
 const header = el('header', { class: 'bar' }, kindLabel, el('span', { class: 'grow' }), pinButton, maximizeButton, closeButton)
-
-/**
- * Fast translated it, the local model too slow just now (another program on
- * the graphics card or the processor, 2026-10-31): said in the card, with the
- * model offered for this text, however long it takes.
- */
-function busyNotice(): { box: HTMLElement; show(busy: BusyPart | undefined): void } {
-  const text = el('span', { class: 'banner-text' })
-  const button = el('button', { class: 'quiet-btn', onclick: () => state.card && post({ type: 'waitForModel', id: state.card.id }) })
-  const box = el('div', { class: 'banner busy-banner', role: 'status', hidden: true }, el('span', { class: 'dot', 'aria-hidden': 'true' }), text, button)
-  return {
-    box,
-    show(busy) {
-      const level = state.card?.level ?? 'fast'
-      box.hidden = !busy || level === 'fast'
-      if (!busy || level === 'fast') return
-      text.textContent = t(busy === 'card' ? 'card.busyCard' : 'card.busyProcessor', { level: levelName(level) })
-      button.textContent = t('card.useAnyway', { level: levelName(level) })
-    },
-  }
-}
-const textBusy = busyNotice()
 
 const stateView = el('div', { class: 'empty', hidden: true })
 /** After an edit, the text is translated again once typing pauses this long. */
@@ -140,7 +117,6 @@ const textView = el(
   textField,
   halfBar([textCopy], [textLangs]),
   textResult,
-  textBusy.box,
   textFoot,
 )
 const hint = el('div', { class: 'toast', role: 'status', hidden: true })
@@ -160,8 +136,6 @@ new ResizeObserver(() => postHeight()).observe(document.body)
 const KINDS: Record<CardKind, [Key, Key?]> = {
   translate: ['kind.translate'],
   text: ['kind.translate', 'kind.screen'],
-  explain: ['kind.explain'],
-  rewrite: ['kind.rewrite'],
 }
 
 function renderChrome(): void {
@@ -177,19 +151,11 @@ function status(text: string): HTMLElement {
   return el('p', { class: 'empty-text status-line' }, icon('loading', 'codicon-modifier-spin'), text)
 }
 
-/** Translating, with the level's name unless it is Fast; Fast's while the model is too slow. */
-function translating(): string {
-  const level = state.card?.level ?? 'fast'
-  if (state.card?.busy && level !== 'fast') return t('card.translatingFast')
-  return level === 'fast' ? t('card.translating') : t('card.translatingLevel', { level: levelName(level) })
-}
-
 /** 1.4 of 84 MB; 1.2 of 2.5 GB. */
 const amount = (mb: number, of: number) => (of >= 1000 ? t('card.ofGb', { a: (mb / 1000).toFixed(1), b: (of / 1000).toFixed(1) }) : t('card.ofMb', { a: mb.toFixed(1), b: of }))
 
-/** A first use: the translator for a pair (Fast), or the local model (a level's) comes once, with how much of it is in and what happens meanwhile. */
-function downloading(pair: string, progress: number, size: number, meanwhile = ''): HTMLElement {
-  const level = state.card?.level ?? 'fast'
+/** A first use: the translator for a pair comes once, with how much of it is in. */
+function downloading(pair: string, progress: number, size: number): HTMLElement {
   const done = Math.min(1, Math.max(0, progress))
   const bar = el('i')
   bar.style.width = `${(done * 100).toFixed(1)}%`
@@ -197,22 +163,18 @@ function downloading(pair: string, progress: number, size: number, meanwhile = '
     'div',
     { class: 'download', role: 'status' },
     el('div', { class: 'kl' }, t('card.firstUse')),
-    el(
-      'div',
-      { class: 'download-head' },
-      el('b', {}, level === 'fast' ? t('card.translatorPair', { pair }) : t('card.modelOf', { name: levelName(level) })),
-      el('span', { class: 'kl' }, amount(done * size, size)),
-    ),
+    el('div', { class: 'download-head' }, el('b', {}, t('card.translatorPair', { pair })), el('span', { class: 'kl' }, amount(done * size, size))),
     el('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(done * 100) }, bar),
-    el('p', {}, `${t(level === 'fast' ? 'card.fromMozilla' : 'card.fromHfTranslates')}${meanwhile ? ' ' + meanwhile : ''}`),
+    el('p', {}, t('card.fromMozilla')),
   )
 }
 
-function failed(message: string, retry: () => void = () => post({ type: 'retry' })): HTMLElement[] {
+/** Why there is no translation; `retry`, when the text is here to translate again. */
+function failed(message: string, retry?: () => void): HTMLElement[] {
   return [
     el('p', { class: 'empty-title' }, t('card.notTranslated')),
     el('p', { class: 'empty-text' }, message),
-    el('p', {}, el('button', { class: 'primary-btn', onclick: () => retry() }, t('common.tryAgain'))),
+    ...(retry ? [el('p', {}, el('button', { class: 'primary-btn', onclick: () => retry() }, t('common.tryAgain')))] : []),
   ]
 }
 
@@ -252,13 +214,6 @@ function renderState(): void {
     case 'failed':
       stateView.replaceChildren(...failed(s.message))
       return
-    case 'explain':
-      // The selection quoted, then the answer: selectable, so a rewrite with nowhere to go can be copied.
-      stateView.replaceChildren(
-        el('p', { class: 'empty-text' }, s.text),
-        s.answer ? el('p', { class: s.failed ? 'empty-title' : 'explain-answer' }, s.answer) : status(t('card.explaining')),
-      )
-      return
   }
 }
 
@@ -292,11 +247,7 @@ function renderText(c: CardView, s: Extract<CardState, { status: 'text' }>): voi
   }
   state.shownId = c.id
   renderTextResult(s.result, !!s.canPaste)
-  textBusy.show(s.result.status === 'ready' ? s.result.busy : undefined)
-  const improving = s.result.status === 'ready' && !!s.result.drafts
-  // Fast did it, the local model too slow just now: the notice above says why.
-  const busy = s.result.status === 'ready' && !!s.result.busy
-  const by = improving ? t('card.improving', { level: levelName(c.level) }) : t('card.translatedBy', { level: levelName(busy ? 'fast' : c.level) })
+  const by = t('card.translatedBy')
   const long = s.result.status === 'ready' && !!s.result.rest
   textFoot.textContent = long ? t('card.longText') : s.canPaste ? t('card.newLine', { by }) : by
   // Said under a translation, or one on its way; not under nothing, or a failure.
@@ -390,9 +341,8 @@ let lastOut: Out | undefined
 
 /**
  * The translation with Copy, and Paste when
- * it came from a selection; `ready`: Paste may be pressed (not
- * while drafts are still being replaced); `stale`: the last one, faded, while
- * a newer one comes.
+ * it came from a selection; `ready`: Paste may be pressed (the translation is in);
+ * `stale`: the last one, faded, while a newer one comes.
  */
 function outBlock(out: Out, canPaste: boolean, ready: boolean, stale = !ready): HTMLElement[] {
   return [el('div', { class: `text-out${stale ? ' stale' : ''}`, lang: out.to, dir: 'auto' }, html(out.html)), outBar(out, canPaste, ready)]
@@ -411,19 +361,6 @@ function renderTextResult(r: TextResult, canPaste: boolean): void {
   if (textResult.dataset.key === key) return
   textResult.dataset.key = key
   textResult.hidden = r.status === 'none'
-  const ready = r.status === 'ready' && !r.drafts
-  // The same translation, a sentence of it come in: only the sentences change (sweep.ts), and its marks stay.
-  const out = textResult.querySelector<HTMLElement>(':scope > .text-out:not(.stale)')
-  if (r.status === 'ready' && out && lastOut?.to === r.to && updateSentences(out, html(r.html), () => undefined)) {
-    lastOut = { text: r.text, to: r.to, html: r.html }
-    out.nextElementSibling?.replaceWith(outBar(lastOut, canPaste, ready))
-    fieldRanges = retranslate === undefined && fieldText(textField) === sentText ? sentenceRanges(textField, r.sentences) : undefined
-    if (ready && pasteWhenReady) {
-      pasteWhenReady = false
-      paste()
-    }
-    return
-  }
   for (const marked of textView.querySelectorAll('.pair')) marked.classList.remove('pair')
   paint('pair')
   switch (r.status) {
@@ -431,17 +368,17 @@ function renderTextResult(r: TextResult, canPaste: boolean): void {
       textResult.replaceChildren()
       return
     case 'translating':
-      textResult.replaceChildren(status(translating()), ...(lastOut ? outBlock(lastOut, canPaste, false) : []))
+      textResult.replaceChildren(status(t('card.translating')), ...(lastOut ? outBlock(lastOut, canPaste, false) : []))
       return
     case 'downloading':
       textResult.replaceChildren(downloading(pairName(r.language), r.progress, r.size))
       return
     case 'ready':
       lastOut = { text: r.text, to: r.to, html: r.html }
-      textResult.replaceChildren(...outBlock(lastOut, canPaste, ready, false))
+      textResult.replaceChildren(...outBlock(lastOut, canPaste, true, false))
       // The translation of exactly the text in the field: its sentences are found there, to mark.
       fieldRanges = retranslate === undefined && fieldText(textField) === sentText ? sentenceRanges(textField, r.sentences) : undefined
-      if (ready && pasteWhenReady) {
+      if (pasteWhenReady) {
         pasteWhenReady = false
         paste()
       }
@@ -479,11 +416,9 @@ function paste(): void {
     pasteWhenReady = true
     return translateText()
   }
-  // A translation whose drafts are still being replaced is pasted once the accurate one is in.
-  const drafts = s.result.status === 'ready' && !!s.result.drafts
   // A long text's end, left untranslated, goes back after the translation: the selection it is pasted over held it.
-  if (s.result.status === 'ready' && !drafts) return post({ type: 'pasteText', id: c.id, text: s.result.text + (s.result.rest ?? '') })
-  if (drafts || s.result.status === 'translating' || s.result.status === 'downloading') pasteWhenReady = true
+  if (s.result.status === 'ready') return post({ type: 'pasteText', id: c.id, text: s.result.text + (s.result.rest ?? '') })
+  if (s.result.status === 'translating' || s.result.status === 'downloading') pasteWhenReady = true
 }
 
 function copyButton(text: () => string): HTMLButtonElement {

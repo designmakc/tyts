@@ -24,7 +24,7 @@ describe('a page that shows text from outside opens, removes and exports nothing
   test('the panel at the top of the screen runs the tray\'s commands and its own, saves its switches, and nothing else', () => {
     expect(pageOf(at('edge.html'))).toBe('edge')
     for (const type of ['edgeReady', 'edgeHeight', 'edgeAct', 'tray', 'saveSettings']) expect(messageAllowed('edge', type), type).toBe(true)
-    for (const type of [...dangerous, 'summarize', 'speak', 'copyText', 'pasteText']) expect(messageAllowed('edge', type), type).toBe(false)
+    for (const type of [...dangerous, 'copyText', 'pasteText']) expect(messageAllowed('edge', type), type).toBe(false)
     for (const page of ['app', 'card', 'tray'] as const) expect(messageAllowed(page, 'edgeAct'), page).toBe(false)
     expect(patchAllowed('edge', { autoFix: false })).toBe(true)
     expect(patchAllowed('edge', { native: 'German' })).toBe(false)
@@ -41,7 +41,7 @@ describe('a page that shows text from outside opens, removes and exports nothing
   test('the calls window is the app window\'s Transcripts page: it may what the app window may', () => {
     expect(pageOf(at('calls.html'))).toBe('calls')
     for (const type of dangerous) expect(messageAllowed('calls', type), type).toBe(true)
-    expect(patchAllowed('calls', { callTemplates: [] })).toBe(true)
+    expect(patchAllowed('calls', { callLive: true })).toBe(true)
     expect(callAllowed('calls', { call: 'speech', method: 'GET', route: '/transcripts' } as never)).toBe(true)
     // ...and nothing that is another page's alone.
     expect(messageAllowed('calls', 'menuPick')).toBe(false)
@@ -93,7 +93,7 @@ describe('which settings a page may change', () => {
   test('the tray panel its switches, the app window any', () => {
     expect(patchAllowed('tray', { autoFix: false })).toBe(true)
     expect(patchAllowed('tray', { paused: true })).toBe(true)
-    expect(patchAllowed('app', { translationLevel: 'most', keepWords: [] })).toBe(true)
+    expect(patchAllowed('app', { autoFix: true, keepWords: [] })).toBe(true)
   })
   test('nothing more, nothing else', () => {
     expect(patchAllowed('card', { autoFix: true })).toBe(false)
@@ -171,11 +171,5 @@ describe('the call recording\'s panel', () => {
   test('the app window starts and stops a call', () => {
     expect(messageAllowed('app', 'toggleCall')).toBe(true)
     for (const page of ['card', 'tray', 'dictation', 'capture'] as const) expect(messageAllowed(page, 'toggleCall'), page).toBe(false)
-  })
-  test('only the app window makes or cancels a summary', () => {
-    for (const type of ['summarize', 'cancelSummary'] as const) {
-      expect(messageAllowed('app', type)).toBe(true)
-      for (const page of ['card', 'tray', 'dictation', 'capture'] as const) expect(messageAllowed(page, type), page).toBe(false)
-    }
   })
 })

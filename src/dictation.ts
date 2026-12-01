@@ -3,8 +3,7 @@
 // dropped it, that never takes the focus, so the program keeps it); the same
 // key again stops. Then, by the key:
 //   type     the text is typed where the cursor is (through the clipboard,
-//            which is put back as it was), put right first by the local model
-//            when text editing is on (dictedit.ts),
+//            which is put back as it was),
 //   english  the same, translated into English first by Tyts's translator,
 //   note     the recording goes into the knowledge base as a .md file
 //            (through the engine's library), and a balloon says where.
@@ -54,16 +53,9 @@ export type DictationOptions = {
   /** Types the text in the program in front, the clipboard kept. */
   paste: (text: string) => Promise<void>
   /** The text in English; `from` is the language the engine heard. */
-  /** The phrase in English; `note`, said in the badge after it is typed (Fast translated it, the model too slow just now). */
-  toEnglish: (text: string, from: string) => Promise<{ text: string; note?: string }>
-  /** The phrase as text editing leaves it; `note`, said in the badge after it is typed (typed as said, and why). Off, it comes back as it was. */
-  edit: (text: string, signal: AbortSignal) => Promise<{ text: string; note?: string }>
-  /** Whether a phrase goes through text editing now. */
-  editing: () => boolean
+  toEnglish: (text: string, from: string) => Promise<string>
   /** The pairs learned from the person's fixes (corrections.ts), put right in a phrase before anything else. */
   corrections: () => readonly Correction[]
-  /** A phrase is starting: the model loads while it is spoken. */
-  warm: () => void
   /** The languages the person uses (their own, English, the others they named): a phrase is taken as one of them, never another. */
   expected: () => string[]
   /** The language of a text by its letters and words (translate.ts), when Whisper was unsure. */
@@ -114,8 +106,6 @@ export class Dictation {
   private trouble = ''
   /** Windows cloaked the badge: a new one is made before the next phrase. */
   private stale: false | string = false
-  /** Ends the edit under way: the phrase was thrown away. */
-  private editStop: AbortController | undefined
   /** The badge is out of sight for this phrase, folded away or not wanted: the recording goes on in it all the same. */
   private tucked = false
   /** The screen this phrase started on: a badge brought back comes up there. */
@@ -156,7 +146,6 @@ export class Dictation {
     }
     this.mode = mode
     this.finishOnStart = false
-    if (mode === 'type' || mode === 'english') this.o.warm()
     // The screen to show on is the one with the window the text goes into, taken now, while it is in front.
     this.area = this.workArea()
     this.set('recording')
@@ -248,7 +237,6 @@ export class Dictation {
   cancel(): void {
     if (this.state !== 'recording' && !(this.state === 'working' && this.mode !== 'note')) return
     globalShortcut.unregister('Escape')
-    this.editStop?.abort()
     this.send({ type: 'dictation', command: 'cancel', mode: this.mode, key: '' })
   }
 
@@ -310,22 +298,9 @@ export class Dictation {
     try {
       // Whisper unsure, or a model that does not say (Parakeet): the language by the text's letters and words.
       const spoken = language && sure >= 0.5 ? language : this.o.languageOf(text)
-      if (this.o.editing()) {
-        const stop = new AbortController()
-        this.editStop = stop
-        this.send({ type: 'dictationEditing' })
-        ;({ text, note } = await this.o.edit(text, stop.signal))
-        this.editStop = undefined
-        // Esc while it was edited: the phrase is gone (the badge says so in a moment).
-        if (stop.signal.aborted) return
-      }
-      if (mode === 'english' && spoken !== 'en') {
-        const english = await this.o.toEnglish(text, spoken)
-        text = english.text
-        note = english.note ?? note
-      }
+      if (mode === 'english' && spoken !== 'en') text = await this.o.toEnglish(text, spoken)
     } catch (error) {
-      // Esc meanwhile (while it was edited or translated): the phrase is gone, as the person asked.
+      // Esc meanwhile (while it was translated): the phrase is gone, as the person asked.
       if (this.state !== 'working') return
       // Never lost: what could not be translated is typed as said, and the badge says why.
       console.warn('Tyts: could not translate the phrase', error)

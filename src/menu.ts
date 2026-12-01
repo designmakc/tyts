@@ -6,26 +6,22 @@
 // prototype's table.
 
 import type { UiLanguage } from './i18n'
-import type { RewriteStyle } from './rewrite'
 
 /** What an item of the menu does (main.ts runMenu). */
-export type MenuAction = 'translate' | 'inPlace' | 'screen' | 'rewrite' | 'dictate' | 'english' | 'fix' | 'awake' | 'clipboard' | RewriteStyle
+export type MenuAction = 'translate' | 'inPlace' | 'screen' | 'dictate' | 'english' | 'fix' | 'awake' | 'clipboard'
 
 /** An item: what it does, the letter shown, and the key that picks it; `label` in place of the action's name (a clip of the clipboard history). */
 export type MenuItem = { id: MenuAction; letter: string; code: string; label?: string }
 
 type Row = [MenuAction, string, string]
 
-/** The groups, each item's letter and key, per interface language: the translating, the rewriting, the voice, the layout, keeping the computer awake. */
+/** The groups, each item's letter and key, per interface language: the translating, the voice, the layout, keeping the computer awake. */
 const MENU: Readonly<Record<UiLanguage, readonly (readonly Row[])[]>> = {
   ru: [
     [
       ['translate', 'П', 'KeyG'],
       ['inPlace', 'З', 'KeyP'],
       ['screen', 'Э', 'Quote'],
-    ],
-    [
-      ['rewrite', 'Е', 'KeyT'],
     ],
     [
       ['dictate', 'Г', 'KeyU'],
@@ -44,9 +40,6 @@ const MENU: Readonly<Record<UiLanguage, readonly (readonly Row[])[]>> = {
       ['screen', 'Е', 'KeyT'],
     ],
     [
-      ['rewrite', 'С', 'KeyC'],
-    ],
-    [
       ['dictate', 'Г', 'KeyU'],
       ['english', 'К', 'KeyR'],
     ],
@@ -63,9 +56,6 @@ const MENU: Readonly<Record<UiLanguage, readonly (readonly Row[])[]>> = {
       ['screen', 'S', 'KeyS'],
     ],
     [
-      ['rewrite', 'W', 'KeyW'],
-    ],
-    [
       ['dictate', 'V', 'KeyV'],
       ['english', 'E', 'KeyE'],
     ],
@@ -76,34 +66,6 @@ const MENU: Readonly<Record<UiLanguage, readonly (readonly Row[])[]>> = {
     [['awake', 'K', 'KeyK']],
   ],
 }
-
-/** Rewrite…'s own list, opened in the menu in place of its groups: what the local model does to the selection (rewrite.ts). */
-const REWRITE: Readonly<Record<UiLanguage, readonly Row[]>> = {
-  ru: [
-    ['shorten', 'С', 'KeyC'],
-    ['polite', 'В', 'KeyD'],
-    ['formal', 'О', 'KeyJ'],
-    ['natural', 'А', 'KeyF'],
-    ['explain', 'П', 'KeyG'],
-  ],
-  uk: [
-    ['shorten', 'С', 'KeyC'],
-    ['polite', 'В', 'KeyD'],
-    ['formal', 'О', 'KeyJ'],
-    ['natural', 'А', 'KeyF'],
-    ['explain', 'П', 'KeyG'],
-  ],
-  en: [
-    ['shorten', 'S', 'KeyS'],
-    ['polite', 'P', 'KeyP'],
-    ['formal', 'F', 'KeyF'],
-    ['natural', 'N', 'KeyN'],
-    ['explain', 'E', 'KeyE'],
-  ],
-}
-
-/** Rewrite…'s list for this language: the four that replace the selection, then Explain. */
-export const rewriteGroups = (lang: UiLanguage): MenuItem[][] => [REWRITE[lang].map(([id, letter, code]) => ({ id, letter, code }))]
 
 /** The voice's items, which need the speech engine. */
 const VOICE: ReadonlySet<MenuAction> = new Set(['dictate', 'english'])
@@ -116,14 +78,13 @@ export function menuGroups(lang: UiLanguage, speech: boolean, clips = false): Me
 }
 
 /** What a button of the bar by a selection does: the menu's actions on a selection (main.ts runMenu), Copy, leaving this program out, the setting's page. */
-export type BarAction = 'translate' | 'copy' | 'notHere' | 'settings' | RewriteStyle
+export type BarAction = 'translate' | 'copy' | 'notHere' | 'settings'
 
 /** The pill's buttons, after the dot; "…" opens the list (`BAR_LIST`). */
 export const BAR_ROW: readonly BarAction[] = ['translate', 'copy']
 
-/** "…"'s list: the rewrite styles, then, after a line, leaving this program out and the settings. */
+/** "…"'s list: leaving this program out and the settings. */
 export const BAR_LIST: readonly (readonly BarAction[])[] = [
-  ['shorten', 'polite', 'formal', 'natural', 'explain'],
   ['notHere', 'settings'],
 ]
 

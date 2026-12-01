@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { en, type Key, type Phrase } from './en'
 import { engineMessage } from './engine'
-import { languageName, levelName, setUiLanguage, sizeText, t } from './index'
+import { languageName, setUiLanguage, sizeText, t } from './index'
 import { ru } from './ru'
 import { uk } from './uk'
 
@@ -63,14 +63,12 @@ describe('t', () => {
     expect([1, 3, 7, 21].map(n => t('speech.cores', { n }))).toEqual(['1 ядро', '3 ядра', '7 ядер', '21 ядро'])
   })
 
-  it('names languages, levels and sizes in the interface’s language', () => {
+  it('names languages and sizes in the interface’s language', () => {
     expect(languageName('Ukrainian')).toBe('Ukrainian')
-    expect(levelName('most')).toBe('Most accurate')
     expect(sizeText(5200)).toBe('5.2 GB')
     setUiLanguage('uk')
     expect(languageName('Ukrainian')).toBe('українська')
     expect(languageName('ru')).toBe('російська')
-    expect(levelName('accurate')).toBe('Точний')
     expect(sizeText(84)).toBe('84 МБ')
     // A decimal comma, as Ukrainian writes it.
     expect(sizeText(5200)).toBe('5,2 ГБ')

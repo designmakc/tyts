@@ -27,7 +27,6 @@ log = logging.getLogger("tyts.calls")
 MEDIA = {".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v", ".mp3", ".m4a", ".wav", ".ogg", ".oga", ".opus", ".flac", ".aac", ".wma"}
 SETTLED = 60  # seconds since the file last changed: one still being written waits
 SCAN_EVERY = 300
-WORD = re.compile(r"\w+")
 TRANSCRIPT_FOLDER = re.compile(r"\d{4}-\d\d-\d\d_\d{6}-[0-9a-f]{4}")  # store.new_id
 
 
@@ -106,56 +105,3 @@ def write_md(t: dict, file: str, root: Path) -> Path | None:
     })
     path.write_text(head + "\n" + export.to_md(t) + "\n", "utf-8")
     return path
-
-
-# ---------------------------------------------------------------- a question to the calls
-
-def terms(question: str) -> list[str]:
-    """The question's words as search prefixes: "бейджам" → "бейдж", so "бейджи" and "бейджей" match too.
-
-    ponytail: a prefix of the word stands in for a stemmer; a real one (Snowball) when questions miss their answers."""
-    out: list[str] = []
-    for word in WORD.findall(question.lower()):
-        if len(word) < 3:
-            continue
-        prefix = word if len(word) < 5 else word[: max(4, len(word) - 2)]
-        if prefix not in out:
-            out.append(prefix)
-    return out
-
-
-# What the Notes page calls a kind of note (src/webview/notes.ts): a dictated note, or anything recorded.
-KINDS = {"note": ("note",), "call": ("meet", "system", "mic", "file")}
-
-
-def passages(store: Store, question: str, most: int = 8, chars: int = 6000, kind: str = "", only: str = "") -> list[dict]:
-    """The pieces of the transcripts that say most about the question: {id, title, created, source, at, text}, the best first.
-
-    `kind`: only the dictated notes or only the recordings; `only`: one transcript by its id."""
-    words = terms(question)
-    if not words:
-        return []
-    out: list[dict] = []
-    used = 0
-    for id in [only] if only else store.search_ids(" OR ".join(f'"{w}"*' for w in words), most, KINDS.get(kind, ())):
-        t = store.transcript(id)
-        if not t:
-            continue
-        lines = t.get("utterances", [])
-        hits = [i for i, u in enumerate(lines) if any(w in u["text"].lower() for w in words)]
-        # Each hit with its neighbours; runs that touch become one passage.
-        spans: list[list[int]] = []
-        for i in hits:
-            a, b = max(0, i - 1), min(len(lines), i + 2)
-            if spans and a <= spans[-1][1]:
-                spans[-1][1] = b
-            else:
-                spans.append([a, b])
-        for a, b in spans[:3]:
-            text = " ".join(f"{export.name(t, u['speaker'])}: {u['text']}" if len(t.get('speakers', [])) > 1 else u["text"] for u in lines[a:b])
-            text = text[:1200]
-            if used + len(text) > chars:
-                return out
-            used += len(text)
-            out.append({"id": id, "title": t.get("title", ""), "created": t.get("created", ""), "source": t.get("source", ""), "at": lines[a]["start"], "text": text})
-    return out

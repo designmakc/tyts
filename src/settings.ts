@@ -7,7 +7,6 @@ import { AWAKE_HOURS, type AwakeHours } from './awake'
 import { isUiLanguage, type UiLanguage } from './i18n'
 import { findLanguage, LANGUAGES } from './languages'
 import type { Prefer } from './speechplan'
-import type { SummaryTemplate } from './summary'
 import type { AppPart } from './typist'
 
 /** A call recording by itself (callwatch.ts): off, asked, or at once. */
@@ -32,27 +31,8 @@ export const EDGE_STYLES: readonly EdgeStyle[] = ['plain', 'glow', 'drop']
 export const SWITCH_SOUNDS = ['glass', 'pluck', 'string', 'duck'] as const
 export type SwitchSound = (typeof SWITCH_SOUNDS)[number]
 
-/** Tyts's local language models (llmfiles.ts): Accurate is Gemma 4 E4B, Most accurate Gemma 4 12B; each translates and rewrites. */
-export type LlmModel = 'accurate' | 'most'
-export type TranslationLevel = 'fast' | LlmModel
-/** The summary's templates (summary.ts) and the longest instruction of the person's own. */
-export const SUMMARY_TEMPLATES: readonly SummaryTemplate[] = ['general', 'standup', 'interview', 'lecture', 'own']
-export const SUMMARY_OWN_MAX = 500
-/** The person's own summary templates, at most, and the longest name of one. */
-export const SUMMARY_TEMPLATES_MAX = 20
-export const TEMPLATE_NAME_MAX = 60
 /** A recording's notes, at most (engine/app.py NOTES_MAX). */
 export const NOTES_MAX = 20_000
-/** A summary template of the person's own: its name and its instruction to the model. */
-export type OwnTemplate = { name: string; text: string }
-/** Text editing: how a dictated phrase is put right by the local model (dictedit.ts); `own` is the person's instruction. */
-export type EditStyle = 'clean' | 'business' | 'aiTask' | 'list' | 'own'
-export const EDIT_STYLES: readonly EditStyle[] = ['clean', 'business', 'aiTask', 'list', 'own']
-export const EDIT_OWN_MAX = 500
-
-/** The levels (and the models) as the pages and the card name them. */
-export const LEVEL_NAMES: Readonly<Record<TranslationLevel, string>> = { fast: 'Fast', accurate: 'Accurate', most: 'Most accurate' }
-
 export const CARD_WIDTH = { min: 320, max: 1200 }
 /** A card's height cap set by hand; 0 is automatic (most of the screen). */
 export const CARD_HEIGHT = { min: 160, max: 2400 }
@@ -159,23 +139,8 @@ export type Settings = {
   callAutoSkip: string[]
   /** Where the call panel sits, as `dictationBadge` (its own place, not the badge's). */
   callPanelOffset: { dx: number; dy: number }
-  /** A recorded call's summary is made as soon as it is transcribed, when the model is downloaded. */
-  callSummaryAuto: boolean
-  /** The template of a summary made by itself and the first one picked on a page. */
-  callTemplate: SummaryTemplate
-  /** The person's own instruction for the template `own` (SUMMARY_OWN_MAX characters at most). */
-  callOwn: string
-  /** The person's own summary templates, picked in the calls window's Summary. */
-  callTemplates: OwnTemplate[]
-  /** Summaries are written in the person's language instead of the meeting's. */
-  callSummaryMine: boolean
   /** Experimental: names for a call's speakers read off its screenshots, offered as hints, never applied by themselves. Off by default. */
   callNames: boolean
-  /** Text editing: each dictated phrase goes through the local model before it is typed; off until the person turns it on. */
-  dictateEdit: boolean
-  dictateEditStyle: EditStyle
-  /** Their own instruction, for the style `own`. */
-  dictateEditOwn: string
   /**
    * Where the dictation badge sits: its bottom centre from the bottom centre of
    * the work area of the screen being typed in, in CSS pixels, as the person
@@ -194,21 +159,6 @@ export type Settings = {
   vocabulary: string[]
   /** What dictation learned from the person's fixes of a phrase (corrections.ts): put right before a phrase is typed. */
   corrections: Correction[]
-  /**
-   * Which translator every card and key uses: Fast (Firefox's models), or the
-   * local model (`model`, llmtranslator.ts), downloaded when picked. A card
-   * waits for the level picked, never another. Never a model other than `model`.
-   */
-  translationLevel: TranslationLevel
-  /** The one local model, Accurate (Gemma 4 E4B) or Most accurate (Gemma 4 12B): rewriting, text editing and summaries use it, and translation when it is not Fast. */
-  model: LlmModel
-  /**
-   * The model that answers a question to the notes and the recordings (ask.ts), when the person picked
-   * one on the Notes page; empty: `model`. Its own choice (the owner, 2026-11-12): on 8 GB of memory
-   * Most accurate checks English well enough and answers a question in many minutes, so the question
-   * may run on Accurate. Two models are never loaded together: the server holds one (llama.ts).
-   */
-  notesModel: LlmModel | ''
   /** Speech models: the most accurate this computer runs in time, or quicker ones. */
   speechPrefer: Prefer
   /** A speech model the person picked for dictation and for transcripts (models.json names); empty: chosen for this computer. */
@@ -223,9 +173,7 @@ export type Settings = {
   speechTestDeclinedAt: number
   /** Start Tyts when Windows starts. */
   startWithWindows: boolean
-  /** The local models whose offer to Translate on Fast was answered (taken or Not now): it shows once per model, once the model is here already. */
-  shareOfferSeen: LlmModel[]
-  /** The Home's opening moment (one line through fix, translate, listen) has played once; Replay plays it again. */
+  /** The Home's opening moment (one line through fix and translate) has played once; Replay plays it again. */
   introSeen: boolean
   /** Tyts paused: all its keys and reactions off (Ctrl+C twice, the keyboard helper, dictation) until turned back on. */
   paused: boolean
@@ -294,23 +242,12 @@ export const DEFAULTS: Settings = {
   callAuto: 'off',
   callAutoSkip: [],
   callPanelOffset: { dx: 0, dy: 0 },
-  callSummaryAuto: true,
-  callTemplate: 'general',
-  callOwn: '',
-  callTemplates: [],
-  callSummaryMine: false,
   callNames: false,
-  dictateEdit: false,
-  dictateEditStyle: 'clean',
-  dictateEditOwn: '',
   dictationBadge: { dx: 0, dy: 0 },
   dictationPanel: true,
   dictateHold: false,
   vocabulary: [],
   corrections: [],
-  translationLevel: 'fast',
-  model: 'accurate',
-  notesModel: '',
   speechPrefer: 'accuracy',
   dictationModel: '',
   transcriptsModel: '',
@@ -319,7 +256,6 @@ export const DEFAULTS: Settings = {
   speechTestDeclinedKey: '',
   speechTestDeclinedAt: 0,
   startWithWindows: true,
-  shareOfferSeen: [],
   introSeen: false,
   paused: false,
   awakeHours: 1,
@@ -366,10 +302,9 @@ export function addKept(list: readonly string[], text: string): string[] | undef
 /** The languages a text of the person's is read as, by code: their own, English, then the others they named. */
 /**
  * What Reset all settings keeps: the person's languages, and what they wrote or taught and no switch gives back
- * (the words to spell, the remembered fixes of dictation, the words kept as typed, their
- * own instructions and templates).
+ * (the words to spell, the remembered fixes of dictation, the words kept as typed).
  */
-const KEPT_ON_RESET = ['native', 'languages', 'uiLanguage', 'vocabulary', 'corrections', 'keepWords', 'callOwn', 'callTemplates', 'dictateEditOwn'] as const
+const KEPT_ON_RESET = ['native', 'languages', 'uiLanguage', 'vocabulary', 'corrections', 'keepWords'] as const
 
 /** The settings after Reset all settings: every key, switch and list as it came, the person's own things as they are. */
 export function resetAll(s: Settings): Settings {
@@ -417,17 +352,6 @@ function badgeOffset(v: unknown): Settings['dictationBadge'] {
   const r = (v && typeof v === 'object' ? v : {}) as { dx?: unknown; dy?: unknown }
   const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.round(Math.max(-20000, Math.min(20000, x))) : 0)
   return { dx: n(r.dx), dy: n(r.dy) }
-}
-
-/**
- * The level and the one model, kept in step: the model wins, so picking one on
- * the Check page moves a translation level that was the other model too. A
- * file from before the shared model (0.10.1) takes the model from its level.
- */
-function levelAndModel(level: unknown, model: unknown): Pick<Settings, 'translationLevel' | 'model'> {
-  const isModel = (v: unknown): v is LlmModel => v === 'accurate' || v === 'most'
-  const m = isModel(model) ? model : isModel(level) ? level : DEFAULTS.model
-  return { translationLevel: isModel(level) ? m : 'fast', model: m }
 }
 
 export function normalize(raw: unknown, native = DEFAULTS.native): Settings {
@@ -495,21 +419,12 @@ export function normalize(raw: unknown, native = DEFAULTS.native): Settings {
     callAuto: CALL_AUTO.includes(r.callAuto as CallAuto) ? (r.callAuto as CallAuto) : DEFAULTS.callAuto,
     callAutoSkip: strings(r.callAutoSkip).filter(name => CALL_PROGRAMS.includes(name)),
     callPanelOffset: badgeOffset(r.callPanelOffset),
-    callSummaryAuto: flag(r.callSummaryAuto, DEFAULTS.callSummaryAuto),
-    callTemplate: SUMMARY_TEMPLATES.includes(r.callTemplate as SummaryTemplate) ? (r.callTemplate as SummaryTemplate) : DEFAULTS.callTemplate,
-    callOwn: typeof r.callOwn === 'string' ? r.callOwn.slice(0, SUMMARY_OWN_MAX) : DEFAULTS.callOwn,
-    callTemplates: ownTemplates(r.callTemplates, r.callOwn),
-    callSummaryMine: flag(r.callSummaryMine, DEFAULTS.callSummaryMine),
     callNames: flag(r.callNames, DEFAULTS.callNames),
-    dictateEdit: flag(r.dictateEdit, DEFAULTS.dictateEdit),
-    dictateEditStyle: EDIT_STYLES.includes(r.dictateEditStyle as EditStyle) ? (r.dictateEditStyle as EditStyle) : DEFAULTS.dictateEditStyle,
-    dictateEditOwn: typeof r.dictateEditOwn === 'string' ? r.dictateEditOwn.slice(0, EDIT_OWN_MAX) : DEFAULTS.dictateEditOwn,
     dictationBadge: badgeOffset(r.dictationBadge),
     dictationPanel: flag(r.dictationPanel, DEFAULTS.dictationPanel),
     dictateHold: flag(r.dictateHold, DEFAULTS.dictateHold),
     vocabulary: vocabularyLines(r.vocabulary),
     corrections: correctionList(r.corrections),
-    ...levelAndModel(r.translationLevel, r.model),
     speechPrefer: r.speechPrefer === 'speed' ? 'speed' : 'accuracy',
     dictationModel: key(r.dictationModel, DEFAULTS.dictationModel),
     transcriptsModel: key(r.transcriptsModel, DEFAULTS.transcriptsModel),
@@ -519,21 +434,10 @@ export function normalize(raw: unknown, native = DEFAULTS.native): Settings {
     speechTestDeclinedKey: key(r.speechTestDeclinedKey, DEFAULTS.speechTestDeclinedKey),
     speechTestDeclinedAt: typeof r.speechTestDeclinedAt === 'number' && Number.isFinite(r.speechTestDeclinedAt) ? r.speechTestDeclinedAt : 0,
     startWithWindows: flag(r.startWithWindows, DEFAULTS.startWithWindows),
-    notesModel: r.notesModel === 'accurate' || r.notesModel === 'most' ? r.notesModel : '',
-    shareOfferSeen: strings(r.shareOfferSeen).filter((m): m is LlmModel => m === 'accurate' || m === 'most'),
     introSeen: flag(r.introSeen, DEFAULTS.introSeen),
     paused: flag(r.paused, DEFAULTS.paused),
     awakeHours: AWAKE_HOURS.includes(r.awakeHours as AwakeHours) ? (r.awakeHours as AwakeHours) : DEFAULTS.awakeHours,
     awakeScreen: flag(r.awakeScreen, DEFAULTS.awakeScreen),
     keysVersion: KEYS_VERSION,
   }
-}
-
-/** The person's templates as kept: each a name and a text, cut to size; none yet, the one instruction of before (`callOwn`) becomes the first. */
-export function ownTemplates(raw: unknown, own: unknown): OwnTemplate[] {
-  if (!Array.isArray(raw)) return typeof own === 'string' && own.trim() ? [{ name: '', text: own.slice(0, SUMMARY_OWN_MAX) }] : []
-  return raw
-    .filter((x): x is OwnTemplate => !!x && typeof x === 'object' && typeof x.name === 'string' && typeof x.text === 'string' && !!x.text.trim())
-    .slice(0, SUMMARY_TEMPLATES_MAX)
-    .map(x => ({ name: x.name.trim().slice(0, TEMPLATE_NAME_MAX), text: x.text.slice(0, SUMMARY_OWN_MAX) }))
 }

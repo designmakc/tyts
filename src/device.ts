@@ -13,7 +13,6 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 
 import { vendorOf, type DeviceProfile, type Gpu } from './hardware'
-import type { LlmModel } from './settings'
 import { POWERSHELL } from './system32'
 
 export { mainCard, nvidiaCard, vendorOf, type DeviceProfile, type Gpu, type GpuVendor } from './hardware'
@@ -146,27 +145,6 @@ function powershell(): Promise<string> {
 
 const nvidiaSmiExe = () => path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'nvidia-smi.exe')
 
-/** The memory used on the NVIDIA cards now, in MB, all of them together; undefined without nvidia-smi. */
-export function cardMemoryUsed(): Promise<number | undefined> {
-  return cardMemory('memory.used')
-}
-
-/** The graphics cards' free memory in MB, all together (nvidia-smi), or undefined without it. */
-export function cardMemoryFree(): Promise<number | undefined> {
-  return cardMemory('memory.free')
-}
-
-function cardMemory(field: 'memory.used' | 'memory.free'): Promise<number | undefined> {
-  const exe = nvidiaSmiExe()
-  if (!fs.existsSync(exe)) return Promise.resolve(undefined)
-  return new Promise(resolve =>
-    execFile(exe, [`--query-gpu=${field}`, '--format=csv,noheader,nounits'], { windowsHide: true, timeout: 10_000 }, (error, stdout) => {
-      const mb = error ? [] : stdout.split(/\r?\n/).filter(line => line.trim()).map(Number).filter(n => Number.isFinite(n) && n >= 0)
-      resolve(mb.length ? mb.reduce((a, b) => a + b, 0) : undefined)
-    }),
-  )
-}
-
 function nvidiaSmi(): Promise<string> {
   const exe = nvidiaSmiExe()
   if (!fs.existsSync(exe)) return Promise.resolve('')
@@ -228,14 +206,7 @@ export async function probeDevice(): Promise<DeviceProfile> {
   return withNvidia(profile, parseNvidiaSmi(await nvidiaSmi()))
 }
 
-/** How fast a local model works here, in seconds, the latest few of each: a sentence translated and a text checked on the model already loaded, and loading it. */
-/** `card`: the MB of the graphics card the model held while loaded, measured once (nvidia-smi, before and after it was let go). */
-/** `reply`: the duck's answer in Talk (duck.ts), kept once there is one. */
-export type ModelSpeed = { sentence: number[]; text: number[]; start: number[]; reply?: number[]; card?: number }
-export type ModelSpeeds = Partial<Record<LlmModel, ModelSpeed>>
-/** Until 0.10.1: TranslateGemma's levels, and the checker (Gemma 4 E4B, Accurate now) with its seconds a text in `sentence`. */
-type OldSpeeds = Partial<Record<'accurate' | 'most' | 'check', { sentence: number[]; start: number[] }>>
-type DeviceFile = { profile?: DeviceProfile; models?: ModelSpeeds; translate?: OldSpeeds }
+type DeviceFile = { profile?: DeviceProfile }
 
 function readDeviceFile(file: string): DeviceFile {
   try {
@@ -260,58 +231,9 @@ export function loadProfile(file: string): DeviceProfile | undefined {
   return p && Array.isArray(p.gpus) && p.cpu ? p : undefined
 }
 
-/** A new profile; another computer's translation speeds go with the old one. */
+/** A new profile. */
 export function saveProfile(file: string, profile: DeviceProfile): void {
-  const old = readDeviceFile(file)
-  const same = old.profile && fingerprint(old.profile) === fingerprint(profile)
-  writeDeviceFile(file, same ? { profile } : { profile, models: undefined, translate: undefined })
-}
-
-/** Seconds of each kind kept: the median of the latest few, so one slow first run (Vulkan preparing its shaders) does not decide. */
-const LEVEL_KEPT = 9
-
-const numbers = (v: unknown): number[] => (Array.isArray(v) ? v.filter((n): n is number => typeof n === 'number') : [])
-
-/** The models' speeds; a file from 0.10.1 gives its checker's (the same Gemma 4 E4B as Accurate), never TranslateGemma's. */
-export function loadModelSpeeds(file: string): ModelSpeeds {
-  const f = readDeviceFile(file)
-  const out: ModelSpeeds = {}
-  if (!f.models) {
-    const check = f.translate?.check
-    if (check) out.accurate = { sentence: [], text: numbers(check.sentence), start: numbers(check.start) }
-    return out
-  }
-  for (const model of ['accurate', 'most'] as const) {
-    const s = f.models[model]
-    if (s)
-      out[model] = {
-        sentence: numbers(s.sentence),
-        text: numbers(s.text),
-        start: numbers(s.start),
-        ...(numbers(s.reply).length ? { reply: numbers(s.reply) } : {}),
-        ...(typeof s.card === 'number' ? { card: s.card } : {}),
-      }
-  }
-  return out
-}
-
-export function saveModelSpeeds(file: string, speeds: ModelSpeeds): void {
-  writeDeviceFile(file, { models: speeds, translate: undefined })
-}
-
-/** A translation, a check or the duck's answer timed: seconds a sentence, a text or an answer, and the seconds it waited for the model to load, when it did. */
-export function nextModelSpeed(old: ModelSpeed | undefined, timed: { sentence?: number; text?: number; reply?: number; start?: number }): ModelSpeed {
-  const keep = (list: number[], value: number | undefined) => (value === undefined || value <= 0 ? list : [...list, value].slice(-LEVEL_KEPT))
-  const card = old?.card !== undefined ? { card: old.card } : {}
-  const reply = keep(old?.reply ?? [], timed.reply)
-  return { sentence: keep(old?.sentence ?? [], timed.sentence), text: keep(old?.text ?? [], timed.text), start: keep(old?.start ?? [], timed.start), ...(reply.length ? { reply } : {}), ...card }
-}
-
-export function median(values: readonly number[]): number | undefined {
-  if (values.length === 0) return undefined
-  const sorted = [...values].sort((a, b) => a - b)
-  const mid = sorted.length >> 1
-  return sorted.length % 2 ? sorted[mid] : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2
+  writeDeviceFile(file, { profile })
 }
 
 /** Free space, in MB, on the drive a folder is (or will be) on. */

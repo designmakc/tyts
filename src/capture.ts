@@ -31,7 +31,7 @@ export type CaptureOptions = {
   openSettings: () => void
   /** "Record the call?" answered on the panel. */
   answered: (record: boolean) => void
-  /** A recording reached the engine, however it was stopped (the key, the panel's Stop, silence, the page gone): its summary waits for the transcript. */
+  /** A recording reached the engine, however it was stopped (the key, the panel's Stop, silence, the page gone): its screenshots are marked once it is transcribed. */
   saved: (id: string) => void
   log: (line: string) => void
 }

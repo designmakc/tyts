@@ -37,6 +37,7 @@ import {
   plausibility,
   rankOf,
   typeIn,
+  addWord,
   withWords,
   wordsMeant,
   type KeyTable,
@@ -53,25 +54,16 @@ export type KeyAction =
   | 'switch'
   | 'fix'
   | 'layout'
-  | 'select'
-  | 'snip'
   | 'translate'
   | 'text'
   | 'inPlace'
-  | 'check'
   | 'type'
-  | 'typeCheck'
   | 'dictate'
-  | 'english'
-  | 'note'
   | 'again'
-  | 'practice'
-  | 'talk'
   | 'meeting'
   | 'pause'
   | 'window'
   | 'menu'
-  | 'clipboard'
 
 /** The parts of the keyboard helper a program can be left out of: fixing as one types, the switch and layout keys, the badge, every key of Tyts's, the bar by a selection. */
 export type AppPart = 'fix' | 'switch' | 'badge' | 'keys' | 'bar'
@@ -123,7 +115,7 @@ export const UNLEARNED_APPS: ReadonlySet<string> = new Set([
 ])
 
 /** The keys that start and stop a dictation; the menu's starts one from its items. */
-const DICTATION_ACTIONS: ReadonlySet<KeyAction> = new Set(['dictate', 'english', 'note', 'practice', 'menu'])
+const DICTATION_ACTIONS: ReadonlySet<KeyAction> = new Set(['dictate', 'menu'])
 
 /** A word learned from the person's typing: as typed (lower case), and the language it goes into, or belongs to. */
 export type Learned = { word: string; lang: string }
@@ -225,7 +217,7 @@ export type KbdOut =
   /** A key of the main process's was pressed. */
   | { type: 'hotkey'; action: Exclude<KeyAction, 'switch' | 'fix' | 'layout'> }
   /** A dictation key (not a tap of a modifier) went up again: held to talk, its phrase finishes (holdtalk.ts). */
-  | { type: 'hotkeyUp'; action: 'dictate' | 'english' | 'practice' }
+  | { type: 'hotkeyUp' }
   /** Another program pressed keys by itself, for the first time since the thread started. */
   | { type: 'foreignKeys' }
   /** A key went down or up while a key field waits (`record`), as KeyboardEvent.code names it ('' for a key no hotkey names), at `at` (ms since 1970). */
@@ -461,7 +453,7 @@ export class Typist {
   private bar: { hwnd: bigint; rect?: Rect } | undefined
   private clickInBar = false
   /** A dictation key held down: its release is told (hold to talk). */
-  private holdKey: { vk: number; action: 'dictate' | 'english' | 'practice' } | undefined
+  private holdKey: number | undefined
 
   constructor(private readonly env: TypistEnv) {}
 
@@ -554,8 +546,8 @@ export class Typist {
     // Any key but a modifier ends the bar by a selection; the key goes on to the program.
     if (down && this.bar && !modOf(vk)) this.closeBar()
     if (down && this.menuKey(vk)) return true
-    if (!down && this.holdKey?.vk === vk) {
-      this.env.send({ type: 'hotkeyUp', action: this.holdKey.action })
+    if (!down && this.holdKey === vk) {
+      this.env.send({ type: 'hotkeyUp' })
       this.holdKey = undefined
     }
     // Typed while a fix is on its way: pressed again after it.
@@ -894,7 +886,7 @@ export class Typist {
       if (key.layout) this.personSwitch(key.layout)
     } else if (action === 'fix') this.fixKey()
     else {
-      if ((action === 'dictate' || action === 'english' || action === 'practice') && key.spec.kind === 'key') this.holdKey = { vk: key.spec.vk, action }
+      if (action === 'dictate' && key.spec.kind === 'key') this.holdKey = key.spec.vk
       this.env.send({ type: 'hotkey', action })
     }
   }
@@ -928,9 +920,9 @@ export class Typist {
       // ponytail: a chord with this modifier (Option+letter) starts a phrase too; held keys are the person's pick.
       const bound = this.config.hold ? this.keyOf('tap', vk) : undefined
       const action = bound?.action
-      if (bound && (action === 'dictate' || action === 'english' || action === 'practice') && this.allowed(bound)) {
+      if (bound && action === 'dictate' && this.allowed(bound)) {
         this.tap.held = true
-        this.holdKey = { vk, action }
+        this.holdKey = vk
         this.env.send({ type: 'hotkey', action })
       }
     } else {
@@ -1519,7 +1511,7 @@ export class Typist {
     this.tally.set(hash, count)
     if (count < LEARN_AFTER) return this.env.send({ type: 'tally', hash, count })
     this.tally.delete(hash)
-    this.lexicons[c.lang] = withWords(this.lexicons[c.lang] as Lexicon, [c.word])
+    addWord(this.lexicons[c.lang] as Lexicon, c.word)
     this.mine.add(mineKey(c.lang, c.word))
     this.learnLater({ type: 'tally', hash, count, word: c })
   }

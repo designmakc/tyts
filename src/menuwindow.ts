@@ -34,8 +34,6 @@ export type MenuOptions = {
   border: () => string
   /** The groups to show now. */
   groups: () => MenuItem[][]
-  /** An item's own list (Rewrite…'s), shown in place of the groups when it is picked. */
-  sub: (action: MenuAction) => MenuItem[][] | undefined
   /** The text cursor of the window in front, in physical pixels, when it has a system one. */
   caret: () => { x: number; y: number; h: number } | undefined
   /** The keyboard thread takes the menu's keys, or no longer; `rect`: where it is, in physical pixels. */
@@ -45,11 +43,7 @@ export type MenuOptions = {
   log: (win: BrowserWindow) => void
 }
 
-/** Another list in the same window in place of the actions (the clipboard history): its items, its line at the foot, and what a pick does. */
-export type MenuList = { groups: MenuItem[][]; foot: string; run: (index: number) => void }
-
 export class TytsMenu {
-  private list: MenuList | undefined
   private win: BrowserWindow | undefined
   private ready = false
   private open = false
@@ -67,15 +61,13 @@ export class TytsMenu {
     return this.open
   }
 
-  /** `list`: that list instead of the actions. */
-  toggle(list?: MenuList): void {
+  toggle(): void {
     if (this.open) this.close()
-    else this.show(list)
+    else this.show()
   }
 
   /** Opens by the text cursor, else by the pointer; the keys are taken at once, the window shows as soon as its height is known. */
-  private show(list?: MenuList): void {
-    this.list = list
+  private show(): void {
     const caret = this.o.caret()
     if (caret) {
       const top = toDip({ x: caret.x, y: caret.y })
@@ -84,7 +76,7 @@ export class TytsMenu {
       const p = screen.getCursorScreenPoint()
       this.at = { x: p.x, top: p.y, bottom: p.y }
     }
-    this.groups = list?.groups ?? this.o.groups()
+    this.groups = this.o.groups()
     this.items = this.groups.flat()
     this.lit = 0
     this.fired = -1
@@ -136,26 +128,13 @@ export class TytsMenu {
   private pick(index: number): void {
     const item = this.items[index]
     if (!item || !this.open || this.firing) return
-    const sub = this.o.sub(item.id)
-    if (sub) {
-      // Its list in place of the groups, the keys still the menu's: its letters now; the height it reports places it again.
-      this.groups = sub
-      this.items = sub.flat()
-      this.lit = 0
-      const win = this.win
-      this.o.keys(true, this.codes(), win && !win.isDestroyed() ? toScreen(win, win.getBounds()) : undefined)
-      this.send()
-      return
-    }
     this.o.keys(false)
     this.lit = index
     this.fired = index
     this.send()
-    const list = this.list
     this.firing = setTimeout(() => {
       this.closed()
-      if (list) list.run(index)
-      else this.o.run(item.id)
+      this.o.run(item.id)
     }, FIRE_MS)
   }
 
@@ -197,8 +176,7 @@ export class TytsMenu {
   private send(): void {
     if (!this.win || this.win.isDestroyed() || !this.ready) return
     const view: MenuView = {
-      groups: this.groups.map(group => group.map(item => ({ letter: item.letter, label: item.label ?? t(`menu.${item.id}`) }))),
-      ...(this.list ? { foot: this.list.foot } : {}),
+      groups: this.groups.map(group => group.map(item => ({ letter: item.letter, label: t(`menu.${item.id}`) }))),
       lit: this.lit,
       fired: this.fired,
     }

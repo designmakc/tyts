@@ -31,6 +31,7 @@ def test_clean_plan_keeps_what_the_engine_knows():
     plan = clean_plan({
         "fingerprint": "abc",
         "threads": 8,
+        "transcriptThreads": 3,
         "cpu": {"dictation": {"model": "small", "beam": 2, "compute": "float16"}, "transcripts": {"model": "nope"}},
         "cuda": {"transcripts": {"model": "large-v3-turbo", "compute": "int8_float16"}},
         "tpu": {"dictation": {"model": "small"}},
@@ -38,6 +39,7 @@ def test_clean_plan_keeps_what_the_engine_knows():
     assert plan == {
         "fingerprint": "abc",
         "threads": 8,
+        "transcriptThreads": 3,
         "cpu": {"dictation": {"model": "small", "beam": 2}},
         "cuda": {"transcripts": {"model": "large-v3-turbo", "compute": "int8_float16"}},
     }
@@ -217,6 +219,14 @@ def test_worker_follows_the_plan_and_shares_one_model(s, monkeypatch):
     s.update({"plan": {"threads": 6, "cuda": {"dictation": {"model": "large-v3-turbo"}, "transcripts": {"model": "large-v3-turbo"}}, "cpu": {"dictation": {"model": "base"}, "transcripts": {"model": "small"}}}})
     t, entry = w.dictation_model()
     assert t is w.transcriber and t.loaded_with == ("large-v3-turbo", "cuda", None, 6)
+
+
+def test_a_transcript_takes_its_own_thread_count(s, monkeypatch):
+    w = make_worker(s, monkeypatch, cuda=False)
+    s.update({"plan": {"threads": 4, "transcriptThreads": 3, "cpu": {"dictation": {"model": "base"}, "transcripts": {"model": "small"}}}})
+    assert w.words_model().loaded_with == ("small", "cpu", None, 3)
+    t, _ = w.dictation_model()
+    assert t is w.dictator and t.loaded_with == ("base", "cpu", None, 4)
 
 
 def test_a_model_no_plan_names_is_let_go_at_once(s, monkeypatch):

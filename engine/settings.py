@@ -73,8 +73,9 @@ def defaults() -> dict:
         "vocabulary": [],
         "hfToken": "",
         "dataDir": str(default_data_dir()),
-        "kbDir": "",
-        "kbInbox": "Inbox",
+        # Tyts's switches for calls (src/settings.ts callSpeakers, callVoices): tell speakers apart at all; remember their voices.
+        "speakers": True,
+        "voices": True,
         # What runs where, made by Tyts from this computer's measurements (src/speechplan.ts):
         # {threads, cpu: {dictation: {model, beam}, transcripts: {model}}, cuda: {... compute}}.
         "plan": {},
@@ -200,8 +201,9 @@ def clean_plan(plan: dict) -> dict:
     out: dict = {}
     if isinstance(plan.get("fingerprint"), str):
         out["fingerprint"] = plan["fingerprint"][:64]
-    if isinstance(plan.get("threads"), int) and 1 <= plan["threads"] <= 256:
-        out["threads"] = plan["threads"]
+    for key in ("threads", "transcriptThreads"):
+        if isinstance(plan.get(key), int) and 1 <= plan[key] <= 256:
+            out[key] = plan[key]
     for device in DEVICES:
         entries = plan.get(device)
         if not isinstance(entries, dict):
@@ -265,16 +267,6 @@ def clean_vocabulary(raw) -> list[dict]:
     return out
 
 
-def clean_inbox(raw) -> str:
-    """The notes' folder inside the knowledge base: a relative path (Inbox, Notes/Tyts), never out of it."""
-    if not isinstance(raw, str):
-        return "Inbox"
-    parts = [p.strip() for p in raw.replace("\\", "/").split("/")]
-    if raw.strip()[:1] in ("/", "\\") or any(":" in p or p == ".." for p in parts):
-        return "Inbox"
-    return "/".join(p for p in parts if p and p != ".")
-
-
 class Settings:
     def __init__(self, file: Path = SETTINGS_FILE):
         self.file = file
@@ -313,7 +305,6 @@ class Settings:
             self._values["language"] = "auto"
         self._values["plan"] = clean_plan(self._values["plan"])
         self._values["vocabulary"] = clean_vocabulary(self._values["vocabulary"])
-        self._values["kbInbox"] = clean_inbox(self._values["kbInbox"])
         if not isinstance(self._values["bench"].get("runs"), dict):
             self._values["bench"] = {}
 

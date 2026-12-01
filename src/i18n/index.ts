@@ -2,8 +2,6 @@
 // English by default, the others picked in Settings or the setup's first
 // step). Every phrase a page or the main process shows is a key of en.ts,
 // translated in uk.ts and ru.ts (a missing translation fails the typecheck).
-// What Tyts teaches stays English whatever is picked: the duck's answers, the
-// corrected text, the card's English half, the instructions to the models.
 //
 // A page learns its language from its address (`?lang=uk`, main.ts
 // `pageQuery`) as this module loads, before any phrase is drawn, so a page's
@@ -12,7 +10,6 @@
 // phrase in a constant made before the settings are read.
 
 import { findLanguage } from '../languages'
-import type { TranslationLevel } from '../settings'
 import { en, type Key, type Phrase, type Plural } from './en'
 import { ru } from './ru'
 import { uk } from './uk'
@@ -99,9 +96,6 @@ export function languageName(nameOrCode: string): string {
   const name = names?.of(language.code)
   return name && name !== language.code ? name : language.name
 }
-
-/** A translation level's name (Fast, Accurate, Most accurate), the local model's too. */
-export const levelName = (level: TranslationLevel): string => t(`level.${level}`)
 
 const numbers = new Map<string, Intl.NumberFormat>()
 

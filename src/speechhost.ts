@@ -15,7 +15,7 @@ import { engineMessage } from './i18n/engine'
 import { log } from './log'
 import { freeFolderSoon, runningProcessesSoon } from './processes'
 import type { SpeechView } from './protocol'
-import { myLanguages, type Settings } from './settings'
+import { myLanguages, speakerChoices, type Settings } from './settings'
 import { DOWNLOAD_MB, hasNvidia, INSTALLED_MB, SPEAKERS_MAC_MB, SpeechPack, type SpeechPart } from './speechpack'
 import { AUTO_DOWNLOAD_MB, planSpeech, testKey, testRuns, type PlanInput, type SpeechPlan } from './speechplan'
 import { SpeechService, speechToken, type SpeechResult } from './speechservice'
@@ -46,6 +46,8 @@ export type SpeechHostOptions = {
   /** A test run gives the engine its own settings folder. */
   testHome?: string
   settings: () => Settings
+  /** Tyts needs the engine now (speechservice.ts `inUse`). */
+  inUse: () => boolean
   onChange: () => void
 }
 
@@ -92,8 +94,19 @@ export class SpeechHost {
         const { stopped, holding } = await freeFolderSoon(o.root, (await runningProcessesSoon()).filter(p => /^pythonw?\.exe$/i.test(p.name)))
         log(`speech: an older engine without the key stopped (${stopped.length})${holding.length ? `, ${holding.length} would not stop` : ''}`)
       },
+      inUse: o.inUse,
       change: () => this.changed(),
     })
+  }
+
+  /** The engine was stopped for having nothing to do (speechservice.ts `rest`): a call, or `wake`, starts it. */
+  get asleep(): boolean {
+    return this.service.resting
+  }
+
+  /** A need for the engine that is no call yet (a page of its opened, the Dictate key went down). */
+  wake(): void {
+    if (this.asleep) void this.service.wake()
   }
 
   /** "Who spoke when" runs on the card: the person's choice or the advice, and only where the card has room for it. */
@@ -197,9 +210,9 @@ export class SpeechHost {
     void this.downloadModel(better.model)
   }
 
-  /** What the engine is told of Tyts's choices: the plan, and the words to spell (vocabulary.ts). */
-  private engineSettings(): { plan: SpeechPlan['engine']; vocabulary: ReturnType<typeof vocabularyFor> } {
-    return { plan: this.plan.engine, vocabulary: vocabularyFor(this.o.settings()) }
+  /** What the engine is told of Tyts's choices: the plan, the words to spell (vocabulary.ts), and the calls' switches for speakers and voices. */
+  private engineSettings(): { plan: SpeechPlan['engine']; vocabulary: ReturnType<typeof vocabularyFor>; speakers: boolean; voices: boolean } {
+    return { plan: this.plan.engine, vocabulary: vocabularyFor(this.o.settings()), ...speakerChoices(this.o.settings()) }
   }
 
   private async push(): Promise<void> {

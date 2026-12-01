@@ -1,6 +1,6 @@
 // The calls window (main.ts createCallsWindow): every recording on the left,
-// searched by its words, and the one open on the right with its transcript,
-// the person's notes and the summary. The Transcripts page's own code
+// searched by its words, and the one open on the right with its transcript and
+// the person's notes. The Transcripts page's own code
 // (transcripts.ts) draws both columns; this page is its frame: the bar, the
 // window's buttons and the redraws, fed by main's `app` snapshot as the app
 // window is.

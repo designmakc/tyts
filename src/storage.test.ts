@@ -43,14 +43,14 @@ test('parts are measured in the order given', async () => {
   fs.mkdirSync(path.join(root, 'engine'))
   fs.writeFileSync(path.join(root, 'engine', 'llama.exe'), Buffer.alloc(5))
   const parts = await measureParts([
-    { id: 'accurate', path: path.join(root, 'model.gguf') },
-    { id: 'llama', path: path.join(root, 'engine') },
-    { id: 'voice', path: path.join(root, 'none') },
+    { id: 'fast', path: path.join(root, 'model.gguf') },
+    { id: 'speech', path: path.join(root, 'engine') },
+    { id: 'gpu', path: path.join(root, 'none') },
   ])
   expect(parts.map(p => [p.id, p.bytes])).toEqual([
-    ['accurate', 10],
-    ['llama', 5],
-    ['voice', 0],
+    ['fast', 10],
+    ['speech', 5],
+    ['gpu', 0],
   ])
 })
 
@@ -78,12 +78,7 @@ test("the program's line keeps what is neither the speakers' part nor the card's
 })
 
 const context: UseContext = {
-  level: 'accurate',
-  model: 'accurate',
   languages: ['ru', 'en'],
-  native: 'ru',
-  naturalVoice: true,
-  build: 'vulkan',
   speech: { dictation: 'large-v3-turbo', transcripts: 'large-v3-turbo', reserve: { dictation: 'small' } },
 }
 
@@ -94,13 +89,6 @@ test('each part says what uses it; a part nothing uses is marked, a reserve for 
     [
       part('fast', 'ru'),
       part('fast', 'uk'),
-      part('dict', 'de'),
-      part('voice'),
-      part('accurate'),
-      part('most'),
-      part('unused'),
-      part('llama', 'vulkan'),
-      part('llama', 'cuda'),
       part('speechModel', 'large-v3-turbo'),
       part('speechModel', 'large-v3'),
       part('speechModel', 'small'),
@@ -113,13 +101,6 @@ test('each part says what uses it; a part nothing uses is marked, a reserve for 
   expect(seen).toEqual([
     ['fast:ru', 'Translate', ''],
     ['fast:uk', '', 'unused'],
-    ['dict:de', '', 'unused'],
-    ['voice', 'Listen', ''],
-    ['accurate', 'Translate · Check', ''],
-    ['most', '', 'unused'],
-    ['unused', '', 'unused'],
-    ['llama:vulkan', 'Translate · Check', ''],
-    ['llama:cuda', '', 'unused'],
     ['speechModel:large-v3-turbo', 'Dictate · Transcribe', ''],
     ['speechModel:large-v3', '', 'unused'],
     ['speechModel:small', '', 'reserve Dictate'],
@@ -128,18 +109,7 @@ test('each part says what uses it; a part nothing uses is marked, a reserve for 
   ])
 })
 
-test('text editing makes the model and its build serve Dictate too', () => {
-  const parts = withUse([part('accurate'), part('llama', 'vulkan')], { ...context, level: 'fast', edit: true })
-  expect(parts.map(p => p.users)).toEqual([['Check', 'Dictate'], ['Check', 'Dictate']])
-})
-
-test('the model serves Check alone while Translate is on Fast; a Windows voice leaves the natural one unused', () => {
-  const parts = withUse([part('accurate'), part('llama', 'vulkan'), part('voice')], { ...context, level: 'fast', naturalVoice: false })
-  expect(parts.map(p => p.users)).toEqual([['Check'], ['Check'], []])
-  expect(parts[2]?.unused).toBe(true)
-})
-
 test('Clean up takes only what nothing uses and what takes room', () => {
-  const parts = withUse([part('fast', 'uk'), part('most', undefined, 0), part('accurate')], context)
+  const parts = withUse([part('fast', 'uk'), part('fast', 'de', 0), part('fast', 'ru')], context)
   expect(cleanable(parts).map(p => p.id + (p.item ? `:${p.item}` : ''))).toEqual(['fast:uk'])
 })

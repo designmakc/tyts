@@ -7,19 +7,19 @@ import { fileURLToPath } from 'node:url'
 
 const NAMES = [
   // actions and pages
-  'volume-2', 'languages', 'graduation-cap', 'scan', 'mic', 'audio-lines', 'keyboard', 'file-text', 'notebook-pen', 'book-open', 'list-checks', 'house', 'info', 'settings', 'bird',
-  // Talk's window: send a line, keep it on top, a new talk, its history
-  'send-horizontal', 'mic-off', 'pin', 'square-pen', 'history',
+  'volume-2', 'languages', 'scan', 'mic', 'audio-lines', 'keyboard', 'file-text', 'house', 'info', 'settings',
+  // a pin, a history
+  'pin', 'history',
   // the sidebar
-  'list-ordered', 'message-square-text', 'arrow-left', 'bug',
+  'message-square-text', 'bug',
   // rows
-  'file-audio', 'users', 'spell-check', 'video', 'cpu', 'folder', 'copy', 'external-link', 'rotate-cw', 'rotate-ccw', 'database', 'play', 'pause', 'power', 'list', 'monitor', 'clock', 'lock', 'download', 'globe', 'type', 'message-square', 'star', 'search', 'trash-2', 'circle-alert', 'circle-check', 'check', 'link', 'memory-stick', 'hard-drive', 'boxes', 'laptop', 'sparkles', 'wand-sparkles', 'thumbs-up', 'loader', 'mail', 'shield-check',
+  'file-audio', 'users', 'spell-check', 'video', 'cpu', 'folder', 'copy', 'external-link', 'rotate-cw', 'rotate-ccw', 'play', 'pause', 'power', 'list', 'monitor', 'clock', 'lock', 'download', 'globe', 'type', 'search', 'trash-2', 'circle-alert', 'circle-check', 'check', 'link', 'memory-stick', 'hard-drive', 'boxes', 'sparkles', 'loader', 'mail', 'shield-check',
   // a page's own lists, as tiles on top of it, and the author's links on About (2026-11-04)
   'whole-word', 'brain', 'app-window', 'arrow-up-right',
   // the tray panel (P1, 2026-10-30): an icon of its own on every row
-  'pencil-line', 'monitor-speaker', 'scan-text', 'text-cursor', 'panel-bottom',
+  'pencil-line', 'scan-text', 'text-cursor', 'panel-bottom',
   // controls
-  'plus', 'x', 'minus', 'square', 'camera', 'chevron-right', 'chevron-left', 'chevron-down', 'arrow-up', 'arrow-down',
+  'plus', 'x', 'square', 'chevron-right', 'chevron-down', 'arrow-up', 'arrow-down',
   // the bar by a selection: "…"
   'ellipsis',
 ]

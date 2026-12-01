@@ -1,7 +1,7 @@
 // The phrases dictated lately, so the last one can be typed again and the
 // Dictate page can show a few to copy. Kept in dictation.json in the app's
 // folder, newest first, and kept small by itself: 200 phrases at most and
-// none older than 30 days. Notes are not logged: they are in Transcripts.
+// none older than 30 days.
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'

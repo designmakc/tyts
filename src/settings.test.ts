@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { addKept, DEFAULTS, KEYS_VERSION, keptForm, myLanguages, normalize, resetAll } from './settings'
+import { addKept, DEFAULTS, KEYS_VERSION, keptForm, myLanguages, normalize, resetAll, speakerChoices } from './settings'
 
 describe('Kept as typed', () => {
   test('a word is kept trimmed and in lower case', () => {
@@ -24,84 +24,34 @@ describe('normalize', () => {
     expect(normalize({ dictationPanel: 'no' }).dictationPanel).toBe(true)
   })
 
-  test('makes a call summary by itself with the general template, an unknown template and a long instruction are tamed', () => {
-    const fresh = normalize({})
-    expect([fresh.callSummaryAuto, fresh.callTemplate, fresh.callOwn, fresh.callSummaryMine]).toEqual([true, 'general', '', false])
-    const odd = normalize({ callTemplate: 'weekly', callOwn: 'x'.repeat(900), callSummaryAuto: false })
-    expect([odd.callTemplate, odd.callOwn.length, odd.callSummaryAuto]).toEqual(['general', 500, false])
-    expect(normalize({ callTemplate: 'lecture' }).callTemplate).toBe('lecture')
-    // The person's templates: the one instruction of before becomes the first; odd entries go, long ones are cut.
-    expect(normalize({ callOwn: 'Only the tasks' }).callTemplates).toEqual([{ name: '', text: 'Only the tasks' }])
-    expect(normalize({}).callTemplates).toEqual([])
-    const kept = normalize({ callOwn: 'old', callTemplates: [{ name: ' Weekly ', text: 'Tasks by owner' }, { name: 'x', text: '  ' }, 'odd', { name: 'n'.repeat(99), text: 't'.repeat(900) }] }).callTemplates
-    expect(kept.map(x => [x.name.length, x.text.length])).toEqual([[6, 14], [60, 500]])
-    expect(kept[0]!.name).toBe('Weekly')
-  })
-
-  test('keeps text editing off until it is turned on, with a known style and a short own instruction', () => {
-    expect(normalize({})).toMatchObject({ dictateEdit: false, dictateEditStyle: 'clean', dictateEditOwn: '' })
-    expect(normalize({ dictateEdit: true, dictateEditStyle: 'aiTask' })).toMatchObject({ dictateEdit: true, dictateEditStyle: 'aiTask' })
-    expect(normalize({ dictateEditStyle: 'poem' }).dictateEditStyle).toBe('clean')
-    expect(normalize({ dictateEditOwn: 'x'.repeat(600) }).dictateEditOwn).toHaveLength(500)
-    expect(normalize({ dictateEditOwn: 7 }).dictateEditOwn).toBe('')
-  })
-
   test('a missing or broken file gives the defaults, with the native language from the system', () => {
     expect(normalize(undefined)).toEqual(DEFAULTS)
     expect(normalize('nonsense', 'German')).toEqual({ ...DEFAULTS, native: 'German' })
   })
 
   test('keeps valid values, replaces the rest', () => {
-    const s = normalize({ native: 'Українська', voice: 'natural:bf_emma', rate: 3, autoRead: false, wordHint: 'hover', theme: 'blue', oneAtATime: 'yes', keysVersion: KEYS_VERSION })
-    expect(s).toEqual({ ...DEFAULTS, native: 'Ukrainian', voice: 'natural:bf_emma', autoRead: false, wordHint: 'hover' })
-    expect(normalize({ rate: 1.5, theme: 'dark', oneAtATime: true })).toMatchObject({ rate: 1.5, theme: 'dark', oneAtATime: true })
+    // A file from before reading aloud went still loads: its keys are dropped.
+    const s = normalize({ native: 'Українська', voice: 'natural:bf_emma', rate: 3, autoRead: false, wordHint: 'hover', theme: 'blue', oneAtATime: 'yes', autoFix: true, keysVersion: KEYS_VERSION })
+    expect(s).toEqual({ ...DEFAULTS, native: 'Ukrainian', autoFix: true })
+    expect(normalize({ theme: 'dark', fixSound: true })).toMatchObject({ theme: 'dark', fixSound: true })
   })
 
-  test('the offers of a model to Translate keep only the local models, once each', () => {
-    expect(normalize({ shareOfferSeen: ['accurate', 'fast', 'accurate', 3, 'most'] }).shareOfferSeen).toEqual(['accurate', 'most'])
-    expect(normalize({ shareOfferSeen: 'accurate' }).shareOfferSeen).toEqual([])
+  test('a file from when a local model translated, summed up and edited still loads, its keys dropped', () => {
+    const old = normalize({ translationLevel: 'most', model: 'most', notesModel: 'accurate', shareOfferSeen: ['most'], callSummaryAuto: true, callTemplates: [{ name: 'a', text: 'b' }], dictateEdit: true, keysVersion: KEYS_VERSION })
+    expect(old).toEqual(DEFAULTS)
   })
 
-  test('the translation level is Fast until another one is picked', () => {
-    expect(normalize({}).translationLevel).toBe('fast')
-    expect(normalize({ translationLevel: 'most' }).translationLevel).toBe('most')
-    expect(normalize({ translationLevel: 'best' }).translationLevel).toBe('fast')
-  })
-
-  test('one model translates and checks: the level follows it, and an older file takes it from its level', () => {
-    expect(normalize({})).toMatchObject({ translationLevel: 'fast', model: 'accurate' })
-    // The notes' own model: empty (Check's) unless it is one of the two.
-    expect([normalize({}).notesModel, normalize({ notesModel: 'most' }).notesModel, normalize({ notesModel: 'big' }).notesModel]).toEqual(['', 'most', ''])
-    expect(normalize({ translationLevel: 'most' })).toMatchObject({ translationLevel: 'most', model: 'most' })
-    // Picked on the Check page: a level that was the other model moves with it; Fast stays Fast.
-    expect(normalize({ translationLevel: 'accurate', model: 'most' })).toMatchObject({ translationLevel: 'most', model: 'most' })
-    expect(normalize({ translationLevel: 'fast', model: 'most' })).toMatchObject({ translationLevel: 'fast', model: 'most' })
-    expect(normalize({ model: 'gemma' }).model).toBe('accurate')
-  })
-
-  test('Ctrl+C twice, a switch before 0.16, becomes the key of Translate and read aloud when that has none', () => {
-    // On, or absent (on was the default then): moved.
-    expect(normalize({ doubleCopy: true, selectKey: '' })).toMatchObject({ selectKey: 'Control+C*2', keysVersion: KEYS_VERSION })
-    expect(normalize({ selectKey: '' }).selectKey).toBe('Control+C*2')
-    expect(normalize({}).selectKey).toBe('Control+C*2')
-    // Its own key stays, and Ctrl+C twice is off.
-    expect(normalize({ doubleCopy: true, selectKey: 'Control+Alt+L' }).selectKey).toBe('Control+Alt+L')
-    // Turned off: nothing moves.
-    expect(normalize({ doubleCopy: false, selectKey: '' }).selectKey).toBe('')
-    // No longer a setting.
-    expect('doubleCopy' in normalize({ doubleCopy: true })).toBe(false)
-    // Moved once: a file of now with the key cleared keeps it cleared.
-    const moved = normalize({ doubleCopy: true })
-    expect(normalize({ ...moved, selectKey: '' }).selectKey).toBe('')
-    expect(normalize({ ...moved, selectKey: '', translateKey: 'Control+C*2' })).toMatchObject({ selectKey: '', translateKey: 'Control+C*2' })
-    // A fresh install has none.
-    expect(normalize(undefined).selectKey).toBe('')
-    expect(DEFAULTS.selectKey).toBe('')
+  test('Ctrl+C twice, once the key of Translate and read aloud, translates now', () => {
+    expect(normalize({ selectKey: 'Control+C*2' })).toMatchObject({ translateKey: 'Control+C*2', keysVersion: KEYS_VERSION })
+    expect(normalize({ selectKey: 'Control+C*2', translateKey: 'Control+Alt+L' }).translateKey).toBe('Control+Alt+L')
+    expect(normalize({ selectKey: 'Control+C*2', inPlaceKey: 'Control+C*2' }).translateKey).toBe('')
+    expect('selectKey' in normalize({ selectKey: 'Control+C*2' })).toBe(false)
+    expect(normalize(undefined).translateKey).toBe('')
   })
 
   test('a shortcut may be cleared; a missing one is the default', () => {
-    expect(normalize({ snipKey: ' ', selectKey: ' Control+Alt+T ' })).toMatchObject({ snipKey: '', selectKey: 'Control+Alt+T' })
-    expect(normalize({}).snipKey).toBe('Control+Alt+S')
+    expect(normalize({ textKey: ' ', translateKey: ' Control+Alt+L ' })).toMatchObject({ textKey: '', translateKey: 'Control+Alt+L' })
+    expect(normalize({}).textKey).toBe('Control+Alt+T')
   })
 
   test('the card size stays within reach; a height of 0 is automatic', () => {
@@ -118,9 +68,8 @@ describe('normalize', () => {
       layoutKeys: { '04190419': 'RightControl' },
     })
     expect(normalize({ translateKey: ' LeftShift*2 ' }).translateKey).toBe('LeftShift*2')
-    // Check my English: its key and the practice key, none by default.
-    expect(normalize({})).toMatchObject({ checkKey: '', practiceKey: '' })
-    expect(normalize({ checkKey: ' RightControl*2 ', practiceKey: 'Control+Alt+P' })).toMatchObject({ checkKey: 'RightControl*2', practiceKey: 'Control+Alt+P' })
+    // An older file's keys of what Tyts no longer does (Check my English, practice, Talk) are dropped.
+    expect(Object.keys(normalize({ checkKey: ' RightControl*2 ', practiceKey: 'Control+Alt+P', talkKey: 'F9', talkAbout: 'me', wordHint: 'hover' })).sort()).toEqual(Object.keys(DEFAULTS).sort())
   })
 
   test('programs: the old list of programs left out of fixing becomes rules; a rule keeps known parts and a layout id only', () => {
@@ -157,20 +106,29 @@ describe('Reset all settings', () => {
       vocabulary: ['Tyts (тиц)'],
       corrections: [{ heard: 'тиц', right: 'Tyts' }],
       keepWords: ['ghbdtn'],
-      talkAbout: 'I am a designer',
-      callOwn: 'Short, in bullets',
-      callTemplates: [{ name: 'Mine', text: 'Short' }],
-      dictateEditOwn: 'No filler words',
       dictateKey: 'Control+Alt+J',
       autoFix: !DEFAULTS.autoFix,
       apps: [{ exe: 'code.exe' }] as typeof DEFAULTS.apps,
       setupDone: false,
     }
     const after = resetAll(mine)
-    for (const key of ['native', 'languages', 'uiLanguage', 'vocabulary', 'corrections', 'keepWords', 'talkAbout', 'callOwn', 'callTemplates', 'dictateEditOwn'] as const) expect(after[key]).toEqual(mine[key])
+    for (const key of ['native', 'languages', 'uiLanguage', 'vocabulary', 'corrections', 'keepWords'] as const) expect(after[key]).toEqual(mine[key])
     expect(after.dictateKey).toBe(DEFAULTS.dictateKey)
     expect(after.autoFix).toBe(DEFAULTS.autoFix)
     expect(after.apps).toEqual([])
     expect(after.setupDone).toBe(true)
+  })
+})
+
+describe('the calls\' switches for speakers and voices', () => {
+  test('are on unless turned off, whatever an old file held', () => {
+    expect(normalize({})).toMatchObject({ callSpeakers: true, callVoices: true })
+    expect(normalize({ callSpeakers: false, callVoices: 'no' })).toMatchObject({ callSpeakers: false, callVoices: true })
+  })
+
+  test('remember no voice while speakers are not told apart', () => {
+    expect(speakerChoices({ callSpeakers: true, callVoices: true })).toEqual({ speakers: true, voices: true })
+    expect(speakerChoices({ callSpeakers: true, callVoices: false })).toEqual({ speakers: true, voices: false })
+    expect(speakerChoices({ callSpeakers: false, callVoices: true })).toEqual({ speakers: false, voices: false })
   })
 })

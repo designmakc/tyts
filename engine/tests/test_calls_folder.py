@@ -1,5 +1,5 @@
 """The transcripts folder as a notebook: recordings put into it are imported once and dated by the file,
-a call is saved into it beside a Markdown, and a question finds the passages that answer it."""
+a call is saved into it beside a Markdown."""
 
 import os
 import time
@@ -40,7 +40,7 @@ def test_files_in_the_folder_are_imported_once_and_dated_by_the_file(client, fol
     assert calls.scan(store, queued.append, now=time.time() + 120) == 0
 
 
-def test_a_call_is_saved_into_the_folder_with_its_markdown_and_the_summary_follows(client, fake_sound, folder):
+def test_a_call_is_saved_into_the_folder_with_its_markdown(client, fake_sound, folder):
     id = record(client)
     store = engine.state.get_store()
     worker()._transcribe(id, store.row(id))
@@ -48,24 +48,8 @@ def test_a_call_is_saved_into_the_folder_with_its_markdown_and_the_summary_follo
     assert file and file.endswith("Call.ogg") and os.path.dirname(file) == str(folder)
     md = folder / (os.path.basename(file)[:-4] + ".md")
     assert "hello budget" in md.read_text("utf-8") and "## Summary" not in md.read_text("utf-8")
-    assert client.put(f"/transcripts/{id}/summary", headers=KEY, json={"summary": {"text": "### Short\nThe budget is approved.", "template": "general"}}).status_code == 200
-    assert "The budget is approved." in md.read_text("utf-8")
     # Neither the saved call nor the transcripts' own audio.ogg is imported as a new file.
     assert calls.scan(store, lambda id: None, now=time.time() + 120) == 1  # only "meeting about badges.mp3"
-
-
-def test_a_question_finds_the_passages_by_word_prefixes(client, fake_sound):
-    id = record(client)
-    store = engine.state.get_store()
-    worker()._transcribe(id, store.row(id))
-    assert calls.terms("что мы решили по бейджам?") == ["что", "реши", "бейдж"]
-    found = client.get("/ask", headers=KEY, params={"q": "what about the budgets"}).json()
-    assert len(found) == 1 and found[0]["id"] == id and "budget" in found[0]["text"] and found[0]["at"] == 0  # the line before the hit comes along
-    assert client.get("/ask", headers=KEY, params={"q": "elephants"}).json() == []
-    # The Notes page's scopes: the recordings only, the dictated notes only, one transcript.
-    ask = lambda **more: client.get("/ask", headers=KEY, params={"q": "budgets", **more}).json()  # noqa: E731
-    assert [p["id"] for p in ask(kind="call")] == [id] and ask(kind="note") == []
-    assert [p["id"] for p in ask(id=id)] == [id] and ask(id="../nowhere") == []
 
 
 def test_the_library_moves_where_the_person_chose_with_its_files_and_the_notebook_stays(client, fake_sound, tmp_path):

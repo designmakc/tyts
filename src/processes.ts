@@ -20,7 +20,7 @@ export function parseProcesses(text: string): RunningProcess[] {
     .map(([pid, name, file]) => ({ pid: Number(pid), name: name!.trim(), path: file!.trim() }))
 }
 
-/** The programs run from inside `dir` (the speech engine's python.exe and uv.exe, llama-server.exe); never Tyts itself (`self`). */
+/** The programs run from inside `dir` (the speech engine's python.exe and uv.exe); never Tyts itself (`self`). */
 export function holdersIn(processes: readonly RunningProcess[], dir: string, self = process.pid): RunningProcess[] {
   const P = pathOf(dir)
   const root = P.resolve(dir).toLowerCase().replace(/[\\/]+$/, '') + P.sep

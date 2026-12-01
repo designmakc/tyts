@@ -17,8 +17,6 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
-import notes as kb
-
 log = logging.getLogger("tyts.store")
 
 COLUMNS = ("id", "title", "source", "created", "duration", "status", "stage", "progress", "error", "language", "speakers_status", "job", "touched", "summarized", "app", "file")
@@ -91,19 +89,6 @@ class Store:
             rows = self._db.execute("select file from transcripts where file is not null union select path from ignored").fetchall()
         return {os.path.normcase(r[0]) for r in rows}
 
-    def search_ids(self, match: str, limit: int, sources: tuple[str, ...] = ()) -> list[str]:
-        """The transcripts an FTS5 query matches, the best first; an unreadable query finds nothing. `sources`: only those made that way."""
-        only = f" and t.source in ({','.join('?' * len(sources))})" if sources else ""
-        with self._lock:
-            try:
-                rows = self._db.execute(
-                    f"select s.id from search s join transcripts t on t.id = s.id where search match ?{only} order by bm25(search) limit ?",
-                    (match, *sources, limit),
-                ).fetchall()
-            except sqlite3.OperationalError:
-                return []
-        return [r[0] for r in rows]
-
     def update(self, id: str, **fields) -> None:
         if "job" in fields:
             fields["job"] = json.dumps(fields["job"], ensure_ascii=False)
@@ -158,12 +143,6 @@ class Store:
         tmp = folder / "transcript.tmp"
         tmp.write_text(json.dumps(transcript, ensure_ascii=False, indent=1), "utf-8")
         tmp.replace(folder / "transcript.json")
-        # A call sent to the knowledge base: its file there follows every change (a voice note's is written by jobs.py).
-        if transcript.get("source") != "note" and kb.kept(transcript):
-            try:
-                kb.write_transcript(transcript, "", "")
-            except OSError as error:
-                log.warning("knowledge base: could not update the file: %s", error)
         summary = (transcript.get("summary") or {}).get("text", "")
         notes = transcript.get("notes") or ""
         body = "\n".join([u["text"] for u in transcript.get("utterances", [])] + [x for x in (summary, notes) if x])

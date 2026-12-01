@@ -1,14 +1,13 @@
-// What the card's two halves share, in Listen and in Translate alike: the
+// What the card's two halves share: the
 // text on top and its other side under it, each with a bar under it (Copy on
-// the left, the function's own buttons on the right). The English half's
-// words open the word card (`data-words`); a sentence and its other side are
-// marked together. In Translate the upper half is a field the person edits:
+// the left, the function's own buttons on the right). A sentence and its other side are
+// marked together. The upper half is a field the person edits:
 // its DOM stays plain text, so the caret never jumps, and its sentences are
 // found as ranges and marked with the CSS Highlight API instead of spans.
 
 import { el } from './dom'
 
-/** A half's bar: Copy (and Listen) on the left, the half's own buttons on the right. */
+/** A half's bar: Copy on the left, the half's own buttons on the right. */
 export function halfBar(left: readonly (HTMLElement | null)[], right: readonly HTMLElement[]): HTMLElement {
   return el('div', { class: 'half-bar' }, ...left, el('span', { class: 'grow' }), ...right)
 }
@@ -104,4 +103,16 @@ export function paint(name: string, ...ranges: (Range | undefined)[]): void {
   const some = ranges.filter((r): r is Range => !!r)
   if (some.length) registry.set(name, new HighlightCtor(...some))
   else registry.delete(name)
+}
+
+/** The text position under a point of the page. */
+export function caretAt(x: number, y: number): { node: Node; offset: number } | undefined {
+  const doc = document as unknown as {
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null
+    caretRangeFromPoint?: (x: number, y: number) => Range | null
+  }
+  const p = doc.caretPositionFromPoint?.(x, y)
+  if (p) return { node: p.offsetNode, offset: p.offset }
+  const r = doc.caretRangeFromPoint?.(x, y)
+  return r ? { node: r.startContainer, offset: r.startOffset } : undefined
 }

@@ -5,9 +5,8 @@
 // that lets speakers be told apart.
 
 import { cardText, mainCard, nvidiaCard, shortCpu } from '../hardware'
-import { levelName, sizeText, t, type Key } from '../i18n'
+import { sizeText, t, type Key } from '../i18n'
 import type { AppView, Choice, Feature, SpeechHealth, SpeechPart, SpeechResult } from '../protocol'
-import type { SummaryTemplate } from '../summary'
 import { estimateText, minutes, MODELS, seconds, type Basis } from '../speechplan'
 import { el, icon } from './dom'
 import { aside, bad, bar, btn, card, chip, grp, ib, link, linkBtn, post, radioRow, recommended, row, seg, toggleKnob } from './ui'
@@ -28,14 +27,10 @@ export type Row = {
   error: string
   language: string
   speakers_status: string
-  /** 1 when the transcript has a summary. */
-  summarized?: number
   /** The call program's name, when the engine gives it with the row. */
   app?: string
   snippet?: string
 }
-
-import type { Shot } from '../shots'
 
 export type Utterance = { speaker: string; start: number; end: number; text: string; edited?: boolean }
 
@@ -48,20 +43,13 @@ export type Transcript = {
   language: string
   speakers: Record<string, { name: string }>
   utterances: Utterance[]
-  speakersStatus: 'ok' | 'single' | 'no-part' | 'needs-token' | 'failed'
-  note?: string
-  noteError?: string
+  speakersStatus: 'ok' | 'single' | 'off' | 'no-part' | 'needs-token' | 'failed'
   /** The words' times are kept: speakers can be split later without recognizing the text again. */
   hasWords?: boolean
   edited?: string
   /** The call program recorded (Zoom…), pieces of the recording that never reached the engine. */
   app?: string
   lost?: number
-  summary?: SummaryRecord
-  /** A call's screenshots (shots.ts): the transcript shows the person's and the key ones. */
-  shots?: Shot[]
-  /** Names read off the call's screen (callNames), by speaker: offered until applied or dismissed. */
-  speakerHints?: Record<string, string>
   /** Names offered by the sound of a voice from earlier meetings (engine/voices.py), by speaker: a suggestion, never a name by itself. */
   voiceHints?: Record<string, { name: string; score: number }>
   /** Names offered by voice the person said no to, by speaker: never offered for that speaker again. */
@@ -69,9 +57,6 @@ export type Transcript = {
   /** The person's own notes on the recording (the calls window's Notes). */
   notes?: string
 }
-
-/** A summary as the engine keeps it (PUT /transcripts/{id}/summary): Markdown with `[mm:ss]` topics. */
-export type SummaryRecord = { text: string; template: SummaryTemplate; mine: boolean; language: string | null; made: string; edited?: string }
 
 /** The engine's own settings (engine/settings.py); the key itself never comes back, only whether there is one. */
 export type EngineSettings = {
@@ -82,8 +67,6 @@ export type EngineSettings = {
   vocabulary: { word: string; heard: string[] }[]
   hasToken: boolean
   dataDir: string
-  kbDir: string
-  kbInbox: string
   /** The calls folder (engine/calls.py); empty: none. */
 }
 
@@ -235,12 +218,6 @@ export async function saveEngine(changes: Partial<EngineSettings> & { hfToken?: 
     fault(error)
     return false
   }
-}
-
-/** The knowledge base: a folder of .md files (an Obsidian vault will do). */
-export async function pickKb(): Promise<void> {
-  const folder = (await window.tutorHost.call({ call: 'pickFolder', title: t('speech.kbFolder'), current: engine?.kbDir ?? '' })) as string | null
-  if (folder && (await saveEngine({ kbDir: folder }))) toast(t('speech.kbSet', { folder }))
 }
 
 // ---------------------------------------------------------------- the parts
@@ -499,11 +476,6 @@ export function computerRows(v: AppView): HTMLElement[] {
 export function heldNow(v: AppView): string {
   const card: string[] = []
   const processor: string[] = []
-  const l = v.llmLoaded
-  if (l) {
-    const mb = v.modelSpeed[l.model]?.card
-    ;(l.onCard ? card : processor).push(`${levelName(l.model)}${l.onCard && mb ? ` (${size(mb)})` : ''}`)
-  }
   for (const m of v.speech.health?.loaded ?? []) {
     const name = m.model === 'speakers' ? t('speech.whoSpoke') : (MODELS.find(c => c.name === m.model)?.label ?? m.model)
     ;(m.device === 'cuda' || m.device === 'metal' ? card : processor).push(name)
@@ -742,7 +714,7 @@ function keyRows(v: AppView): HTMLElement[] {
 
 /** A line under a page saying, calmly, what speakers still need, with the way there. */
 export function speakersMissing(v: AppView, go: () => void): HTMLElement | null {
-  if (!installed(v)) return null
+  if (!installed(v) || !v.settings.callSpeakers) return null
   const state = v.speech.health?.diarization
   if (hasPart(v, 'speakers') && state !== 'needs-token' && state !== 'bad-token' && state !== 'no-access' && state !== 'failed') return null
   const why = !hasPart(v, 'speakers') ? t('speech.missingPart') : t('speech.missingKey')

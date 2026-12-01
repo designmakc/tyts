@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
 import { build, context } from 'esbuild'
 
 const watch = process.argv.includes('--watch')
@@ -39,27 +38,6 @@ const main = {
 
 /** @type {import('esbuild').BuildOptions} */
 const preload = { ...node, entryPoints: ['src/preload.ts'], external: ['electron'], outfile: 'dist/preload.js', sourcemap: false }
-
-/**
- * onnxruntime-node loads its native binding from beside its own files; the
- * natural voice downloads the binding for this system instead, so the voice
- * process names it in TUTOR_ORT_BINDING.
- * @type {import('esbuild').Plugin}
- */
-const downloadedBinding = {
-  name: 'downloaded-binding',
-  setup(b) {
-    b.onLoad({ filter: /onnxruntime-node[\\/]dist[\\/]binding\.js$/ }, async args => {
-      const source = await readFile(args.path, 'utf8')
-      const contents = source.replace(/require\(`\.\.\/bin\/[^`]+`\)/, "require('node:module').createRequire(__filename)(process.env.TUTOR_ORT_BINDING)")
-      if (contents === source) throw new Error('onnxruntime-node: the binding require changed; update esbuild.mjs')
-      return { contents, loader: 'js' }
-    })
-  },
-}
-
-/** @type {import('esbuild').BuildOptions} */
-const voice = { ...node, entryPoints: ['src/voice-worker.ts'], outfile: 'dist/voice-worker.js', plugins: [downloadedBinding] }
 
 /** @type {import('esbuild').BuildOptions} */
 const translator = { ...node, entryPoints: ['src/mt-worker.ts'], outfile: 'dist/mt-worker.js' }
@@ -100,18 +78,12 @@ const menuWindow = { ...card, entryPoints: ['src/webview/menu.ts'], outfile: 'me
 const barWindow = { ...card, entryPoints: ['src/webview/bar.ts'], outfile: 'media/bar.js' }
 /** The call recording's panel: records the computer's sound and the microphone. */
 const captureWindow = { ...card, entryPoints: ['src/webview/capture.ts'], outfile: 'media/capture.js' }
-/** The talk window: the talk with the duck. */
-const talkWindow = { ...card, entryPoints: ['src/webview/talk.ts'], outfile: 'media/talk.js' }
-/** The calls window: every recording, its transcript, notes and summary. */
+/** The calls window: every recording, its transcript and notes. */
 const callsWindow = { ...card, entryPoints: ['src/webview/calls.ts'], outfile: 'media/calls.js' }
-/** The panel at the top of the screen. */
-const edgePanel = { ...card, entryPoints: ['src/webview/edge.ts'], outfile: 'media/edge.js' }
 /** The badge's audio thread: the microphone as 16 kHz samples for the engine (an AudioWorklet, loaded by URL). */
-/** The look at the top of the screen while dictation listens or a call records. */
-const topLook = { ...card, entryPoints: ['src/webview/top.ts'], outfile: 'media/top.js' }
 const pcmWorklet = { ...card, entryPoints: ['src/webview/pcm-worklet.ts'], outfile: 'media/pcm-worklet.js' }
 
-const all = [main, preload, voice, translator, keyboard, keyboardMac, field, card, appWindow, trayPanel, dictation, menuWindow, barWindow, talkWindow, callsWindow, edgePanel, topLook, captureWindow, pcmWorklet]
+const all = [main, preload, translator, keyboard, keyboardMac, field, card, appWindow, trayPanel, dictation, menuWindow, barWindow, callsWindow, captureWindow, pcmWorklet]
 if (watch) {
   const contexts = await Promise.all(all.map(o => context(o)))
   await Promise.all(contexts.map(c => c.watch()))

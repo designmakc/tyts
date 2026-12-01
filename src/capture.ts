@@ -130,7 +130,8 @@ export class CallCapture {
         if (!this.ready) {
           this.ready = true
           for (const w of this.waiting.splice(0)) this.win?.webContents.send('to-view', w)
-          if (m.state === 'idle' && this.state === 'idle') return
+          // The new page's first word is always idle: it says nothing about a call main already asked it to start.
+          if (m.state === 'idle') return
         }
         const was = this.state
         this.state = m.state

@@ -550,8 +550,7 @@ async function importBackup(): Promise<void> {
   translationLog.merge(read.translations)
   dictationLog.merge(read.dictation)
   // All of the settings saved: the keys and the keyboard are applied again, the learned words with them; this computer's window places stay.
-  // A backup from before Ctrl+C twice was a key (no keysVersion) moves its switch as an old settings file does (settings.ts).
-  saveSettings(normalize({ ...settings, keysVersion: undefined, ...read.settings, dictationBadge: settings.dictationBadge, setupDone: true }, settings.native))
+  saveSettings(normalize({ ...settings, ...read.settings, dictationBadge: settings.dictationBadge, setupDone: true }, settings.native))
   postApp()
 }
 
@@ -1021,9 +1020,9 @@ function createAppWindow(): BrowserWindow {
   }
   // Closing lets the window and its page go (Tyts lives in the tray; opening makes it anew), but for a page recording the microphone: that one hides.
   win.on('close', event => {
-    if (quitting || !micRecording) return
+    if (quitting) return
     event.preventDefault()
-    win.hide()
+    hideThenClose(win)
   })
   // Back from the system's settings: the Permissions page shows what was turned on.
   win.on('focus', postApp)
@@ -1042,14 +1041,23 @@ function postAppWindow(): void {
   if (appWin && appReady && !appWin.isDestroyed()) appWin.webContents.send('to-view', { type: 'appWindow', maximized: appWin.isMaximized() } satisfies ToView)
 }
 
+/**
+ * A window closed by the person hides at once and goes for good 10 s later, unless it was opened again or records
+ * the microphone: its page gets the time to save the notes being typed and to finish a recording just stopped.
+ */
+function hideThenClose(win: BrowserWindow): void {
+  win.hide()
+  setTimeout(() => {
+    if (!win.isDestroyed() && !win.isVisible() && !micRecording) win.destroy()
+  }, 10_000)
+}
+
 /** Shows the app window, on `tab` if one is named; a window that was closed opens on Home. */
 function openApp(tab?: AppTab): void {
   if (!appWin || appWin.isDestroyed()) appWin = createAppWindow()
   // Its pages show the engine: one put to rest starts again, and the computer is looked at afresh (an hour-old look will do).
-  if (speech?.installed) {
-    speech.wake()
-    probeSpeech(3600_000)
-  }
+  if (speech?.installed) speech.wake()
+  if (speech) probeSpeech(3600_000)
   findRivals()
   if (!tab && !appWin.isVisible()) tab = 'home'
   if (tab) {
@@ -1097,9 +1105,9 @@ function createCallsWindow(): BrowserWindow {
   win.on('unmaximize', state)
   logPageErrors(win, 'calls window')
   win.on('close', event => {
-    if (quitting || !micRecording) return
+    if (quitting) return
     event.preventDefault()
-    win.hide()
+    hideThenClose(win)
   })
   win.on('show', postApp)
   win.on('restore', postApp)
@@ -1423,7 +1431,7 @@ function onMessage(message: ToHost, page: Page): void {
       else if (message.action === 'maximize') {
         if (win?.isMaximized()) win.unmaximize()
         else win?.maximize()
-      } else win?.hide()
+      } else win?.close()
       return
     }
     case 'micRecording':
@@ -2325,8 +2333,8 @@ async function callAutoChanged(): Promise<void> {
 }
 
 function applyCallAuto(): void {
-  // Nothing to watch for while Tyts is paused or has no engine to record into (onMicUsers would drop the answer).
-  const want = settings.callAuto !== 'off' && !settings.paused && !!speech?.installed && (onMac || process.platform === 'win32')
+  // Nothing to watch for without an engine to record into. Paused, the watch stays: it still stops the call it started.
+  const want = settings.callAuto !== 'off' && !!speech?.installed && (onMac || process.platform === 'win32')
   if (want && !stopMicWatch) {
     stopMicWatch = watchMic(onMac ? unpacked('vendor', 'mic-mac') : undefined, onMicUsers, log)
     log(`call watch: on (${settings.callAuto})`)
@@ -2791,7 +2799,7 @@ function setUpSpeechEngine(): void {
   speech.start()
   // Windows is asked about the cards and the battery once Tyts is up (a second or two of PowerShell), when the engine is
   // installed and the answer kept is a week old; the Speech page asks again when it opens.
-  setTimeout(() => speech.installed && probeSpeech(7 * 24 * 3600_000), 4000)
+  setTimeout(() => (speech.installed || !speech.profile.at) && probeSpeech(7 * 24 * 3600_000), 4000)
 }
 
 /** This computer looked at again (device.ts), unless the look kept is younger than `olderThan`. */

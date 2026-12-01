@@ -101,12 +101,13 @@ The owner's decision: Tyts must be light and still do its main work, and must no
 
 **Lighter when idle** (commit `d07dc37`, from an audit of what runs at start and in the tray; the figures in the audit were read off the code, not measured):
 - The speech engine is stopped after 30 minutes with no job, no queue and no model in memory, and started again by the next call for it; a phrase dictated meanwhile waits for it. While it idles unseen it is looked at every 15 s instead of every 2.
-- The app window, the calls window and the call panel are destroyed when closed, not hidden; the tray panel is made at the first click.
+- The app window and the calls window hide when closed and are destroyed 10 s later (`main.ts hideThenClose`: the page gets the time to save notes being typed and to finish a recording just stopped; a window recording the microphone stays); the call panel is destroyed after a call; the tray panel is made at the first click.
 - The computer's hardware is looked at once a week at start, not at every start.
 - The person's learned words go into the layout word lists in place, with no second copy of each list in the keyboard thread.
 - The password-field thread starts only where a word may be fixed.
 - A transcript on four cores or fewer leaves one core to other programs.
-- The microphone is not watched while Tyts is paused or has no engine.
+- The microphone is not watched for calls while Tyts has no engine. Paused, it is still watched: the watch must stop the call it started (a review found the recording ran on otherwise).
+- A review of the whole change found seven faults, fixed in the same branch: a fresh install never looked at the computer, the windows' own close button only hid them, a call's start passed through a moment of "not recording", an engine put to rest could answer a wake while still going.
 
 **Rule from now on**: four jobs, no language model. A feature outside the four needs the owner's yes (CLAUDE.md).
 

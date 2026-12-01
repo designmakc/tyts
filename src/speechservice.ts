@@ -177,6 +177,8 @@ export class SpeechService {
     return this.proved ? this.o.token : undefined
   }
 
+  private dying: Promise<void> = Promise.resolve()
+
   async start(): Promise<void> {
     if (!this.stopped) return
     this.stopped = false
@@ -184,6 +186,9 @@ export class SpeechService {
     this.idleSince = 0
     this.failures = 0
     this.set('starting')
+    // An engine just put to rest may still answer while it goes: the new one starts once it has gone.
+    await this.dying
+    if (this.stopped) return
     if (!(await this.check())) void this.launch()
     this.lookSoon()
   }
@@ -239,7 +244,9 @@ export class SpeechService {
     this.stopped = true
     this.resting = false
     clearTimeout(this.timer)
-    this.child?.kill()
+    const child = this.child
+    if (child) this.dying = Promise.race([new Promise<void>(done => child.once('exit', () => done())), new Promise<void>(done => setTimeout(done, 5000))])
+    child?.kill()
     this.child = undefined
     this.proved = false
     this.health = undefined

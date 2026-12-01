@@ -155,6 +155,8 @@ export type Settings = {
   startWithWindows: boolean
   /** The Home's opening moment (one line through fix and translate) has played once; Replay plays it again. */
   introSeen: boolean
+  /** What the features Tyts no longer has left on the disk was removed (leftovers.ts): done once. */
+  leftoversGone: boolean
   /** Tyts paused: all its keys and reactions off (Ctrl+C twice, the keyboard helper, dictation) until turned back on. */
   paused: boolean
   /** Keep the computer awake (awake.ts): for how long when turned on from the tray or the menu, in hours, 0 until turned off; 1 by default. */
@@ -229,6 +231,7 @@ export const DEFAULTS: Settings = {
   speechTestDeclinedAt: 0,
   startWithWindows: true,
   introSeen: false,
+  leftoversGone: false,
   paused: false,
   awakeHours: 1,
   awakeScreen: false,
@@ -281,7 +284,7 @@ const KEPT_ON_RESET = ['native', 'languages', 'uiLanguage', 'vocabulary', 'corre
 /** The settings after Reset all settings: every key, switch and list as it came, the person's own things as they are. */
 export function resetAll(s: Settings): Settings {
   const kept = Object.fromEntries(KEPT_ON_RESET.map(key => [key, s[key]])) as Pick<Settings, (typeof KEPT_ON_RESET)[number]>
-  return { ...DEFAULTS, ...kept, setupDone: true, introSeen: true }
+  return { ...DEFAULTS, ...kept, setupDone: true, introSeen: true, leftoversGone: s.leftoversGone }
 }
 
 /** What the speech engine is told of the calls' switches: voices are remembered only while speakers are told apart. */
@@ -404,6 +407,7 @@ export function normalize(raw: unknown, native = DEFAULTS.native): Settings {
     speechTestDeclinedAt: typeof r.speechTestDeclinedAt === 'number' && Number.isFinite(r.speechTestDeclinedAt) ? r.speechTestDeclinedAt : 0,
     startWithWindows: flag(r.startWithWindows, DEFAULTS.startWithWindows),
     introSeen: flag(r.introSeen, DEFAULTS.introSeen),
+    leftoversGone: flag(r.leftoversGone, DEFAULTS.leftoversGone),
     paused: flag(r.paused, DEFAULTS.paused),
     awakeHours: AWAKE_HOURS.includes(r.awakeHours as AwakeHours) ? (r.awakeHours as AwakeHours) : DEFAULTS.awakeHours,
     awakeScreen: flag(r.awakeScreen, DEFAULTS.awakeScreen),

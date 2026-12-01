@@ -54,6 +54,7 @@ import { driveOf, freeMb } from './device'
 import { defaultNative, findLanguage, langCode, scriptFor } from './languages'
 import { convertText, layoutsAfter, nextLayout, sourceLayout, type KeyTable } from './layoutfix'
 import { LearnStore } from './learning'
+import { removeLeftovers } from './leftovers'
 import { log, logTo } from './log'
 import { setMacLogin } from './loginmac'
 import { recognize, recognizeMac } from './ocr'
@@ -2854,6 +2855,14 @@ function start(): void {
   if (settings.uiLanguage !== 'en') rememberUiLanguage()
   // Only a fresh install sees the setup; a settings file from before it counts as set up (the default).
   if (firstRun) saveSettings({ setupDone: false })
+  // What the features Tyts no longer has left on the disk goes once (leftovers.ts); only how much is logged.
+  if (!settings.leftoversGone) {
+    void removeLeftovers(userDir(), localDir()).then(({ removed, failed, bytes }) => {
+      log(`leftovers: ${removed} removed (${Math.round(bytes / 1e6)} MB), ${failed} could not be`)
+      // One that would not go (a file held open) is tried again at the next start.
+      if (!failed) saveSettings({ leftoversGone: true })
+    })
+  }
   applyTheme()
   // Windows' own light or dark, switched while Tyts runs (the theme "system"), repaints the windows' ground and edge, and the tray's icon for the taskbar.
   nativeTheme.on('updated', () => {

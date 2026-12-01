@@ -1584,23 +1584,17 @@ function levelFitText(fit: LevelFit, speed: AppView['modelSpeed'][LlmModel]): st
 // for Translate and Check, a speech model for Dictate and Transcribe). Each
 // action's page names its model in one line that opens this page at it.
 
-/** What each language model is like, translating and checking. */
+/** What each language model is like. */
 const MODEL_ABOUT: Record<LlmModel, string> = phrases({
   accurate: 'models.aboutAccurate',
   most: 'models.aboutMost',
 })
 
-/** Where a language model runs here and how long it takes, translating and checking: measured, once it has been, else expected. */
+/** Where a language model runs here and how long it takes, translating: measured, once it has been, else expected. */
 function llmFitText(fit: LevelFit, speed: AppView['modelSpeed'][LlmModel]): string {
-  if (!speed || (speed.sentence === undefined && speed.text === undefined)) return levelFitText(fit, speed)
-  const times = [
-    speed.sentence !== undefined ? t('models.perSentence', { time: seconds(speed.sentence) }) : '',
-    speed.text !== undefined ? t('models.perCheck', { time: seconds(speed.text) }) : '',
-    speed.reply !== undefined ? t('models.perAnswer', { time: seconds(speed.reply) }) : '',
-  ]
-    .filter(Boolean)
-    .join(', ')
-  const slow = (speed.sentence ?? 0) > SLOW_SENTENCE_S || (speed.text ?? 0) > SLOW_CHECK_S
+  if (speed?.sentence === undefined) return levelFitText(fit, speed)
+  const times = t('models.perSentence', { time: seconds(speed.sentence) })
+  const slow = speed.sentence > SLOW_SENTENCE_S
   return `${t(slow ? 'models.slowHere' : 'models.here')}: ${times}, ${FIT_WHERE[fit.where]}${startText(speed.start)}${fit.tight ? `; ${t('models.lowMemory')}` : ''}`
 }
 
@@ -1644,7 +1638,7 @@ function llmChoice(v: AppView, model: LlmModel, on: boolean, pick: () => void, s
 }
 
 /**
- * Translate on Fast while the model Check and Talk use is here already: one
+ * Translate on Fast while the local model is here already: one
  * offer, per model, to translate with it too (nothing to download). Not where
  * the model is slow here. Taken or Not now, it does not show again.
  */
@@ -1919,9 +1913,6 @@ function translationsPage(v: AppView): HTMLElement[] {
 }
 
 // ---------------------------------------------------------------- rewrite
-
-/** A text slower than this to check reads as slow. */
-const SLOW_CHECK_S = 4
 
 /** Translate › Rewrite a selection: the menu's Rewrite… list (menu.ts, rewrite.ts), how to reach it, and its model. */
 function rewritePage(v: AppView): HTMLElement[] {

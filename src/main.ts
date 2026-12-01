@@ -569,24 +569,24 @@ function voiceMade(took: number, seconds: number): void {
   if (before === undefined ? after !== undefined : (before > 1) !== ((after ?? 0) > 1)) postApp()
 }
 
-/** How fast each local model translates and checks on this computer, measured on real use. */
+/** How fast each local model translates on this computer, measured on real use. */
 let modelSpeeds: ModelSpeeds = {}
 /** Shown once a few were timed. */
 const LEVEL_SURE_AFTER = 3
 
-function modelTimed(model: LlmModel, timed: { sentence?: number; text?: number; reply?: number; start?: number }): void {
+function modelTimed(model: LlmModel, timed: { sentence?: number; start?: number }): void {
   modelSpeeds = { ...modelSpeeds, [model]: nextModelSpeed(modelSpeeds[model], timed) }
   saveModelSpeeds(deviceFile(), modelSpeeds)
   postApp()
 }
 
-/** Each model's measured seconds (a sentence, a text checked, loading it), each once timed a few times. */
+/** Each model's measured seconds (a sentence, loading it), each once timed a few times. */
 function modelSpeedView(): AppView['modelSpeed'] {
   const sure = (list: number[] | undefined) => (list && list.length >= LEVEL_SURE_AFTER ? median(list) : undefined)
   const out: AppView['modelSpeed'] = {}
   for (const model of ['accurate', 'most'] as const) {
     const s = modelSpeeds[model]
-    const view = { sentence: sure(s?.sentence), text: sure(s?.text), reply: sure(s?.reply), start: sure(s?.start), card: s?.card }
+    const view = { sentence: sure(s?.sentence), start: sure(s?.start), card: s?.card }
     const known = Object.fromEntries(Object.entries(view).filter(([, n]) => n !== undefined))
     if (Object.keys(known).length) out[model] = known
   }

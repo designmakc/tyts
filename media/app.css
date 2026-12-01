@@ -1453,20 +1453,6 @@ mark {
 }
 
 
-/* A mistake as the check card marks it: the person's words struck out in red, the right ones in bold green. */
-.marks del {
-  color: var(--red);
-  text-decoration: line-through;
-  text-decoration-color: color-mix(in srgb, var(--red) 75%, transparent);
-}
-
-.marks ins {
-  color: var(--green);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-
 /* A whole line that is a switch. */
 .trow {
   cursor: pointer;
@@ -3269,13 +3255,6 @@ li + li > .ti::before {
 /* ↺ beside × on a key: the pull to the edge is taken once. */
 .kx + .kx {
   margin-left: 0;
-}
-
-/* ---------------------------------------------------------------- talk */
-
-/* What the person tells the duck about themselves: a few lines. */
-.field.report.about {
-  min-height: 84px;
 }
 
 /* ---------------------------------------------------------------- a transcript's summary */

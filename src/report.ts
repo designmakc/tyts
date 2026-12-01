@@ -3,7 +3,7 @@
 // nothing itself (2026-10-31, the owner). It holds Tyts's three logs, each
 // with the one before it (log.ts rotate), what this computer is (device.json)
 // and the settings with the person's own lists only counted; never their
-// words, mistakes, translations, phrases or transcripts, nor the Hugging Face
+// translations, phrases or transcripts, nor the Hugging Face
 // key (speech.json and speech-token are not taken). The Windows account's
 // name and the computer's are replaced in every line, and a key or token cut.
 
@@ -60,16 +60,14 @@ export function cleanText(text: string, names: Names): string {
   return out
 }
 
-/** The settings with the person's own lists counted (what was kept as typed, the words to spell, the programs), what they told the duck only measured. */
+/** The settings with the person's own lists counted (what was kept as typed, the words to spell, the programs), their own instructions only measured. */
 export function settingsSummary(settings: object): Record<string, unknown> {
   const out: Record<string, unknown> = { ...settings }
   for (const key of OWN_LISTS) {
     const list = out[key]
     if (Array.isArray(list)) out[key] = `${list.length} not shown`
   }
-  // What they told the duck about themselves: only how long it is.
-  if (typeof out.talkAbout === 'string') out.talkAbout = `${out.talkAbout.length} characters, not shown`
-  // Their own instruction for dictated text: the same.
+  // Their own instruction for dictated text: only how long it is.
   if (typeof out.dictateEditOwn === 'string') out.dictateEditOwn = `${out.dictateEditOwn.length} characters, not shown`
   // Their own instruction for a call's summary: the same.
   if (typeof out.callOwn === 'string') out.callOwn = `${out.callOwn.length} characters, not shown`

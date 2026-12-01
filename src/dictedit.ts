@@ -1,5 +1,5 @@
-// Text editing: a dictated phrase put right by the person's local model (the
-// one Check my English and Talk use) before it is typed, by an instruction they
+// Text editing: a dictated phrase put right by the person's local model
+// before it is typed, by an instruction they
 // pick or write. Off until they turn it on. Whisper and Parakeet take no
 // instructions, so this is a second step after recognition.
 // A phrase is usually a piece of a longer text (7 words in the middle of the

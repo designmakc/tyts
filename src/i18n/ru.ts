@@ -856,8 +856,6 @@ export const ru: Record<Key, Phrase> = {
   'models.slowHere': 'здесь медленно',
   'models.here': 'здесь',
   'models.perSentence': '{time} на предложение',
-  'models.perCheck': '{time} на проверку текста',
-  'models.perAnswer': '{time} на ответ',
   'models.aboutAccurate': 'Понимает предложение целиком и замечает почти каждую ошибку',
   'models.aboutMost': 'Лучшие формулировки, чуть внимательнее, но медленнее',
   'models.failedRetry': 'скачивание не удалось; «Попробовать ещё раз» скачает снова',

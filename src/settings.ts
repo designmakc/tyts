@@ -36,7 +36,7 @@ export const EDGE_STYLES: readonly EdgeStyle[] = ['plain', 'glow', 'drop']
 export const SWITCH_SOUNDS = ['glass', 'pluck', 'string', 'duck'] as const
 export type SwitchSound = (typeof SWITCH_SOUNDS)[number]
 
-/** Tyts's local language models (llmfiles.ts): Accurate is Gemma 4 E4B, Most accurate Gemma 4 12B; each translates and checks English. */
+/** Tyts's local language models (llmfiles.ts): Accurate is Gemma 4 E4B, Most accurate Gemma 4 12B; each translates and rewrites. */
 export type LlmModel = 'accurate' | 'most'
 export type TranslationLevel = 'fast' | LlmModel
 /** The summary's templates (summary.ts) and the longest instruction of the person's own. */
@@ -214,7 +214,7 @@ export type Settings = {
    * waits for the level picked, never another. Never a model other than `model`.
    */
   translationLevel: TranslationLevel
-  /** The one local model, Accurate (Gemma 4 E4B) or Most accurate (Gemma 4 12B): Check my English uses it, and translation when it is not Fast. */
+  /** The one local model, Accurate (Gemma 4 E4B) or Most accurate (Gemma 4 12B): rewriting, text editing and summaries use it, and translation when it is not Fast. */
   model: LlmModel
   /**
    * The model that answers a question to the notes and the recordings (ask.ts), when the person picked
@@ -239,7 +239,7 @@ export type Settings = {
   startWithWindows: boolean
   /** The offer of the natural voice was closed. */
   naturalDismissed: boolean
-  /** The local models whose offer to Translate on Fast was answered (taken or Not now): it shows once per model, once the model is here for Check or Talk. */
+  /** The local models whose offer to Translate on Fast was answered (taken or Not now): it shows once per model, once the model is here already. */
   shareOfferSeen: LlmModel[]
   /** The Home's opening moment (one line through fix, translate, listen) has played once; Replay plays it again. */
   introSeen: boolean

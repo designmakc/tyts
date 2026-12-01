@@ -7,8 +7,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import type { UiLanguage } from '../../src/i18n'
 import { englishHtml, textOutHtml, translationHtml } from '../../src/render'
 import { splitText, translateLines, translatePairs, type Translate } from '../../src/translate'
-import { wordDiff } from '../../src/worddiff'
-import { appView, CAFE, menuView, talkWindowView, trayView } from './view'
+import { appView, menuView, trayView } from './view'
 
 import { resolve } from 'node:path'
 
@@ -153,8 +152,7 @@ const PHRASES: [string, string][] = [
 ]
 const fake: Translate = async (sentences, from) =>
   sentences.map(s => PHRASES.find(([en, ru]) => (from === 'en' ? en : ru) === s)?.[from === 'en' ? 1 : 0] ?? s)
-const CONFIG = { voice: '', rate: 1, wordHint: 'shift', rareWords: true, oneAtATime: false }
-const GLOSS = { word: 'harbour', base: 'harbour', entries: [{ form: 'harbour', senses: [['noun', 'гавань, порт'], ['verb', 'укрывать, давать приют']]}] }
+const CONFIG = { voice: '', rate: 1, oneAtATime: false }
 
 /** Clicks the middle of `word` in the element `selector`, as the person would (the word card, a sentence's pair). */
 const clickWord = (w: BrowserWindow, selector: string, word: string) =>
@@ -179,7 +177,6 @@ async function cardShots(theme: 'dark' | 'light'): Promise<void> {
   const w = win('card.html', 440, 400, colors().surface)
   await new Promise<void>(r => w.webContents.once('did-finish-load', () => r()))
   await sleep(300)
-  send(w, { type: 'common', words: readFileSync(`${ROOT}/media/common-en.txt`, 'utf8').split(/\r?\n/).filter(Boolean) })
   const fit = async () => {
     // Until the height stops changing: a card still being drawn says 46 px.
     let h: number | undefined
@@ -202,9 +199,6 @@ async function cardShots(theme: 'dark' | 'light'): Promise<void> {
   await fit()
   await shot(w, `card-${theme}-listen`)
   log.push(`listen word: ${await clickWord(w, '.body', 'harbour')}`)
-  send(w, { type: 'gloss', ...GLOSS, gloss: GLOSS, saved: false })
-  await sleep(300)
-  await shot(w, `card-${theme}-listen-word`)
 
   // Translate, Russian into English: the English half is the translation, its words dotted and clickable.
   const translate = async (id: number, text: string, from: string, to: string) => {
@@ -216,17 +210,11 @@ async function cardShots(theme: 'dark' | 'light'): Promise<void> {
   await translate(2, `${PHRASES[0]![1]} ${PHRASES[1]![1]}`, 'ru', 'en')
   await shot(w, `card-${theme}-translate-ru-en`)
   log.push(`ru-en word: ${await clickWord(w, '.text-out', 'harbour')}`)
-  send(w, { type: 'gloss', ...GLOSS, gloss: GLOSS, saved: true })
-  await sleep(300)
-  await shot(w, `card-${theme}-translate-ru-en-word`)
 
   // English into Russian: the field is the English half; a click in it marks the sentence's pair and opens the word.
   await translate(3, `${PHRASES[0]![0]}\n${PHRASES[1]![0]}`, 'en', 'ru')
   await shot(w, `card-${theme}-translate-en-ru`)
   log.push(`en-ru word: ${await clickWord(w, '.text-field', 'lighthouse')}`)
-  send(w, { type: 'gloss', word: 'lighthouse', gloss: { word: 'lighthouse', base: 'lighthouse', entries: [{ form: 'lighthouse', senses: [['noun', 'маяк']] }] }, saved: false })
-  await sleep(300)
-  await shot(w, `card-${theme}-translate-en-ru-word`)
 
   // Typed into: the marks go at once; the new text's translation brings them back, the new words dotted too.
   log.push(`type: ${await focus(w, '.text-field')}`)
@@ -295,22 +283,6 @@ async function cardShots(theme: 'dark' | 'light'): Promise<void> {
   await fit()
   await shot(w, `card-${theme}-listen-busy`)
 
-  // Check my English: the owner's sentence checked, its mistakes marked and the main one said in Russian; then a right one.
-  const mine = 'I want to learn English and can we made tutor option? I dictate or tupe in English and you show my my mistake.'
-  const right = 'I want to learn English, and can we make a tutor option? I dictate or type in English and you show me my mistakes.'
-  const check = (id: number, text: string, result: unknown) => card(id, 'check', { status: 'check', text, result, model: 'Accurate', canPaste: true })
-  check(6, mine, { status: 'downloading', progress: 0.3, size: 5155 })
-  await fit()
-  await shot(w, `card-${theme}-check-downloading`)
-  check(7, mine, { status: 'ready', text: mine, corrected: right, parts: wordDiff(mine, right), note: 'made → make: после can глагол стоит в начальной форме.' })
-  await fit()
-  await shot(w, `card-${theme}-check`)
-  check(8, 'I agree with you.', { status: 'ready', text: 'I agree with you.', corrected: 'I agree with you.', parts: wordDiff('I agree with you.', 'I agree with you.'), note: '' })
-  await fit()
-  await shot(w, `card-${theme}-check-clean`)
-  check(9, '', { status: 'none' })
-  await fit()
-  await shot(w, `card-${theme}-check-empty`)
   w.destroy()
 }
 
@@ -364,7 +336,6 @@ async function appShots(theme: 'dark' | 'light', narrow = false): Promise<void> 
   } else if (theme === 'dark') {
     // Each action with its lists and its second-level pages, reached as a person reaches them.
     await page('translate', ['translations', 'card', 'screen'])
-    await page('english', ['words', 'mistakes', 'aboutYou', 'talkWindow'])
     await page('voice', ['vocabulary', 'phrases', 'notes', 'edit'])
     // Text editing on, with the person's own instruction.
     await click(w, '[data-sub="edit"]')
@@ -420,7 +391,6 @@ async function appShots(theme: 'dark' | 'light', narrow = false): Promise<void> 
     await home()
     await page('recordings', ['speakers'], 'tr-switch')
   } else {
-    await page('english')
     await page('layout', ['fixing'])
     await focused('layout', 'kept')
     await page('settings')
@@ -572,75 +542,6 @@ async function menuShots(theme: 'dark' | 'light'): Promise<void> {
   w.destroy()
 }
 
-// ---------------------------------------------------------------- the talk window
-
-async function talkShots(theme: 'dark' | 'light'): Promise<void> {
-  nativeTheme.themeSource = theme
-  const w = win('talk.html', 440, 640, colors().bg)
-  await new Promise<void>(r => w.webContents.once('did-finish-load', () => r()))
-  await sleep(300)
-  send(w, { type: 'common', words: readFileSync(`${ROOT}/media/common-en.txt`, 'utf8').split(/\r?\n/).filter(Boolean) })
-  const tag = (n: string) => `talk-${theme}-${n}`
-  const view = async (over: Parameters<typeof talkWindowView>[0], name: string, wait = 400) => {
-    send(w, { type: 'talkView', view: talkWindowView(over) })
-    await sleep(wait)
-    await shot(w, tag(name))
-  }
-  // The café talk, at its last line.
-  await view({}, 'talk', 600)
-  // The duck thinking of an answer, the line just said being checked.
-  const asked: typeof CAFE = [...CAFE, { id: 8, who: 'me', text: 'Not really, it is my first time here.', checking: true }]
-  await view({ talk: { status: 'thinking', topic: 'cafe', turns: asked } }, 'thinking')
-  // Listening: the words heard so far in the dashed line, the wave.
-  heard = 'I would like to try the cheesecake too, if you still have it'
-  log.push(`talk mic: ${await click(w, '.mic')}`)
-  await sleep(1800)
-  await shot(w, tag('listening'))
-  await esc(w)
-  await sleep(300)
-  // A long talk scrolled up: a new line shows the ↓.
-  const long = [...CAFE, ...CAFE.map(t => ({ ...t, id: t.id + 7 })), ...CAFE.map(t => ({ ...t, id: t.id + 14 }))]
-  await view({ talk: { status: 'idle', topic: 'cafe', turns: long } }, 'long')
-  await js(w, `document.querySelector('.feed').scrollTo(0, 0), 'ok'`)
-  await sleep(200)
-  await view({ talk: { status: 'idle', topic: 'cafe', turns: [...long, { id: 22, who: 'duck', text: 'And one more thing: we close at nine tonight.' }] } }, 'scrolled')
-  // A new talk: the topics; pinned on top.
-  await view({ talk: { status: 'idle', topic: 'free', turns: [] }, onTop: true }, 'empty')
-  // No speech engine yet: typing only.
-  await view({ talk: { status: 'idle', topic: 'free', turns: [] }, engine: 'absent' }, 'no-engine')
-  // A computer whose graphics card cannot hold the model: no talk offered.
-  await view({ talk: { status: 'idle', topic: 'free', turns: [] }, needsCard: true }, 'needs-card')
-  // The model on its way.
-  await view({ talk: { status: 'idle', topic: 'free', turns: [] }, model: { name: 'Accurate', full: 'Gemma 4 E4B', status: 'downloading', progress: 0.37, size: 5155 } }, 'downloading')
-  // The history over a narrow talk: the clock in the bar opens it; Esc closes it.
-  await view({}, 'talk-again', 300)
-  log.push(`talk history: ${await click(w, '.bar > .ib:first-child')}`)
-  await sleep(300)
-  log.push(`talk history open: ${await js(w, `document.querySelector('.talk').classList.contains('history-open')`)}`)
-  await shot(w, tag('history'))
-  // Clear all asks once more.
-  log.push(`talk clear: ${await click(w, '.hclear')}`)
-  await sleep(200)
-  await shot(w, tag('history-sure'))
-  await esc(w)
-  await sleep(300)
-  log.push(`talk history after esc: ${await js(w, `document.querySelector('.talk').classList.contains('history-open')`)}`)
-  // A wide window: the history beside the talk; maximized: the talk in its column.
-  w.setSize(980, 680)
-  await sleep(500)
-  await view({}, 'wide', 400)
-  w.setSize(1400, 860)
-  await sleep(500)
-  await view({ maximized: true }, 'maximized', 400)
-  log.push(`talk hide history: ${await click(w, '.bar > .ib:first-child')}`)
-  await sleep(300)
-  await shot(w, tag('maximized-alone'))
-  // Back as it was for the next run: the history beside a wide talk.
-  await click(w, '.bar > .ib:first-child')
-  heard = 'Привет, это проверка диктовки: бейдж показывает фразу целиком, пока её слышит движок'
-  w.destroy()
-}
-
 async function badgeShots(theme: 'dark' | 'light'): Promise<void> {
   nativeTheme.themeSource = theme
   // A slate desktop behind the see-through window: the pill's round corners show against it, with no square behind them.
@@ -681,7 +582,7 @@ app.whenReady().then(async () => {
   try {
     await cardShots('dark')
     await cardShots('light')
-    // SHOTS=card: the card alone; SHOTS=notes: the Notes page; SHOTS=tray: the tray panel; SHOTS=menu: the menu on one key; SHOTS=daily: the card, the tray panel, the menu, the badge, the talk window and the setup.
+    // SHOTS=card: the card alone; SHOTS=notes: the Notes page; SHOTS=tray: the tray panel; SHOTS=menu: the menu on one key; SHOTS=daily: the card, the tray panel, the menu, the badge and the setup.
     if (process.env.SHOTS === 'tray') {
       await trayShots('dark')
       await trayShots('light')
@@ -701,8 +602,6 @@ app.whenReady().then(async () => {
       await trayShots('light')
       await menuShots('dark')
       await badgeShots('dark')
-      await talkShots('dark')
-      await talkShots('light')
     } else if (process.env.SHOTS !== 'card') {
       await appShots('dark')
       await appShots('light')
@@ -716,8 +615,6 @@ app.whenReady().then(async () => {
       await menuShots('light')
       await badgeShots('dark')
       await badgeShots('light')
-      await talkShots('dark')
-      await talkShots('light')
     }
   } catch (error) {
     log.push(`ERROR ${error instanceof Error ? error.stack ?? error.message : String(error)}`)

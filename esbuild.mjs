@@ -100,8 +100,6 @@ const menuWindow = { ...card, entryPoints: ['src/webview/menu.ts'], outfile: 'me
 const barWindow = { ...card, entryPoints: ['src/webview/bar.ts'], outfile: 'media/bar.js' }
 /** The call recording's panel: records the computer's sound and the microphone. */
 const captureWindow = { ...card, entryPoints: ['src/webview/capture.ts'], outfile: 'media/capture.js' }
-/** The talk window: the talk with the duck. */
-const talkWindow = { ...card, entryPoints: ['src/webview/talk.ts'], outfile: 'media/talk.js' }
 /** The calls window: every recording, its transcript, notes and summary. */
 const callsWindow = { ...card, entryPoints: ['src/webview/calls.ts'], outfile: 'media/calls.js' }
 /** The panel at the top of the screen. */
@@ -111,7 +109,7 @@ const edgePanel = { ...card, entryPoints: ['src/webview/edge.ts'], outfile: 'med
 const topLook = { ...card, entryPoints: ['src/webview/top.ts'], outfile: 'media/top.js' }
 const pcmWorklet = { ...card, entryPoints: ['src/webview/pcm-worklet.ts'], outfile: 'media/pcm-worklet.js' }
 
-const all = [main, preload, voice, translator, keyboard, keyboardMac, field, card, appWindow, trayPanel, dictation, menuWindow, barWindow, talkWindow, callsWindow, edgePanel, topLook, captureWindow, pcmWorklet]
+const all = [main, preload, voice, translator, keyboard, keyboardMac, field, card, appWindow, trayPanel, dictation, menuWindow, barWindow, callsWindow, edgePanel, topLook, captureWindow, pcmWorklet]
 if (watch) {
   const contexts = await Promise.all(all.map(o => context(o)))
   await Promise.all(contexts.map(c => c.watch()))

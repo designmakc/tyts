@@ -862,8 +862,6 @@ export const en = {
   'models.slowHere': 'slow here',
   'models.here': 'here',
   'models.perSentence': '{time} per sentence',
-  'models.perCheck': '{time} per text checked',
-  'models.perAnswer': '{time} per answer',
   'models.aboutAccurate': 'Understands the whole sentence and catches nearly every mistake',
   'models.aboutMost': 'The best wording, a little more careful, and slower',
   'models.failedRetry': 'the download failed; Try again downloads it again',

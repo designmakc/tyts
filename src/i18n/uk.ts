@@ -856,8 +856,6 @@ export const uk: Record<Key, Phrase> = {
   'models.slowHere': 'тут повільно',
   'models.here': 'тут',
   'models.perSentence': '{time} на речення',
-  'models.perCheck': '{time} на перевірку тексту',
-  'models.perAnswer': '{time} на відповідь',
   'models.aboutAccurate': 'Розуміє речення цілком і помічає майже кожну помилку',
   'models.aboutMost': 'Найкраще формулювання, трохи уважніше, але повільніше',
   'models.failedRetry': 'завантаження не вдалося; «Спробувати ще раз» завантажить знову',

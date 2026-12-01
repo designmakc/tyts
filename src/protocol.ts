@@ -234,11 +234,10 @@ export type AppView = {
   models: Record<LlmModel, TranslatorState>
   /**
    * Seconds a local model takes here, each once measured a few times: a
-   * sentence translated, a text checked, the duck's answer in Talk, and
-   * loading the model after it was let go; `card`: the MB of the graphics
-   * card it holds while loaded.
+   * sentence translated, and loading the model after it was let go;
+   * `card`: the MB of the graphics card it holds while loaded.
    */
-  modelSpeed: Partial<Record<LlmModel, { sentence?: number; text?: number; reply?: number; start?: number; card?: number }>>
+  modelSpeed: Partial<Record<LlmModel, { sentence?: number; start?: number; card?: number }>>
   /** The local model loaded now, and whether on the graphics card (Models › This computer says what Tyts holds right now). */
   llmLoaded?: { model: LlmModel; onCard: boolean }
   /** What Tyts keeps on this computer, measured once the Storage page was opened. */

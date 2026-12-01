@@ -31,7 +31,7 @@ for (const p of mine) console.log(`  ${String(mb(p.PrivateMemorySize64)).padStar
 console.log(`  ${String(mb(mine.reduce((n, p) => n + p.PrivateMemorySize64, 0))).padStart(6)} MB  together`)
 
 const onCard = []
-if (mine.some(p => /llama-server/i.test(p.Name))) onCard.push('llama.cpp\'s server is running (Translate / Check my English)')
+if (mine.some(p => /llama-server/i.test(p.Name))) onCard.push('llama.cpp\'s server is running (Translate)')
 
 // The engine's models, asked as Tyts asks: its proof of the key first, the key only once it is right.
 let token = ''

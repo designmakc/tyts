@@ -505,17 +505,6 @@ span.t.speaking:hover {
   text-underline-offset: 4px;
 }
 
-/* The word whose card is open. */
-::highlight(tutor-hover) {
-  background-color: color-mix(in srgb, var(--accent) 26%, transparent);
-}
-
-/* A word outside the most common 3000: a hint of what to click. */
-::highlight(rare-word) {
-  text-decoration: underline dotted var(--muted) 1.5px;
-  text-underline-offset: 4px;
-}
-
 /* Each paragraph's ▶, in the margin, never on the words. */
 .para-play {
   position: absolute;
@@ -698,101 +687,6 @@ body.no-translation .msg > .half-bar {
 .list > .card-foot {
   margin: 0 -18px 0 -14px;
   padding-left: calc(14px + var(--gutter));
-}
-
-/* ------------------------------------------------------------ the word card */
-
-/* A click on a word: its meanings above it, over lines already read. */
-.word-card {
-  position: fixed;
-  z-index: 45;
-  padding: 8px 8px 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--raised);
-  box-shadow: var(--shadow);
-  color: var(--text);
-  font-size: 13.5px;
-  line-height: 1.45;
-  pointer-events: none;
-}
-
-/* Opened by a click, the card takes clicks itself: say the word, keep it. */
-.word-card.clicked {
-  pointer-events: auto;
-}
-
-.wc-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 8px;
-  min-height: 28px;
-}
-
-.wc-word {
-  color: var(--strong);
-  font-size: 15px;
-  font-weight: 650;
-  cursor: default;
-}
-
-.wc-ipa {
-  color: var(--muted);
-  font: 400 var(--t-caption) / 1 var(--mono);
-}
-
-/* "from constraints": on its own line under the word. */
-.wc-form {
-  order: 10;
-  flex-basis: 100%;
-  margin: -2px 0 3px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.wc-head .icon-btn {
-  width: 28px;
-  height: 28px;
-}
-
-.wc-head .icon-btn[aria-pressed='true'] {
-  color: var(--accent-text);
-}
-
-.wc-sense {
-  margin-top: 3px;
-  overflow-wrap: anywhere;
-}
-
-.wc-pos {
-  margin-right: 2px;
-  color: var(--muted);
-  font-size: 12px;
-  font-style: italic;
-}
-
-.wc-note {
-  color: var(--muted);
-}
-
-/* Download, under the line that says the dictionary is not here: a link, as the card's others. */
-.wc-get {
-  display: block;
-  margin-top: 6px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent-text);
-  cursor: pointer;
-}
-
-.wc-also {
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border-soft);
-  color: var(--strong);
-  font-weight: 600;
 }
 
 /* ------------------------------------------------------------ the translator */
@@ -989,11 +883,6 @@ body.maximized .text-field {
   user-select: text;
 }
 
-/* Check my English writes the person's own text corrected, not a translation: full tone. */
-.text-out.check-out {
-  color: var(--strong);
-}
-
 .text-out p {
   margin: 0 0 6px;
 }
@@ -1038,57 +927,9 @@ span.t > .w {
   white-space: pre-wrap;
 }
 
-/* The last translation (or check), while a newer one comes. */
-.text-out.stale,
-.check-note.stale,
-.check-clean.stale {
+/* The last translation, while a newer one comes. */
+.text-out.stale {
   opacity: 0.5;
-}
-
-/* An empty field says what goes in it (Check my English). */
-.text-field:empty::before {
-  content: attr(data-placeholder);
-  color: var(--muted);
-  pointer-events: none;
-}
-
-/* Check my English: the person's words struck out in red, the right ones in
-   bold green after them, as the VS Code tutor marks them; then the main
-   mistake, one line in the person's own language. */
-.check-out {
-  white-space: pre-wrap;
-}
-
-.check-out del {
-  color: var(--red);
-  text-decoration: line-through;
-  text-decoration-color: color-mix(in srgb, var(--red) 75%, transparent);
-}
-
-.check-out ins {
-  color: var(--green);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.text-result > .check-note {
-  margin-top: 10px;
-  color: var(--text);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.check-clean {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--green);
-  font-weight: 600;
-}
-
-.text-result > .status-line + .check-out,
-.text-result > .status-line + .check-clean {
-  margin-top: 8px;
 }
 
 .text-result .half-bar {

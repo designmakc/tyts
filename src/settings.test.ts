@@ -119,7 +119,7 @@ describe('normalize', () => {
     })
     expect(normalize({ translateKey: ' LeftShift*2 ' }).translateKey).toBe('LeftShift*2')
     // An older file's keys of what Tyts no longer does (Check my English, practice, Talk) are dropped.
-    expect(Object.keys(normalize({ checkKey: ' RightControl*2 ', practiceKey: 'Control+Alt+P', talkKey: 'F9', talkAbout: 'me', wordHint: 'hover' }))).toEqual(Object.keys(DEFAULTS))
+    expect(Object.keys(normalize({ checkKey: ' RightControl*2 ', practiceKey: 'Control+Alt+P', talkKey: 'F9', talkAbout: 'me', wordHint: 'hover' })).sort()).toEqual(Object.keys(DEFAULTS).sort())
   })
 
   test('programs: the old list of programs left out of fixing becomes rules; a rule keeps known parts and a layout id only', () => {

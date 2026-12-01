@@ -64,8 +64,6 @@ export type DictationOptions = {
   corrections: () => readonly Correction[]
   /** A phrase is starting: the model loads while it is spoken. */
   warm: () => void
-  /** Practice: a phrase spoken in English, shown checked (Check my English) instead of typed. */
-  check: (text: string) => void
   /** The languages the person uses (their own, English, the others they named): a phrase is taken as one of them, never another. */
   expected: () => string[]
   /** The language of a text by its letters and words (translate.ts), when Whisper was unsure. */
@@ -297,23 +295,17 @@ export class Dictation {
     await this.typeHeard(mode, r.data.text, r.data.language, r.data.sure ?? 1)
   }
 
-  /** The languages a phrase may be in: the person's, or English alone for practice (so a mistake is not heard as another language). */
+  /** The languages a phrase may be in: the person's. */
   private expected(mode: DictationMode): string[] {
-    return mode === 'check' ? ['en'] : this.o.expected().slice(0, MOST_EXPECTED)
+    return this.o.expected().slice(0, MOST_EXPECTED)
   }
 
-  /** A recognized phrase typed where the cursor is; in English first for the English key; checked in the card for practice. */
+  /** A recognized phrase typed where the cursor is; in English first for the English key. */
   private async typeHeard(mode: DictationMode, heard: string, language: string, sure: number): Promise<void> {
     if (this.state !== 'working') return
     let text = heard.trim()
     let note: string | undefined
     if (!text) return this.fail('Nothing was heard')
-    if (mode === 'check') {
-      this.badge?.hide()
-      this.over()
-      return this.o.check(text)
-    }
-    // Practice is left as said: a fix there would hide the person's own mistake.
     text = applyCorrections(text, this.o.corrections())
     try {
       // Whisper unsure, or a model that does not say (Parakeet): the language by the text's letters and words.

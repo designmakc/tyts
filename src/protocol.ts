@@ -4,7 +4,6 @@ import type { NoteScope, Passage, Turn } from './ask'
 import type { DictationEntry } from './dictationlog'
 import type { DeviceProfile } from './hardware'
 import type { WordTime } from './kokoro'
-import type { Gloss } from './lemma'
 import type { NaturalState } from './natural'
 import type { EdgeStyle, LlmModel, Settings, TranslationLevel } from './settings'
 import type { AccessId, AccessRow } from './access'
@@ -13,30 +12,21 @@ import type { TopMode, TopRow } from './toplook'
 import type { SpeechPackState, SpeechPart } from './speechpack'
 import type { Choice, Feature, FeaturePlan, SpeechPlan } from './speechplan'
 import type { SpeechHealth, SpeechResult, SpeechServiceState } from './speechservice'
-import type { TalkState, TalkTurn } from './talk'
-import type { TalkRecord, TalkSummary } from './talks'
 import type { TranslationEntry } from './translationlog'
 import type { Clip } from './cliphistory'
 import type { TranslatorState } from './translator'
-import type { MistakeEntry } from './mistakes'
 import type { Learned } from './typist'
-import type { DiffPart } from './worddiff'
-import type { SavedWord } from './words'
 
-/** The word dictionary for the person's language: here, none for the language, coming, failed, or not downloaded yet. */
-export type DictionaryStatus = 'ready' | 'none' | 'downloading' | 'failed' | 'absent'
-
-export type { Choice, DeviceProfile, DictationEntry, DiffPart, Feature, FeaturePlan, Gloss, MistakeEntry, NaturalState, SavedWord, Settings, SpeechHealth, SpeechPackState, SpeechPart, SpeechPlan, SpeechResult, TalkRecord, TalkSummary, TalkTurn, WordTime }
+export type { Choice, DeviceProfile, DictationEntry, Feature, FeaturePlan, NaturalState, Settings, SpeechHealth, SpeechPackState, SpeechPart, SpeechPlan, SpeechResult, WordTime }
 
 /**
  * What the card is for, and where the text came from. To listen to it, in
  * English with its translation under it: `selection` (copied or selected in
  * any program), `screenshot` (read from a snipped piece of the screen). To
  * translate it, shown as it is with its translation, From and To, like
- * DeepL: `translate` (selected), `text` (read from the screen). To check the
- * person's own English, its mistakes marked and set right: `check`.
+ * DeepL: `translate` (selected), `text` (read from the screen).
  */
-export type CardKind = 'selection' | 'screenshot' | 'translate' | 'text' | 'check' | 'explain' | 'rewrite'
+export type CardKind = 'selection' | 'screenshot' | 'translate' | 'text' | 'explain' | 'rewrite'
 
 /** The translation under a text shown as it is (a `translate` or `text` card), asked for with `translateText`. */
 export type TextResult =
@@ -58,20 +48,6 @@ export type TextResult =
 
 /** What kept the local model too slow just now, so Fast translated instead (modelbusy.ts): the graphics card or the processor taken by another program. */
 export type BusyPart = 'card' | 'processor'
-
-/** Check my English's answer under the person's text (a `check` card), asked for with `checkText`. */
-export type CheckResult =
-  | { status: 'none' }
-  | { status: 'checking' }
-  /** The checker's model is downloading, once. */
-  | { status: 'downloading'; progress: number; size: number }
-  /**
-   * `text`: the text checked; `corrected`: it set right (Copy, Paste; the
-   * same text when it was right); `parts`: what changed, word by word
-   * (worddiff.ts); `note`: the main mistake in the person's language, or "".
-   */
-  | { status: 'ready'; text: string; corrected: string; parts: DiffPart[]; note: string }
-  | { status: 'failed'; message: string }
 
 /** The card's lower half: the translation, or what keeps it. */
 export type TranslationState =
@@ -99,8 +75,6 @@ export type CardState =
    */
   /** `mine`: the languages the person uses, put first in From and To. */
   | { status: 'text'; text: string; from: string; to: string; languages: string[]; mine?: string[]; result: TextResult; canPaste?: boolean }
-  /** Check my English: the person's text as it is (editable) and what the checker (`model`, its level's name: Accurate) says of it; `canPaste` as a text's. */
-  | { status: 'check'; text: string; result: CheckResult; model: string; canPaste?: boolean }
   /** Rewrite… (rewrite.ts): the selection, and Explain's answer or a rewrite with no window to paste into; `answer` empty while the model works, `failed` when it says why there is none. */
   | { status: 'explain'; text: string; answer: string; failed?: boolean }
   /** The snipped piece of the screen holds no text. */
@@ -130,26 +104,20 @@ export type CardView = {
   via?: string
 }
 
-/** When the word card shows: while Shift is held over a word, on any hover, or never. */
-export type WordHintMode = 'shift' | 'hover' | 'off'
-
-export type ViewConfig = { voice: string; rate: number; wordHint: WordHintMode; rareWords: boolean; oneAtATime: boolean }
+export type ViewConfig = { voice: string; rate: number; oneAtATime: boolean }
 
 /**
  * The app window's places: Home (always first), the five action pages, the person's lists, Settings, Models,
- * Disk space, About; 'checkModel' is Models › Check and talk. The names before 2026-11-04 still come (a second
- * start, an older page): 'talk' and 'check' open English, 'listen' and 'screen' Translate, 'dictate' Voice typing,
+ * Disk space, About; 'checkModel' is Models › the local model. The names before 2026-11-04 still come (a second
+ * start, an older page): 'listen' and 'screen' Translate, 'dictate' Voice typing,
  * 'transcribe' Recordings and meetings, 'keyboard' Keyboard layout, 'howto' Home.
  */
 export type AppTab =
   | 'home'
   | 'translate'
-  | 'english'
   | 'voice'
   | 'recordings'
   | 'layout'
-  | 'words'
-  | 'mistakes'
   | 'transcripts'
   | 'vocabulary'
   | 'kept'
@@ -159,9 +127,7 @@ export type AppTab =
   | 'storage'
   | 'about'
   | 'report'
-  | 'talk'
   | 'listen'
-  | 'check'
   | 'screen'
   | 'dictate'
   | 'transcribe'
@@ -209,43 +175,8 @@ export type SpeechView = {
   /** The speed test: offered now (the person has not agreed, and something is still unmeasured), agreed once, models it would measure. */
   test: { offer: boolean; agreed: boolean; runs: number }
   /** The dictation keys are registered (false: another program holds one). */
-  keysOk: { dictate: boolean; note: boolean; english: boolean; again: boolean; practice: boolean; talk: boolean; meeting: boolean; shot: boolean }
+  keysOk: { dictate: boolean; note: boolean; english: boolean; again: boolean; meeting: boolean; shot: boolean }
 }
-
-/**
- * What the talk window draws (webview/talk.ts): the talk (talk.ts), the
- * settings it reads, and what stands in its way. `engine`: the speech engine
- * that hears the person; `model`: the local model that checks and answers,
- * named; `needsCard`: this computer's graphics card cannot hold Accurate
- * whole, so no talk is offered; `slow`: the model picked runs partly on the
- * card or on the processor here; `busy`: another program holds the card or
- * the processor now; `keyTaken`: the Talk key could not be registered;
- * `talks`: the history panel's list; `maximized`: the window fills the screen.
- */
-export type TalkWindowView = {
-  talk: TalkState
-  talks: TalksView
-  maximized: boolean
-  talkKey: string
-  talkAloud: boolean
-  onTop: boolean
-  voice: string
-  rate: number
-  wordHint: Settings['wordHint']
-  rareWords: boolean
-  native: string
-  natural: NaturalState['status']
-  engine: 'absent' | 'starting' | 'ready'
-  /** `full`: the model's own name ("Gemma 4 E4B"), for the bar's tooltip. */
-  model: { name: string; full: string } & TranslatorState
-  needsCard: boolean
-  slow: boolean
-  busy?: BusyPart
-  keyTaken: boolean
-}
-
-/** The talks (talks.ts): the one going on and those put away, newest first, for the talk window's history. */
-export type TalksView = { current?: TalkSummary; past: TalkSummary[] }
 
 /** A call recording (capture.ts): getting the sound, recording, paused, being saved, or none. */
 export type CallState = 'idle' | 'starting' | 'recording' | 'paused' | 'stopping'
@@ -264,9 +195,8 @@ export type AppView = {
   hostVoices: HostVoice[]
   /** The languages a person may name as their own: English name and own name. */
   languages: { name: string; native: string }[]
-  words: SavedWord[]
   /** Each shortcut is registered (false: another program holds it). */
-  keysOk: { snip: boolean; select: boolean; translate: boolean; text: boolean; inPlace: boolean; check: boolean; type: boolean; typeCheck: boolean; pause: boolean; window: boolean }
+  keysOk: { snip: boolean; select: boolean; translate: boolean; text: boolean; inPlace: boolean; type: boolean; pause: boolean; window: boolean }
   /** What Tyts learned from the person's typing (learning.ts): words fixed always, words of theirs. */
   learned: { alwaysFix: Learned[]; myWords: Learned[] }
   /** A program that runs as administrator was in front lately: its keys never reach Tyts. */
@@ -311,12 +241,6 @@ export type AppView = {
   modelSpeed: Partial<Record<LlmModel, { sentence?: number; text?: number; reply?: number; start?: number; card?: number }>>
   /** The local model loaded now, and whether on the graphics card (Models › This computer says what Tyts holds right now). */
   llmLoaded?: { model: LlmModel; onCard: boolean }
-  /** The word dictionary for the person's language. */
-  dictionary: { status: DictionaryStatus }
-  /** The mistakes checked texts had, newest first (mistakes.ts). */
-  mistakes: MistakeEntry[]
-  /** The talk going on, for the Talk page's line. */
-  talk?: TalkSummary
   /** What Tyts keeps on this computer, measured once the Storage page was opened. */
   storage?: StorageView
 }
@@ -326,7 +250,7 @@ export type AppView = {
  * two language models and an older Tyts's, llama.cpp's builds, each speech model, the speech engine's program and its
  * graphics card's and speakers' parts, the person's own things.
  */
-export type StorageId = 'fast' | 'dict' | 'voice' | 'accurate' | 'most' | 'unused' | 'llama' | 'speechModel' | 'speech' | 'gpu' | 'speakers' | 'speakersOld' | 'yours' | 'transcripts'
+export type StorageId = 'fast' | 'voice' | 'accurate' | 'most' | 'unused' | 'llama' | 'speechModel' | 'speech' | 'gpu' | 'speakers' | 'speakersOld' | 'yours' | 'transcripts'
 /**
  * Its place, its bytes, and how many of them are files linked from elsewhere too (a developer's uv cache), which a removal does not free.
  * `item`: the language's code (fast, dict), the speech model's name, the build (llama: vulkan, cuda). `users`: the actions it serves now;
@@ -340,7 +264,7 @@ export type Refused = { id: StorageId; item?: string; why: string }
 /** What the tray's panel shows, sent whole whenever any of it changes. */
 export type TrayView = {
   /** The keys of its commands, hotkey.ts notation ("Control+C*2" for Ctrl+C twice); empty when there is none. */
-  keys: { listenCopied: string; typeToTranslate: string; checkEnglish: string; talk: string; snipListen: string; snipTranslate: string; switch: string; call: string }
+  keys: { listenCopied: string; typeToTranslate: string; snipListen: string; snipTranslate: string; switch: string; call: string }
   /** The quick settings' switches: fixing as one types, the switch key, the badge, the layout in the tray's icon, Tyts paused. */
   autoFix: boolean
   switchOn: boolean
@@ -394,14 +318,7 @@ export type EdgeView = {
 export type EdgeAct = { act: 'dictate' } | { act: 'again' } | { act: 'shot' } | { act: 'paste'; at: string } | { act: 'openCall'; id: string } | { act: 'setup' }
 
 /** What the tray's panel can do; each puts the panel away first. */
-export type TrayCommand = 'listenCopied' | 'translateCopied' | 'typeToTranslate' | 'checkEnglish' | 'talk' | 'listenScreen' | 'translateScreen' | 'note' | 'call' | 'transcripts' | 'transcribe' | 'vocabulary' | 'kept' | 'settings' | 'report' | 'open' | 'quit' | 'awake'
-
-/**
- * Why a word has no meanings: no dictionary exists for the person's language,
- * it is being downloaded, the download failed or is turned off, or the word
- * is not in it.
- */
-export type GlossMissing = 'not-english' | 'no-dictionary' | 'downloading' | 'download-failed' | 'download-off' | 'not-found'
+export type TrayCommand = 'listenCopied' | 'translateCopied' | 'typeToTranslate' | 'listenScreen' | 'translateScreen' | 'note' | 'call' | 'transcripts' | 'transcribe' | 'vocabulary' | 'kept' | 'settings' | 'report' | 'open' | 'quit' | 'awake'
 
 export type ToView =
   /** `maximized`: the card fills the screen's work area (and stays, pinned, until closed or restored). */
@@ -411,15 +328,6 @@ export type ToView =
   | { type: 'progress'; id: number; pos: number; len: number }
   | { type: 'speakDone'; id: number }
   | { type: 'stop' }
-  | { type: 'gloss'; word: string; gloss?: Gloss; missing?: GlossMissing; saved?: boolean }
-  /** The word's pronunciation, from the natural voice's phonemizer, once that voice is here. */
-  | { type: 'ipa'; word: string; ipa: string }
-  /** The word went into the notebook, or left it. */
-  | { type: 'saved'; word: string; saved: boolean }
-  /** The 3000 most common English words, for the dotted line under the others. */
-  | { type: 'common'; words: string[] }
-  /** A dictionary finished downloading: words asked while it ran can be asked again. */
-  | { type: 'dictReady' }
   /** The app window's whole state. */
   | { type: 'app'; view: AppView }
   /** Show this tab of the app window (the tray's "About Tyts…"). */
@@ -434,10 +342,6 @@ export type ToView =
   | { type: 'openTranscript'; id: string }
   /** A report was made at `file` for the person to attach, or could not be. */
   | { type: 'reported'; file?: string; error?: string }
-  /** The Talk key, pressed anywhere: the talk window listens, sends what was said, or stops the duck and listens; `hidden`: the window was closed or minimized, the microphone and the voice stop. */
-  | { type: 'talk'; command: 'toggle' | 'hidden' }
-  /** The talk window's snapshot. */
-  | { type: 'talkView'; view: TalkWindowView }
   /**
    * The dictation badge: record, then stop (and type it, or keep it as a note), or throw away.
    * `session`: the engine's dictation heard while spoken (engine/stream.py), when the engine has them;
@@ -468,8 +372,8 @@ export type ToView =
   | { type: 'naturalAudio'; id: number; index: number; samples: Float32Array; words: WordTime[] }
   | { type: 'naturalFailed'; id: number; message: string }
 
-/** What a dictated phrase becomes: typed where the cursor is, typed in English, a note in the knowledge base, or English checked in the card (practice). */
-export type DictationMode = 'type' | 'english' | 'note' | 'check'
+/** What a dictated phrase becomes: typed where the cursor is, typed in English, or a note in the knowledge base. */
+export type DictationMode = 'type' | 'english' | 'note'
 
 /** The menu on one key: its groups of items by letter and name, the one lit, and the one just picked (-1 for none); both count through all the groups. */
 export type MenuView = { groups: { letter: string; label: string }[][]; lit: number; fired: number; foot?: string }
@@ -478,7 +382,6 @@ export type MenuView = { groups: { letter: string; label: string }[][]; lit: num
 export type BarView = { phase: 'dot' | 'pill' | 'list'; row: { id: string; label: string }[]; more: string; list: { id: string; label: string }[][]; listAbove: boolean; n: number }
 
 export type ToHost =
-  | { type: 'lookup'; word: string }
   | { type: 'ready' }
   | { type: 'speak'; id: number; items: string[]; lang: string; separator: string }
   /** Reads `items` in a natural voice; `naturalAt` says which of them started playing, so the next ones get made. */
@@ -505,47 +408,20 @@ export type ToHost =
   | { type: 'waitForModel'; id: number }
   /** Translate a text card's text (as it stands, maybe edited) from one language into another, by codes. */
   | { type: 'translateText'; id: number; text: string; from: string; to: string }
-  /** Check a check card's English (as it stands, maybe edited). */
-  | { type: 'checkText'; id: number; text: string }
   | { type: 'copyText'; text: string }
-  /** Paste a translation (or a checked text set right) over the selection it was made from, in the window it was selected in. */
+  /** Paste a translation over the selection it was made from, in the window it was selected in. */
   | { type: 'pasteText'; id: number; text: string }
-  /** Put a word into the notebook, with the sentence it was met in, or take it out. */
-  | { type: 'saveWord'; word: string; sentence: string }
-  | { type: 'unsaveWord'; word: string }
   // The app window.
   | { type: 'appReady' }
   | { type: 'saveSettings'; patch: Partial<Settings> }
-  | { type: 'removeWord'; id: number }
-  /** Save the notebook as a file for Anki, or copy it as text. */
-  | { type: 'exportWords' }
-  | { type: 'copyWords' }
   /** Open one of the About tab's links in the browser. */
   | { type: 'openLink'; url: string }
   /** The app window's own buttons: it has no Windows frame. Close hides it, as Tyts lives in the tray. */
   | { type: 'window'; action: 'minimize' | 'maximize' | 'close' }
   /** A key field waits for a key, or no longer: the keyboard thread reads the keys first (Ctrl+Esc, Shift+Caps Lock, Alt) and sends them as `keyEvent`. */
   | { type: 'recordKeys'; on: boolean }
-  /** The Transcribe page's microphone recording (or Talk's listening) began or ended: the tray shows it. */
+  /** The Transcribe page's microphone recording began or ended: the tray shows it. */
   | { type: 'micRecording'; on: boolean }
-  /** Talk (talk.ts), from the talk window: a new talk on a topic, a line said or typed, the duck's answer under way dropped, New talk; `talkListen`: it began listening, so the model loads meanwhile. */
-  | { type: 'talkStart'; topic: string }
-  | { type: 'talkSay'; text: string }
-  | { type: 'talkInterrupt' }
-  | { type: 'talkClear' }
-  | { type: 'talkListen' }
-  /**
-   * The talk window's page is ready for its snapshot; its pin; its bar's buttons: closed, maximized or put back, its settings (the app
-   * window's Talk page) or its model (Models › Check my English) asked for; from its history, a talk put away continued or removed, every one forgotten.
-   */
-  | { type: 'talkReady' }
-  | { type: 'talkPin'; on: boolean }
-  | { type: 'talkWindow'; action: 'close' | 'maximize' | 'settings' | 'model' }
-  | { type: 'talkContinue'; id: string }
-  | { type: 'talkDelete'; id: string }
-  | { type: 'talksClear' }
-  /** From the app window's Talk page: open the talk window. */
-  | { type: 'talkOpen' }
   // The menu on one key (menuwindow.ts): its page is ready; its content is this tall, in CSS pixels; the pointer is on an item, or clicked one (counted through all the groups).
   | { type: 'menuReady' }
   | { type: 'menuHeight'; px: number }
@@ -576,10 +452,6 @@ export type ToHost =
   | { type: 'translationLevel'; level: TranslationLevel }
   /** The one model picked on the Check page (translation too, when it is not Fast): saved and downloaded. */
   | { type: 'useModel'; model: LlmModel }
-  /** Forget one kept mistake (by its time), or all of them. */
-  | { type: 'forgetMistake'; at: string }
-  | { type: 'clearMistakes' }
-  | { type: 'prepareDictionary' }
   /** Run the speed test (the person agreed), or not now. */
   | { type: 'testSpeech' }
   | { type: 'declineSpeechTest' }

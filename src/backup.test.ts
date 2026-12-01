@@ -4,12 +4,9 @@ import { backupSummary, makeBackup, readBackup } from './backup'
 
 describe('backup', () => {
   const parts = {
-    words: [{ id: 1, word: 'went', base: 'go' }],
-    mistakes: [{ at: '2026-10-30T10:00:00.000Z', text: 'He go.', corrected: 'He goes.', note: '' }],
     learned: { fixedOnce: [], alwaysFix: [{ word: 'ghbdtn', lang: 'ru' }], myWords: [{ word: 'Tyts', lang: 'en' }] },
     translations: [],
     dictation: [{ at: '2026-10-30T10:00:00.000Z', mode: 'type', text: 'Привет' }],
-    talks: [{ id: 'a1', topic: 'cafe', started: '2026-11-01T10:00:00.000Z', ended: '2026-11-01T10:05:00.000Z', turns: [] }],
   }
 
   it('reads back what it wrote, and says what it holds', () => {
@@ -17,7 +14,7 @@ describe('backup', () => {
     expect(file).toMatchObject({ kind: 'tyts-backup', version: '0.10.2', exported: '2026-10-30T12:00:00.000Z' })
     const read = readBackup(file)
     expect(read).toEqual({ settings: { theme: 'dark' }, ...parts })
-    expect(backupSummary(read)).toBe('settings, 1 word, 1 mistake, 2 learned words, 1 dictated phrase, 1 talk')
+    expect(backupSummary(read)).toBe('settings, 2 learned words, 1 dictated phrase')
   })
 
   it('takes a settings file from before backups as the settings alone', () => {
@@ -29,6 +26,6 @@ describe('backup', () => {
   it('refuses a file with no settings, and skips parts that are not lists', () => {
     expect(() => readBackup([1, 2])).toThrow('it holds no settings')
     expect(() => readBackup('text')).toThrow('it holds no settings')
-    expect(readBackup({ kind: 'tyts-backup', settings: [], words: 'many' })).toMatchObject({ settings: {}, words: [] })
+    expect(readBackup({ kind: 'tyts-backup', settings: [], dictation: 'many' })).toMatchObject({ settings: {}, dictation: [] })
   })
 })

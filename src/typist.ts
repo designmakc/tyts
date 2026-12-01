@@ -58,15 +58,11 @@ export type KeyAction =
   | 'translate'
   | 'text'
   | 'inPlace'
-  | 'check'
   | 'type'
-  | 'typeCheck'
   | 'dictate'
   | 'english'
   | 'note'
   | 'again'
-  | 'practice'
-  | 'talk'
   | 'meeting'
   | 'pause'
   | 'window'
@@ -123,7 +119,7 @@ export const UNLEARNED_APPS: ReadonlySet<string> = new Set([
 ])
 
 /** The keys that start and stop a dictation; the menu's starts one from its items. */
-const DICTATION_ACTIONS: ReadonlySet<KeyAction> = new Set(['dictate', 'english', 'note', 'practice', 'menu'])
+const DICTATION_ACTIONS: ReadonlySet<KeyAction> = new Set(['dictate', 'english', 'note', 'menu'])
 
 /** A word learned from the person's typing: as typed (lower case), and the language it goes into, or belongs to. */
 export type Learned = { word: string; lang: string }
@@ -225,7 +221,7 @@ export type KbdOut =
   /** A key of the main process's was pressed. */
   | { type: 'hotkey'; action: Exclude<KeyAction, 'switch' | 'fix' | 'layout'> }
   /** A dictation key (not a tap of a modifier) went up again: held to talk, its phrase finishes (holdtalk.ts). */
-  | { type: 'hotkeyUp'; action: 'dictate' | 'english' | 'practice' }
+  | { type: 'hotkeyUp'; action: 'dictate' | 'english' }
   /** Another program pressed keys by itself, for the first time since the thread started. */
   | { type: 'foreignKeys' }
   /** A key went down or up while a key field waits (`record`), as KeyboardEvent.code names it ('' for a key no hotkey names), at `at` (ms since 1970). */
@@ -461,7 +457,7 @@ export class Typist {
   private bar: { hwnd: bigint; rect?: Rect } | undefined
   private clickInBar = false
   /** A dictation key held down: its release is told (hold to talk). */
-  private holdKey: { vk: number; action: 'dictate' | 'english' | 'practice' } | undefined
+  private holdKey: { vk: number; action: 'dictate' | 'english' } | undefined
 
   constructor(private readonly env: TypistEnv) {}
 
@@ -894,7 +890,7 @@ export class Typist {
       if (key.layout) this.personSwitch(key.layout)
     } else if (action === 'fix') this.fixKey()
     else {
-      if ((action === 'dictate' || action === 'english' || action === 'practice') && key.spec.kind === 'key') this.holdKey = { vk: key.spec.vk, action }
+      if ((action === 'dictate' || action === 'english') && key.spec.kind === 'key') this.holdKey = { vk: key.spec.vk, action }
       this.env.send({ type: 'hotkey', action })
     }
   }
@@ -928,7 +924,7 @@ export class Typist {
       // ponytail: a chord with this modifier (Option+letter) starts a phrase too; held keys are the person's pick.
       const bound = this.config.hold ? this.keyOf('tap', vk) : undefined
       const action = bound?.action
-      if (bound && (action === 'dictate' || action === 'english' || action === 'practice') && this.allowed(bound)) {
+      if (bound && (action === 'dictate' || action === 'english') && this.allowed(bound)) {
         this.tap.held = true
         this.holdKey = { vk, action }
         this.env.send({ type: 'hotkey', action })

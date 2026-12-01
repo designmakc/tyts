@@ -138,7 +138,7 @@ export class SelectionBar {
     const win = this.win
     if (!win || win.isDestroyed() || !this.ready) return
     const label = (id: BarAction): string =>
-      id === 'notHere' ? t('bar.notHere', { app: this.o.program() || t('bar.thisProgram') }) : id === 'copy' || id === 'settings' || id === 'listen' || id === 'check' ? t(`bar.${id}`) : t(`menu.${id}`)
+      id === 'notHere' ? t('bar.notHere', { app: this.o.program() || t('bar.thisProgram') }) : id === 'copy' || id === 'settings' || id === 'listen' ? t(`bar.${id}`) : t(`menu.${id}`)
     const view: BarView = {
       phase: this.clock.phase,
       row: BAR_ROW.map(id => ({ id, label: label(id) })),

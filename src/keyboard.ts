@@ -57,7 +57,7 @@ export type KeyboardEvents = {
   /** A key Electron's shortcuts cannot hold, for selecting, snipping or a snip's text, was pressed. */
   hotkey(action: MainAction): void
   /** A dictation key went up again (hold to talk). */
-  hotkeyUp(action: 'dictate' | 'english' | 'practice'): void
+  hotkeyUp(action: 'dictate' | 'english'): void
   /** The program in front lately; whether it runs as administrator. */
   app(exe: string, elevated: boolean): void
   /** The layout in front, and Caps Lock (for the tray's icon). */
@@ -146,22 +146,18 @@ export class KeyboardHelper {
         ['translate', s.translateKey],
         ['text', s.textKey],
         ['inPlace', s.inPlaceKey],
-        ['check', s.checkKey],
         ['type', s.typeKey],
-        ['typeCheck', s.typeCheckKey],
         ['dictate', s.dictateKey],
         ['english', s.englishKey],
         ['note', s.noteKey],
         ['again', s.againKey],
-        ['practice', s.practiceKey],
-        ['talk', s.talkKey],
         ['meeting', s.meetingKey],
         ['pause', s.pauseKey],
         ['window', s.windowKey],
         ['clipboard', s.clipboardHistory ? s.clipboardKey : ''],
       ] as const) {
         // Held to talk, a dictation key is the thread's whatever it is: only the thread sees it go up.
-        const held = s.dictateHold && (action === 'dictate' || action === 'english' || action === 'practice') && !!key && !isCopyTwice(key)
+        const held = s.dictateHold && (action === 'dictate' || action === 'english') && !!key && !isCopyTwice(key)
         if (its(key) || held) keys[action] = key
       }
     }

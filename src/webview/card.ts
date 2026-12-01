@@ -5,24 +5,18 @@
 // a sentence and waits; each paragraph has its own play button in the margin.
 // Translate: the text as it is in a field the person edits, translated into
 // any language, Swap and Paste; ▶ Listen reads its English half when pressed.
-// Check: the person's English in the same field, under it the text with its
-// mistakes struck out and set right, and the main one said in their language.
-// In either, a click on an English word shows its meanings (Shift+hover too),
-// a dotted line marks the rarer ones, and a click on a sentence marks its
-// other side. The HTML of the halves arrives rendered from the main process.
+// In either, a click on a sentence marks its other side. The HTML of the halves arrives rendered from the main process.
 
 import { hotkeyLabel } from '../hotkey'
 import { findLanguage, labelCode, langCode, voiceMatches } from '../languages'
 import { chosenNatural } from '../natural'
 import { languageName as uiLanguageName, levelName, t, type Key } from '../i18n'
 import { updateSentences } from './sweep'
-import type { BusyPart, CardKind, CardState, CardView, CheckResult, DiffPart, HostVoice, NaturalState, TextResult, ToHost, ToView, TranslationState, TutorHost, ViewConfig } from '../protocol'
+import type { BusyPart, CardKind, CardState, CardView, HostVoice, NaturalState, TextResult, ToHost, ToView, TranslationState, TutorHost, ViewConfig } from '../protocol'
 import { dwmFlag, el, html, icon } from './dom'
 import { glyph } from './glyphs'
-import { fieldText, halfBar, paint, plainOf, rangeIndexAt, sentenceRanges } from './halves'
-import { caretAt, WordHover } from './hover'
+import { caretAt, fieldText, halfBar, paint, plainOf, rangeIndexAt, sentenceRanges } from './halves'
 import { Player } from './player'
-import { markRare } from './rare'
 import { canOpenSpeechSettings, voiceSteps } from './voices'
 
 declare global {
@@ -37,9 +31,7 @@ const post = (message: ToHost) => window.tutorHost.post(message)
 
 const state = {
   card: undefined as CardView | undefined,
-  config: { voice: '', rate: 1, wordHint: 'shift', rareWords: true, oneAtATime: false } as ViewConfig,
-  /** The most common English words: the others get a dotted line. */
-  common: new Set<string>(),
+  config: { voice: '', rate: 1, oneAtATime: false } as ViewConfig,
   pinned: false,
   /** The card fills the screen's work area. */
   maximized: false,
@@ -199,8 +191,8 @@ const listenBusy = busyNotice()
 const textBusy = busyNotice()
 
 const stateView = el('div', { class: 'empty', hidden: true })
-// The English half: its words open the word card.
-const body = el('div', { class: 'body', 'data-words': true })
+// The English half.
+const body = el('div', { class: 'body' })
 const listenButton = el('button', { class: 'listen', 'data-play': 'message', 'data-key': 'card' }, glyph('play'), el('span', { class: 'listen-label' }, t('common.listen')))
 const prevButton = el('button', { class: 'icon-btn', title: `${t('card.prev')} (←)`, 'aria-label': t('card.prev'), onclick: () => step(-1) }, glyph('prev'))
 const nextButton = el('button', { class: 'icon-btn', title: `${t('card.next')} (→)`, 'aria-label': t('card.next'), onclick: () => step(1) }, glyph('next'))
@@ -238,7 +230,7 @@ let sentText = ''
 let fieldRanges: (Range | undefined)[] | undefined
 /** The ranges of the field's sentences being read aloud, in the reading's order. */
 let readRanges: (Range | undefined)[] = []
-// Plain text only, so the caret stays where it is: the dotted words and the marks are highlights over it.
+// Plain text only, so the caret stays where it is: the marks are highlights over it.
 const textField = el('div', {
   class: 'text-field',
   contenteditable: 'plaintext-only',
@@ -247,11 +239,10 @@ const textField = el('div', {
   spellcheck: 'false',
   dir: 'auto',
   'aria-label': t('card.text'),
-  // An edit: the marks and the word card go, the reading stops, and the text is translated again once typing pauses.
+  // An edit: the marks go, the reading stops, and the text is translated again once typing pauses.
   oninput: () => {
     updateTextButtons()
     pasteWhenReady = false
-    hover.hide()
     stopTextReading()
     unmarkField()
     window.clearTimeout(retranslate)
@@ -293,32 +284,6 @@ const textView = el(
 const hint = el('div', { class: 'toast', role: 'status', hidden: true })
 
 root.append(header, voiceBanner, stateView, list, textView, hint)
-
-const hover = new WordHover({
-  host: root,
-  area: root,
-  post,
-  sentenceAt: range => (fieldRanges ? fieldRanges[rangeIndexAt(fieldRanges, range.startContainer, range.startOffset)]?.toString() : undefined),
-  nativeName: () => (state.card?.native ? uiLanguageName(state.card.native) : t('lang.yours')),
-  mode: () => state.config.wordHint,
-  // A word alone, read by the same voice as the text; the text's reading stops for it.
-  speak: word => {
-    state.readFrom = -1
-    state.reading = 'word'
-    if (!hasVoice() || !player.play('word', [el('span', {}, word)])) noVoiceHint()
-  },
-})
-
-/** The English halves on screen: Listen's upper one; the translator's field (once its sentences are found) and translation, when in English. */
-function englishHalves(): Element[] {
-  if (!list.hidden) return [body]
-  if (textView.hidden) return []
-  return [...(fieldRanges && textField.hasAttribute('data-words') ? [textField] : []), ...textResult.querySelectorAll('.text-out[data-words]')]
-}
-
-function markRareWords(): void {
-  markRare(englishHalves(), state.common, state.config.rareWords)
-}
 
 // The window is as tall as the card's content, with the page's border above and below; a maximized card fills the screen instead
 // (its page as tall as the window), so its height says nothing until it is restored.
@@ -372,16 +337,12 @@ const KINDS: Record<CardKind, [Key, Key?]> = {
   screenshot: ['kind.listen', 'kind.screen'],
   translate: ['kind.translate'],
   text: ['kind.translate', 'kind.screen'],
-  check: ['kind.check'],
   explain: ['kind.explain'],
   rewrite: ['kind.rewrite'],
 }
 
-/** The kinds with the text as it is in a field, and its other side under it: the translator's, and Check my English. */
-const translator = (c: CardView | undefined) => c?.kind === 'translate' || c?.kind === 'text' || c?.kind === 'check' || c?.kind === 'explain' || c?.kind === 'rewrite'
-
-/** Check my English: the field is the person's English, checked instead of translated. */
-const checking = () => state.card?.kind === 'check'
+/** The kinds with the text as it is in a field, and its other side under it: the translator's. */
+const translator = (c: CardView | undefined) => c?.kind === 'translate' || c?.kind === 'text' || c?.kind === 'explain' || c?.kind === 'rewrite'
 
 function renderChrome(): void {
   const c = state.card
@@ -417,11 +378,9 @@ function translating(): string {
 /** 1.4 of 84 MB; 1.2 of 2.5 GB. */
 const amount = (mb: number, of: number) => (of >= 1000 ? t('card.ofGb', { a: (mb / 1000).toFixed(1), b: (of / 1000).toFixed(1) }) : t('card.ofMb', { a: mb.toFixed(1), b: of }))
 
-/** A first use: the translator for a pair (Fast), or the local model (a level's, the checker's: the same one) comes once, with how much of it is in and what happens meanwhile. */
+/** A first use: the translator for a pair (Fast), or the local model (a level's) comes once, with how much of it is in and what happens meanwhile. */
 function downloading(pair: string, progress: number, size: number, meanwhile = ''): HTMLElement {
   const level = state.card?.level ?? 'fast'
-  const s = state.card?.state
-  const model = s?.status === 'check' ? s.model : undefined
   const done = Math.min(1, Math.max(0, progress))
   const bar = el('i')
   bar.style.width = `${(done * 100).toFixed(1)}%`
@@ -432,17 +391,17 @@ function downloading(pair: string, progress: number, size: number, meanwhile = '
     el(
       'div',
       { class: 'download-head' },
-      el('b', {}, model ? t('card.modelOf', { name: model }) : level === 'fast' ? t('card.translatorPair', { pair }) : t('card.modelOf', { name: levelName(level) })),
+      el('b', {}, level === 'fast' ? t('card.translatorPair', { pair }) : t('card.modelOf', { name: levelName(level) })),
       el('span', { class: 'kl' }, amount(done * size, size)),
     ),
     el('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(done * 100) }, bar),
-    el('p', {}, `${t(model ? 'card.fromHfChecks' : level === 'fast' ? 'card.fromMozilla' : 'card.fromHfTranslates')}${meanwhile ? ' ' + meanwhile : ''}`),
+    el('p', {}, `${t(level === 'fast' ? 'card.fromMozilla' : 'card.fromHfTranslates')}${meanwhile ? ' ' + meanwhile : ''}`),
   )
 }
 
 function failed(message: string, retry: () => void = () => post({ type: 'retry' })): HTMLElement[] {
   return [
-    el('p', { class: 'empty-title' }, checking() ? t('card.notChecked') : t('card.notTranslated')),
+    el('p', { class: 'empty-title' }, t('card.notTranslated')),
     el('p', { class: 'empty-text' }, message),
     el('p', {}, el('button', { class: 'primary-btn', onclick: () => retry() }, t('common.tryAgain'))),
   ]
@@ -455,7 +414,7 @@ function renderTranslation(c: CardView, tr: TranslationState): void {
   if (tr.status === 'ready') {
     if (translation.dataset.html === tr.html) return
     const next = html(tr.html)
-    if (!translation.dataset.html || !updateSentences(translation, next, markRareWords)) translation.replaceChildren(next)
+    if (!translation.dataset.html || !updateSentences(translation, next, () => undefined)) translation.replaceChildren(next)
     translation.dataset.html = tr.html
     return
   }
@@ -477,12 +436,12 @@ function renderState(): void {
   const c = state.card
   const s = c?.state
   const done = s?.status === 'done'
-  const text = s?.status === 'text' || s?.status === 'check'
+  const text = s?.status === 'text'
   list.hidden = !done
   textView.hidden = !text
   stateView.hidden = done || text || !s
   if (!c || !s) return
-  if (s.status === 'text' || s.status === 'check') {
+  if (s.status === 'text') {
     renderText(c, s)
     return
   }
@@ -493,10 +452,8 @@ function renderState(): void {
       body.replaceChildren(html(s.html))
       body.dataset.html = s.html
       addParagraphButtons()
-      hover.refresh()
     }
     renderTranslation(c, s.translation)
-    hover.refresh()
     note.textContent = s.note ?? ''
     note.hidden = !s.note
     if (state.shownId !== c.id) window.scrollTo({ top: 0 })
@@ -559,35 +516,28 @@ const pairName = (nameOrCode: string) => t('lang.pairEnglish', { lang: uiLanguag
  * later message for it (the translation coming in) keeps what the person
  * typed, the caret and the languages picked. The result follows the state.
  */
-function renderText(c: CardView, s: Extract<CardState, { status: 'text' | 'check' }>): void {
+function renderText(c: CardView, s: Extract<CardState, { status: 'text' }>): void {
   if (state.textId !== c.id) {
     state.textId = c.id
     lastOut = undefined
-    lastCheck = undefined
     pasteWhenReady = false
     focusByTab = false
     window.clearTimeout(retranslate)
     retranslate = undefined
     setFieldText(s.text)
-    textLangs.hidden = s.status === 'check'
-    textField.setAttribute('aria-label', s.status === 'check' ? t('card.yourEnglish') : t('card.text'))
-    textField.dataset.placeholder = s.status === 'check' ? t('card.typeEnglish') : ''
-    if (s.status === 'text') fillLanguages(s.languages, s.from, s.to, s.mine ?? [])
+    fillLanguages(s.languages, s.from, s.to, s.mine ?? [])
     syncLanguages()
     delete textResult.dataset.key
-    hover.hide()
     window.scrollTo({ top: 0 })
   }
   state.shownId = c.id
-  if (s.status === 'check') renderCheckResult(s.result, !!s.canPaste)
-  else renderTextResult(s.result, !!s.canPaste)
-  textBusy.show(s.status === 'text' && s.result.status === 'ready' ? s.result.busy : undefined)
-  hover.refresh()
-  const improving = s.status === 'text' && s.result.status === 'ready' && !!s.result.drafts
+  renderTextResult(s.result, !!s.canPaste)
+  textBusy.show(s.result.status === 'ready' ? s.result.busy : undefined)
+  const improving = s.result.status === 'ready' && !!s.result.drafts
   // Fast did it, the local model too slow just now: the notice above says why.
-  const busy = s.status === 'text' && s.result.status === 'ready' && !!s.result.busy
-  const by = s.status === 'check' ? t('card.checkedBy', { model: s.model }) : improving ? t('card.improving', { level: levelName(c.level) }) : t('card.translatedBy', { level: levelName(busy ? 'fast' : c.level) })
-  const long = s.status === 'text' && s.result.status === 'ready' && !!s.result.rest
+  const busy = s.result.status === 'ready' && !!s.result.busy
+  const by = improving ? t('card.improving', { level: levelName(c.level) }) : t('card.translatedBy', { level: levelName(busy ? 'fast' : c.level) })
+  const long = s.result.status === 'ready' && !!s.result.rest
   textFoot.textContent = long ? t('card.longText') : s.canPaste ? t('card.newLine', { by }) : by
   // Said under a translation, or one on its way; not under nothing, or a failure.
   textFoot.hidden = s.result.status === 'none' || s.result.status === 'failed'
@@ -601,21 +551,18 @@ function setFieldText(text: string): void {
   unmarkField()
 }
 
-/** The field's marks (pairs, the sentence read, dotted words), dropped while its text is not the one translated. */
+/** The field's marks (pairs, the sentence read), dropped while its text is not the one translated. */
 function unmarkField(): void {
   fieldRanges = undefined
   paint('pair')
   paint('reading')
   for (const marked of textView.querySelectorAll('.pair')) marked.classList.remove('pair')
-  markRareWords()
 }
 
-/** What the languages decide: the field's language, and whether its words are English ones to click and read. */
+/** What the languages decide: the field's language, and whether it is English, to read. */
 function syncLanguages(): void {
-  const english = checking() || fromSelect.value === 'en'
-  textField.lang = checking() ? 'en' : fromSelect.value
-  textField.toggleAttribute('data-words', english)
-  textListen.hidden = !english
+  textField.lang = fromSelect.value
+  textListen.hidden = fromSelect.value !== 'en'
 }
 
 /** Both lists: the languages the person uses first (`mine`, in their order), then the others by name; a code the list lacks falls back to English. */
@@ -646,7 +593,6 @@ function pickLanguage(side: 'from' | 'to'): void {
   toSelect.dataset.was = toSelect.value
   stopTextReading()
   syncLanguages()
-  markRareWords()
   const s = state.card?.state
   if (s?.status === 'text' && s.result.status !== 'none') translateText()
 }
@@ -667,18 +613,17 @@ function swapLanguages(): void {
     setFieldText(s.result.text + (s.result.rest ?? ''))
     updateTextButtons()
   }
-  markRareWords()
   translateText()
 }
 
-/** The text as it stands in the field, maybe fixed by hand, from and into the languages picked; Check's checked. */
+
+/** The text as it stands in the field, maybe fixed by hand, from and into the languages picked. */
 function translateText(): void {
   const c = state.card
   const text = fieldText(textField)
   if (!c || !text.trim()) return
   sentText = text
-  if (c.kind === 'check') post({ type: 'checkText', id: c.id, text })
-  else post({ type: 'translateText', id: c.id, text, from: fromSelect.value, to: toSelect.value })
+  post({ type: 'translateText', id: c.id, text, from: fromSelect.value, to: toSelect.value })
 }
 
 /** A translation as the card shows it: its text (to copy and paste), language and sentences. */
@@ -694,7 +639,7 @@ let lastOut: Out | undefined
  * a newer one comes.
  */
 function outBlock(out: Out, canPaste: boolean, ready: boolean, stale = !ready): HTMLElement[] {
-  return [el('div', { class: `text-out${stale ? ' stale' : ''}`, lang: out.to, dir: 'auto', 'data-words': out.to === 'en' }, html(out.html)), outBar(out, canPaste, ready)]
+  return [el('div', { class: `text-out${stale ? ' stale' : ''}`, lang: out.to, dir: 'auto' }, html(out.html)), outBar(out, canPaste, ready)]
 }
 
 function outBar(out: Out, canPaste: boolean, ready: boolean): HTMLElement {
@@ -713,7 +658,7 @@ function renderTextResult(r: TextResult, canPaste: boolean): void {
   const ready = r.status === 'ready' && !r.drafts
   // The same translation, a sentence of it come in: only the sentences change (sweep.ts), and its marks stay.
   const out = textResult.querySelector<HTMLElement>(':scope > .text-out:not(.stale)')
-  if (r.status === 'ready' && out && lastOut?.to === r.to && updateSentences(out, html(r.html), markRareWords)) {
+  if (r.status === 'ready' && out && lastOut?.to === r.to && updateSentences(out, html(r.html), () => undefined)) {
     lastOut = { text: r.text, to: r.to, html: r.html }
     out.nextElementSibling?.replaceWith(outBar(lastOut, canPaste, ready))
     fieldRanges = retranslate === undefined && fieldText(textField) === sentText ? sentenceRanges(textField, r.sentences) : undefined
@@ -753,74 +698,6 @@ function renderTextResult(r: TextResult, canPaste: boolean): void {
   }
 }
 
-/** Check's last answer: shown faded while the edited text is checked again. */
-let lastCheck: Extract<CheckResult, { status: 'ready' }> | undefined
-
-/** The text with its mistakes: the person's words struck out, the right ones put in after them (a space between), the rest as it was. */
-function markedText(parts: readonly DiffPart[]): Node[] {
-  const out: Node[] = []
-  for (const [i, part] of parts.entries()) {
-    if (part.kind === 'same') {
-      out.push(document.createTextNode(part.text))
-      continue
-    }
-    out.push(el(part.kind, { class: part.kind }, part.text))
-    if (part.kind === 'del' && parts[i + 1]?.kind === 'ins') out.push(document.createTextNode(' '))
-  }
-  return out
-}
-
-/**
- * Check's answer: the text marked (or "Looks right"), the main mistake in
- * the person's language, then Copy, ▶ Listen and Paste of the text set right;
- * `ready`: Listen and Paste may be pressed.
- */
-function checkBlock(r: Extract<CheckResult, { status: 'ready' }>, canPaste: boolean, ready: boolean): HTMLElement[] {
-  const pasteButton = el('button', { class: 'paste-btn', title: t('card.pasteChecked'), disabled: !ready, onclick: () => paste() }, t('common.paste'))
-  const changed = r.parts.some(p => p.kind !== 'same')
-  const fade = ready ? '' : ' stale'
-  return [
-    changed
-      ? el('div', { class: `text-out check-out${fade}`, lang: 'en', 'data-words': true }, ...markedText(r.parts))
-      : el('p', { class: `check-clean${fade}` }, icon('check'), t('card.looksRight')),
-    ...(changed && r.note ? [el('p', { class: `check-note${fade}`, lang: langCode(state.card?.native ?? '') }, r.note)] : []),
-    // A right text: the field's own Copy and Listen are enough.
-    halfBar(changed ? [copyButton(() => r.corrected), ready ? listenText('out') : null] : [], canPaste ? [pasteButton] : []),
-  ]
-}
-
-/** Under the field: what the checker is doing, or its answer. The same answer is left as it is, so a selection in it stays. */
-function renderCheckResult(r: CheckResult, canPaste: boolean): void {
-  const key = JSON.stringify([r, canPaste])
-  if (textResult.dataset.key === key) return
-  textResult.dataset.key = key
-  textResult.hidden = r.status === 'none'
-  // The text set right read aloud is about to be replaced.
-  if (player.key === 'out') player.stop()
-  switch (r.status) {
-    case 'none':
-      textResult.replaceChildren()
-      return
-    case 'checking':
-      textResult.replaceChildren(status(t('common.checking')), ...(lastCheck ? checkBlock(lastCheck, canPaste, false) : []))
-      return
-    case 'downloading':
-      textResult.replaceChildren(downloading('', r.progress, r.size))
-      return
-    case 'ready':
-      lastCheck = r
-      textResult.replaceChildren(...checkBlock(r, canPaste, true))
-      if (pasteWhenReady) {
-        pasteWhenReady = false
-        paste()
-      }
-      return
-    case 'failed':
-      textResult.replaceChildren(...failed(r.message, () => translateText()))
-      return
-  }
-}
-
 /** An empty field has nothing to copy, read or translate. */
 function updateTextButtons(): void {
   const empty = !fieldText(textField).trim()
@@ -832,7 +709,7 @@ function updateTextButtons(): void {
 /** The translation, pasted over the selection it was made from; only once it is in. */
 function canPaste(): boolean {
   const s = state.card?.state
-  return (s?.status === 'text' || s?.status === 'check') && !!s.canPaste
+  return s?.status === 'text' && !!s.canPaste
 }
 
 /**
@@ -842,18 +719,18 @@ function canPaste(): boolean {
 function paste(): void {
   const c = state.card
   const s = c?.state
-  if (!c || (s?.status !== 'text' && s?.status !== 'check') || !s.canPaste) return
+  if (!c || s?.status !== 'text' || !s.canPaste) return
   if (retranslate !== undefined) {
     window.clearTimeout(retranslate)
     retranslate = undefined
     pasteWhenReady = true
     return translateText()
   }
-  // Check pastes the text set right; a translation whose drafts are still being replaced, once the accurate one is in.
-  const drafts = s.status === 'text' && s.result.status === 'ready' && !!s.result.drafts
+  // A translation whose drafts are still being replaced is pasted once the accurate one is in.
+  const drafts = s.result.status === 'ready' && !!s.result.drafts
   // A long text's end, left untranslated, goes back after the translation: the selection it is pasted over held it.
-  if (s.result.status === 'ready' && !drafts) return post({ type: 'pasteText', id: c.id, text: s.status === 'check' ? s.result.corrected : s.result.text + (s.result.rest ?? '') })
-  if (drafts || s.result.status === 'translating' || s.result.status === 'checking' || s.result.status === 'downloading') pasteWhenReady = true
+  if (s.result.status === 'ready' && !drafts) return post({ type: 'pasteText', id: c.id, text: s.result.text + (s.result.rest ?? '') })
+  if (drafts || s.result.status === 'translating' || s.result.status === 'downloading') pasteWhenReady = true
 }
 
 function copyButton(text: () => string): HTMLButtonElement {
@@ -906,7 +783,7 @@ function read(key: string, els: HTMLElement[], from: number, asked: boolean): vo
   state.reading = key
   const after = from >= 0 ? englishSentences()[from + els.length] : undefined
   // The field's sentences are read from spans of their own, out of sight: the page does not follow them.
-  if (!hasVoice() || !player.play(key, els, { follow: key !== 'src' && !checking(), ahead: after ? [after] : [] })) {
+  if (!hasVoice() || !player.play(key, els, { follow: key !== 'src', ahead: after ? [after] : [] })) {
     if (asked) noVoiceHint()
   }
 }
@@ -918,10 +795,6 @@ function read(key: string, els: HTMLElement[], from: number, asked: boolean): vo
  */
 function textReading(key: 'src' | 'out'): { els: HTMLElement[]; ranges: (Range | undefined)[] } {
   const latin = (text: string) => /\p{Script=Latin}/u.test(text)
-  // Check's other half is the text set right, read from spans of its own lines.
-  const s = state.card?.state
-  if (key === 'out' && s?.status === 'check')
-    return { els: s.result.status === 'ready' ? s.result.corrected.split('\n').filter(latin).map(line => el('span', {}, line)) : [], ranges: [] }
   if (key === 'out') return { els: [...textResult.querySelectorAll<HTMLElement>('.text-out:not(.stale) span.t')].filter(s => latin(s.textContent ?? '')), ranges: [] }
   if (!fieldRanges) return { els: fieldText(textField).split('\n').filter(latin).map(line => el('span', {}, line)), ranges: [] }
   const found = fieldRanges.filter((r): r is Range => !!r && latin(r.toString()))
@@ -943,7 +816,6 @@ function stopTextReading(): void {
 /** Space in the translator: its English half read, or stopped. */
 function toggleTextReading(): void {
   if (player.key === 'src' || player.key === 'out') return player.stop()
-  if (checking()) return state.card?.state.status === 'check' && state.card.state.result.status === 'ready' ? readText('out') : readText('src')
   if (fromSelect.value === 'en' && fieldText(textField).trim()) readText('src')
   else if (toSelect.value === 'en' && lastOut) readText('out')
 }
@@ -1083,8 +955,6 @@ function sentenceClicked(target: HTMLElement, x: number, y: number): string | un
 
 root.addEventListener('click', event => {
   const target = event.target as HTMLElement
-  // The word card's own buttons.
-  if (target.closest('.word-card')) return
   const playButton = target.closest<HTMLElement>('[data-play]')
   if (playButton) {
     event.stopPropagation()
@@ -1096,7 +966,6 @@ root.addEventListener('click', event => {
     return
   }
   markPair(sentenceClicked(target, event.clientX, event.clientY))
-  hover.showAt(event.clientX, event.clientY)
 })
 
 // Esc puts the card away, and the voice with it. Space plays or stops, the arrows step through the sentences.
@@ -1138,7 +1007,6 @@ window.addEventListener('message', (event: MessageEvent<ToView>) => {
   const m = event.data
   switch (m.type) {
     case 'card': {
-      const changedPair = state.card !== undefined && state.card.native !== m.card.native
       // A new text: whatever was being read stops, and Listen starts from the top.
       if (state.card && state.card.id !== m.card.id) {
         player.stop()
@@ -1148,31 +1016,13 @@ window.addEventListener('message', (event: MessageEvent<ToView>) => {
       state.config = m.config
       state.pinned = m.pinned
       state.maximized = m.maximized
-      if (changedPair) hover.forget()
       renderChrome()
       renderState()
-      markRareWords()
       markCursor()
       updatePlayButtons()
       return
     }
-    case 'gloss':
-      hover.onGloss(m)
-      return
-    case 'ipa':
-      hover.onIpa(m.word, m.ipa)
-      return
-    case 'saved':
-      hover.onSaved(m.word, m.saved)
-      return
-    case 'common':
-      state.common = new Set(m.words)
-      markRareWords()
-      return
     case 'app':
-      return
-    case 'dictReady':
-      hover.forget()
       return
     case 'hostVoices':
       state.hostVoices = m.voices

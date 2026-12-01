@@ -55,12 +55,12 @@ describe('t', () => {
   })
 
   it('takes the plural form from n', () => {
-    expect(t('talk.lines', { n: 1 })).toBe('1 line')
-    expect(t('talk.lines', { n: 5 })).toBe('5 lines')
+    expect(t('speech.cores', { n: 1 })).toBe('1 core')
+    expect(t('speech.cores', { n: 5 })).toBe('5 cores')
     setUiLanguage('ru')
-    expect([1, 2, 5, 21, 22, 11].map(n => t('talk.lines', { n }))).toEqual(['1 реплика', '2 реплики', '5 реплик', '21 реплика', '22 реплики', '11 реплик'])
+    expect([1, 2, 5, 21, 22, 11].map(n => t('speech.cores', { n }))).toEqual(['1 ядро', '2 ядра', '5 ядер', '21 ядро', '22 ядра', '11 ядер'])
     setUiLanguage('uk')
-    expect([1, 3, 7, 21].map(n => t('talk.lines', { n }))).toEqual(['1 репліка', '3 репліки', '7 реплік', '21 репліка'])
+    expect([1, 3, 7, 21].map(n => t('speech.cores', { n }))).toEqual(['1 ядро', '3 ядра', '7 ядер', '21 ядро'])
   })
 
   it('names languages, levels and sizes in the interface’s language', () => {

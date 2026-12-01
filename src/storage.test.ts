@@ -81,7 +81,6 @@ const context: UseContext = {
   level: 'accurate',
   model: 'accurate',
   languages: ['ru', 'en'],
-  native: 'ru',
   naturalVoice: true,
   build: 'vulkan',
   speech: { dictation: 'large-v3-turbo', transcripts: 'large-v3-turbo', reserve: { dictation: 'small' } },
@@ -94,7 +93,6 @@ test('each part says what uses it; a part nothing uses is marked, a reserve for 
     [
       part('fast', 'ru'),
       part('fast', 'uk'),
-      part('dict', 'de'),
       part('voice'),
       part('accurate'),
       part('most'),
@@ -113,12 +111,11 @@ test('each part says what uses it; a part nothing uses is marked, a reserve for 
   expect(seen).toEqual([
     ['fast:ru', 'Translate', ''],
     ['fast:uk', '', 'unused'],
-    ['dict:de', '', 'unused'],
     ['voice', 'Listen', ''],
-    ['accurate', 'Translate · Check', ''],
+    ['accurate', 'Translate · Transcribe', ''],
     ['most', '', 'unused'],
     ['unused', '', 'unused'],
-    ['llama:vulkan', 'Translate · Check', ''],
+    ['llama:vulkan', 'Translate · Transcribe', ''],
     ['llama:cuda', '', 'unused'],
     ['speechModel:large-v3-turbo', 'Dictate · Transcribe', ''],
     ['speechModel:large-v3', '', 'unused'],
@@ -130,12 +127,12 @@ test('each part says what uses it; a part nothing uses is marked, a reserve for 
 
 test('text editing makes the model and its build serve Dictate too', () => {
   const parts = withUse([part('accurate'), part('llama', 'vulkan')], { ...context, level: 'fast', edit: true })
-  expect(parts.map(p => p.users)).toEqual([['Check', 'Dictate'], ['Check', 'Dictate']])
+  expect(parts.map(p => p.users)).toEqual([['Transcribe', 'Dictate'], ['Transcribe', 'Dictate']])
 })
 
-test('the model serves Check alone while Translate is on Fast; a Windows voice leaves the natural one unused', () => {
+test('the model serves the summaries alone while Translate is on Fast; a Windows voice leaves the natural one unused', () => {
   const parts = withUse([part('accurate'), part('llama', 'vulkan'), part('voice')], { ...context, level: 'fast', naturalVoice: false })
-  expect(parts.map(p => p.users)).toEqual([['Check'], ['Check'], []])
+  expect(parts.map(p => p.users)).toEqual([['Transcribe'], ['Transcribe'], []])
   expect(parts[2]?.unused).toBe(true)
 })
 

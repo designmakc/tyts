@@ -19,7 +19,7 @@ declare global {
 
 const host = window.tutorHost
 const root = document.getElementById('badge')!
-const TITLES: Record<DictationMode, Key> = { type: 'dict.type', english: 'dict.english', note: 'dict.note', check: 'dict.check' }
+const TITLES: Record<DictationMode, Key> = { type: 'dict.type', english: 'dict.english', note: 'dict.note' }
 
 type Recorder = PhraseRecorder | ChunkRecorder | StreamRecorder
 let recorder: Recorder | undefined
@@ -159,7 +159,7 @@ async function stop(): Promise<void> {
   recorder = undefined
   if (!r) return
   const behind = dot?.classList.contains('behind')
-  show('busy', said ? wordsOf(said) : null, el('span', { class: 'spin' }), el('span', { class: 'what' }, mode === 'note' ? t('dict.savingNote') : behind ? t('dict.catchingUp') : mode === 'check' ? t('common.checking') : t('dict.typing')))
+  show('busy', said ? wordsOf(said) : null, el('span', { class: 'spin' }), el('span', { class: 'what' }, mode === 'note' ? t('dict.savingNote') : behind ? t('dict.catchingUp') : t('dict.typing')))
   busy = r
   try {
     if (r instanceof ChunkRecorder) host.post({ type: 'dictationNote', id: await r.finish() })

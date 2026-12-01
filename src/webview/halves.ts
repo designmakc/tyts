@@ -105,3 +105,15 @@ export function paint(name: string, ...ranges: (Range | undefined)[]): void {
   if (some.length) registry.set(name, new HighlightCtor(...some))
   else registry.delete(name)
 }
+
+/** The text position under a point of the page. */
+export function caretAt(x: number, y: number): { node: Node; offset: number } | undefined {
+  const doc = document as unknown as {
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null
+    caretRangeFromPoint?: (x: number, y: number) => Range | null
+  }
+  const p = doc.caretPositionFromPoint?.(x, y)
+  if (p) return { node: p.offsetNode, offset: p.offset }
+  const r = doc.caretRangeFromPoint?.(x, y)
+  return r ? { node: r.startContainer, offset: r.startOffset } : undefined
+}

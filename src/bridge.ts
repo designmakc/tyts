@@ -1,6 +1,6 @@
 // What each of Tyts's pages may ask the main process for. Every page shares one
 // preload (window.tutorHost), so main asks who sent a message before acting on
-// it: the card, the tray panel, the dictation badge and the talk window show
+// it: the card, the tray panel, and the dictation badge show
 // text from outside (a copied text, the screen, a model's answer); were one of
 // them ever made to run a script, it still could not install, remove, open or
 // export anything, nor reach the speech engine beyond dictating.
@@ -9,9 +9,9 @@ import * as path from 'node:path'
 
 import type { HostCall, ToHost } from './protocol'
 
-export type Page = 'app' | 'calls' | 'edge' | 'top' | 'card' | 'tray' | 'dictation' | 'talk' | 'menu' | 'bar' | 'capture' | 'other'
+export type Page = 'app' | 'calls' | 'edge' | 'top' | 'card' | 'tray' | 'dictation' | 'menu' | 'bar' | 'capture' | 'other'
 
-const PAGES: Record<string, Page> = { 'app.html': 'app', 'calls.html': 'calls', 'edge.html': 'edge', 'top.html': 'top', 'card.html': 'card', 'tray.html': 'tray', 'dictation.html': 'dictation', 'talk.html': 'talk', 'menu.html': 'menu', 'bar.html': 'bar', 'capture.html': 'capture' }
+const PAGES: Record<string, Page> = { 'app.html': 'app', 'calls.html': 'calls', 'edge.html': 'edge', 'top.html': 'top', 'card.html': 'card', 'tray.html': 'tray', 'dictation.html': 'dictation', 'menu.html': 'menu', 'bar.html': 'bar', 'capture.html': 'capture' }
 
 /** The page a window shows, by its file (media/<page>.html, with or without a query); 'other' for anything else. */
 export function pageOf(url: string): Page {
@@ -33,8 +33,6 @@ const APP_ONLY: ReadonlySet<ToHost['type']> = new Set<ToHost['type']>([
   'forgetPhrase',
   'fixPhrase',
   'forgetTranslation',
-  'clearMistakes',
-  'forgetMistake',
   'unlearn',
   'forgetLearned',
   'clipPin',
@@ -46,7 +44,6 @@ const APP_ONLY: ReadonlySet<ToHost['type']> = new Set<ToHost['type']>([
   'resetKeys',
   'installSpeech',
   'prepareTranslator',
-  'prepareDictionary',
   'translationLevel',
   'useModel',
   'useRecommended',
@@ -57,13 +54,9 @@ const APP_ONLY: ReadonlySet<ToHost['type']> = new Set<ToHost['type']>([
   'restartSpeech',
   'showInFolder',
   'openPath',
-  'removeWord',
-  'exportWords',
-  'copyWords',
   'openLink',
   'grantAccess',
   'micRecording',
-  'talkOpen',
   'toggleCall',
   'summarize',
   'cancelSummary',
@@ -71,21 +64,6 @@ const APP_ONLY: ReadonlySet<ToHost['type']> = new Set<ToHost['type']>([
   'openLogs',
   // The keyboard thread keeps every key from Windows while a key field waits: only the settings may ask.
   'recordKeys',
-])
-
-/** Messages only the talk window sends: the talk itself, its history and its own window. */
-const TALK_ONLY: ReadonlySet<ToHost['type']> = new Set<ToHost['type']>([
-  'talkStart',
-  'talkSay',
-  'talkInterrupt',
-  'talkClear',
-  'talkListen',
-  'talkReady',
-  'talkPin',
-  'talkWindow',
-  'talkContinue',
-  'talkDelete',
-  'talksClear',
 ])
 
 /** Messages only the menu on one key sends, and the only ones it may: it is drawn over any program, so it asks for nothing but its own items. */
@@ -115,11 +93,6 @@ export function messageAllowed(page: Page, type: string): boolean {
   if (page === 'top') return false
   if (EDGE_ONLY.has(type as ToHost['type'])) return page === 'edge'
   if (page === 'edge') return type === 'tray' || type === 'saveSettings'
-  if (TALK_ONLY.has(type as ToHost['type'])) return page === 'talk'
-  // The word's card (on the card and in the talk window) asks for the dictionary of the person's language: one pinned file, nothing else.
-  if (type === 'prepareDictionary') return full(page) || page === 'card' || page === 'talk'
-  // The talk window listens too: the tray shows the red dot meanwhile.
-  if (type === 'micRecording') return full(page) || page === 'talk'
   return full(page) || !APP_ONLY.has(type as ToHost['type'])
 }
 
@@ -153,8 +126,6 @@ export function callAllowed(page: Page, request: HostCall): boolean {
   if (page === 'dictation') return request.call === 'speech' && dictating.test(request.route) && dictating.test(reached(request.route))
   const recording = /^\/recordings([/?]|$)/
   if (page === 'capture') return request.call === 'speech' && recording.test(request.route) && recording.test(reached(request.route))
-  const hearing = /^\/dictate([/?]|$)/
-  if (page === 'talk') return request.call === 'speech' && hearing.test(request.route) && hearing.test(reached(request.route))
   return false
 }
 

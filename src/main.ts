@@ -11,7 +11,7 @@
 // translation, from the language it is in into the person's own (from theirs
 // into English), the two languages to change or swap.
 //
-// The app window (media/app.html) holds the notebook of saved words, the
+// The app window (media/app.html) holds the
 // settings and how to use; the tray menu has the quick switches. The keyboard
 // helper (keyboard.ts, kbd-worker.ts) switches and fixes layouts as one types.
 // The speech engine (speechhost.ts: Python, installed in parts when first
@@ -19,12 +19,10 @@
 //
 // %APPDATA%\Tyts\
 //   settings.json   see settings.ts
-//   words.json      the word notebook (words.ts)
 //   dictation.json  the phrases dictated lately, 30 days at most (dictationlog.ts)
 //   translations.json  the texts translated lately, 30 days at most (translationlog.ts)
 //   learning.json   what the layout fixer learned from the person's typing (learning.ts)
 //   voice\          the natural voice, downloaded on request
-//   dict\           word dictionaries for languages other than Russian
 //   models\         the translator's models, one folder per language pair
 //   speech.json     the speech engine's settings (engine/settings.py), speech.log
 // %LOCALAPPDATA%\Tyts\speech\   the speech engine's Python, packages and models
@@ -45,7 +43,6 @@ import { addressHints } from './addressed'
 import { answer as answerCall, idleWatch, keepRecording, step as stepCall, type CallAct, type MicUser } from './callwatch'
 import { watchMic } from './micwatch'
 import { CallCapture } from './capture'
-import { createChecker, type Checker } from './checker'
 import { keyShots, shotAt, shownShots, speakerHints, type Shot } from './shots'
 import { accessRows, type AccessId, type AccessRow, type MediaStatus } from './access'
 import { createSummarizer, type ScreenText, type SummaryLength, type SummaryTemplate } from './summary'
@@ -56,32 +53,28 @@ import { createEditor, type Editor } from './dictedit'
 import { DoubleCopy } from './clipboard'
 import { ClipboardGuard } from './clipguard'
 import { Dictation } from './dictation'
-import { createDuck, type Duck } from './duck'
 import { DictationLog } from './dictationlog'
 import { EDGE_TICK_MS, EdgeWatch, panelPlace } from './edgepanel'
 import { liveAnswer, liveRows } from './calllive'
 import { TOP_LIVE_MS, TOP_SIZE, topMode, topRows, type TopRow } from './toplook'
-import { DOWNLOADABLE, DictionaryStore } from './dictstore'
 import { fetchPinned, openStream } from './download'
 import { findUpdate } from './update'
 import { frameWindow, WIN11 } from './dwm'
 import { createTranslator, NATIVES } from './engine'
 import { LEVEL_VRAM_MB, translationAdvice } from './hardware'
 import { COPY_TWICE, hotkeyLabel, isAccelerator, onMac } from './hotkey'
-import { levelName, setUiLanguage, t } from './i18n'
+import { setUiLanguage, t } from './i18n'
 import { engineMessage } from './i18n/engine'
 import { FIX_LANGUAGES, KeyboardHelper, keyboardLayouts } from './keyboard'
 import { cardMemoryFree, cardMemoryUsed, driveOf, freeMb, loadModelSpeeds, loadVoiceSpeed, median, nextModelSpeed, nextVoiceSpeed, saveModelSpeeds, saveVoiceSpeed, type ModelSpeeds, type VoiceSpeed } from './device'
 import { defaultNative, findLanguage, langCode, scriptFor } from './languages'
 import { convertText, layoutsAfter, nextLayout, sourceLayout, type KeyTable } from './layoutfix'
 import { LearnStore } from './learning'
-import { lookup, type Dictionary } from './lemma'
 import { LlamaServer } from './llama'
-import { createLlmFiles, LLM_MODELS, llmPaths, loadedModel, type LlmFiles } from './llmfiles'
+import { createLlmFiles, llmPaths, loadedModel, type LlmFiles } from './llmfiles'
 import { createLlmTranslators, ModelSlow, type LlmTranslators } from './llmtranslator'
 import { BUSY_MS, busyName, slowAfter, tryAgain, type ModelBusy } from './modelbusy'
 import { cardRoom, sharedReading } from './resources'
-import { MistakeStore } from './mistakes'
 import { log, logTo } from './log'
 import { setMacLogin } from './loginmac'
 import { NATURAL_PREFIX, systemVoiceName, type NaturalState } from './natural'
@@ -93,7 +86,7 @@ import { createRewriter, REWRITE_MOST_CHARS, type Rewriter, type RewriteStyle } 
 import { TytsMenu } from './menuwindow'
 import { SelectionBar, type BarSelection } from './barwindow'
 import { placeByTray, placeNear, resize, type Point } from './placement'
-import type { AppTab, AppView, BusyPart, EdgeView, CardKind, CardState, CheckResult, DictationMode, DictionaryStatus, GlossMissing, HostCall, HostVoice, Refused, StorageId, StoragePart, StorageView, TalkWindowView, TextResult, ToHost, ToView, TranslationState, TrayCommand, TrayView, ViewConfig } from './protocol'
+import type { AppTab, AppView, BusyPart, EdgeView, CardKind, CardState, DictationMode, HostCall, HostVoice, Refused, StorageId, StorageView, TextResult, ToHost, ToView, TranslationState, TrayCommand, TrayView, ViewConfig } from './protocol'
 import { draftsIn, englishHtml, textOutHtml, translationHtml } from './render'
 import { issueUrl, mailUrl, makeReport, namesHere, reportName, type ReportFacts } from './report'
 import { addKept, CARD_WIDTH, DEFAULTS, keptForm, LEVEL_NAMES, myLanguages, normalize, resetAll, SUMMARY_OWN_MAX, TARGET, type LlmModel, type Settings, type TranslationLevel } from './settings'
@@ -106,8 +99,6 @@ import { cleanable, measureParts, partPackages, speechModelDir, splitSpeech, wit
 import { leftoverPackages } from './speechpack'
 import { NaturalSpeaker } from './synth'
 import { system32 } from './system32'
-import { Talk } from './talk'
-import { summaryOf, TalkStore } from './talks'
 import {
   drafted,
   cutLong,
@@ -131,7 +122,6 @@ import type { Translator } from './translator'
 import manifest from './voice-manifest.json'
 import { vocabularyFor } from './vocabulary'
 import { VoiceStore, type VoiceManifest } from './voicestore'
-import { wordDiff } from './worddiff'
 import { focus, focusedElement, focusedIsPassword, release, saysNothingSelected, selectedText } from './uia'
 import { ctrlHeld, handleOf, inFront, keysLetGo, macConcealed, pressCopy, pressPaste, pressSelectBack, watchClipboard, watchRendering } from './winclip'
 import {
@@ -146,7 +136,6 @@ import {
   type ClipboardSnapshot,
 } from './winclipboard'
 import { caretOf, exeOf, focusWindow, foreground, fullScreenNow, installedLayouts, layoutTable, windowedApps } from './winkbd'
-import { ankiTsv, WordStore, wordsText } from './words'
 
 const CARD_MIN = 96
 /** Without a height set by hand, a card grows to this share of the screen. */
@@ -188,7 +177,7 @@ const TRAY_REOPEN_MS = 300
 /** Ctrl+C pressed twice, a key of an action on the selection (settings.ts COPY_TWICE_KEYS), as a card's header draws it too. */
 const DOUBLE_COPY = COPY_TWICE
 /** The settings that are keys of actions. */
-const ACTION_KEYS: readonly (keyof Settings)[] = ['menuKey', 'clipboardKey', 'selectKey', 'snipKey', 'translateKey', 'textKey', 'inPlaceKey', 'checkKey', 'typeKey', 'typeCheckKey', 'switchKey', 'fixKey', 'pauseKey', 'windowKey']
+const ACTION_KEYS: readonly (keyof Settings)[] = ['menuKey', 'clipboardKey', 'selectKey', 'snipKey', 'translateKey', 'textKey', 'inPlaceKey', 'typeKey', 'switchKey', 'fixKey', 'pauseKey', 'windowKey']
 /** The settings the keyboard thread is given (besides the keys). */
 const KEYBOARD_SETTINGS: readonly (keyof Settings)[] = [
   'layouts',
@@ -230,8 +219,8 @@ const LINKS = new Set([
   'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent',
 ])
 
-/** The settings that are Dictate's keys (and Talk's, which listens as dictation does): registered only once the speech engine is installed. */
-const DICTATION_KEYS: readonly (keyof Settings)[] = ['dictateKey', 'englishKey', 'noteKey', 'againKey', 'practiceKey', 'talkKey', 'meetingKey', 'shotKey']
+/** The settings that are Dictate's keys: registered only once the speech engine is installed. */
+const DICTATION_KEYS: readonly (keyof Settings)[] = ['dictateKey', 'englishKey', 'noteKey', 'againKey', 'meetingKey', 'shotKey']
 
 // One Tyts at a time, whichever folder it keeps its things in: the lock is taken on Tyts's own
 // folder first, before a test run moves to its own. A second copy (another start, `npm start`, a test
@@ -301,8 +290,8 @@ let callsWin: BrowserWindow | undefined
 let callsReady = false
 let pendingCall: string | undefined
 let quitting = false
-let keysOk = { snip: true, select: true, translate: true, text: true, inPlace: true, check: true, type: true, typeCheck: true, pause: true, window: true }
-let speechKeysOk = { dictate: true, note: true, english: true, again: true, practice: true, talk: true, meeting: true, shot: true }
+let keysOk = { snip: true, select: true, translate: true, text: true, inPlace: true, type: true, pause: true, window: true }
+let speechKeysOk = { dictate: true, note: true, english: true, again: true, meeting: true, shot: true }
 let speech: SpeechHost
 let dictation: Dictation
 /** The call recording (capture.ts): the computer's sound and the microphone, in its own panel. */
@@ -384,28 +373,7 @@ let maximizedFrom: Rectangle | undefined
 let pinnedBefore = false
 /** The tab the app window opens on, once its page is ready. */
 let pendingTab: AppTab | undefined
-/** The Talk key was pressed before the talk window's page was ready: it listens once it is. */
-let pendingTalk = false
-/** The talk with the duck (talk.ts), the duck's answers (duck.ts), and the talks kept on disk (talks.ts). */
-let talk: Talk
-let duck: Duck
-let talks: TalkStore
-/** The talk window (media/talk.html), made when first opened and hidden between uses. */
-let talkWin: BrowserWindow | undefined
-let talkReady = false
-/**
- * The page that reads aloud now, the card or the talk window: the natural
- * voice's audio and the system voice's progress go to it. The page that asked
- * for a word's meanings last gets them.
- */
-let voiceSink: VoicePage = 'card'
-let glossSink: VoicePage = 'card'
-type VoicePage = 'card' | 'talk'
-let words: WordStore
 let dictationLog: DictationLog
-/** The most common English words, for the card's dotted lines; read once. */
-let common: string[] | undefined
-
 // ---------------------------------------------------------------- settings
 
 function systemNative(): string {
@@ -441,7 +409,6 @@ function saveSettings(patch: Partial<Settings>): void {
   if (settings.uiLanguage !== wasLanguage) applyUiLanguage()
   // The speech models are chosen from these (speechplan.ts), and the words to spell go with the plan: sent to the engine again.
   if (speech && (['native', 'speechPrefer', 'dictationModel', 'transcriptsModel', 'speechTestAgreed', 'vocabulary', 'corrections'] as const).some(k => k in patch)) speech.replan()
-  if ('talkOnTop' in patch) talkWin?.setAlwaysOnTop(settings.talkOnTop)
   if ('callAuto' in patch) void callAutoChanged()
   if ('edgePanel' in patch) applyEdge()
   if ('edgeStyle' in patch) postEdge()
@@ -471,7 +438,7 @@ function rememberUiLanguage(): void {
 }
 
 function config(): ViewConfig {
-  return { voice: settings.voice, rate: settings.rate, wordHint: settings.wordHint, rareWords: settings.rareWords, oneAtATime: settings.oneAtATime }
+  return { voice: settings.voice, rate: settings.rate, oneAtATime: settings.oneAtATime }
 }
 
 /** What a window shows before its page paints: the card's and the badge's surface, the app window's and the tray's ground (theme.css). */
@@ -487,7 +454,7 @@ const pageOptions = () => ({ query: pageQuery() })
 /**
  * The interface's language picked: main's own phrases follow, and every open
  * window loads again in it; the app window comes back on Settings (or the
- * setup, which draws itself), the card is put away, the talk keeps its lines.
+ * setup, which draws itself), the card is put away.
  */
 function applyUiLanguage(): void {
   setUiLanguage(settings.uiLanguage)
@@ -502,10 +469,6 @@ function applyUiLanguage(): void {
     if (shown) hideCard()
     cardReady = false
     void card.loadFile(media('card.html'), pageOptions())
-  }
-  if (talkWin && !talkWin.isDestroyed()) {
-    talkReady = false
-    void talkWin.loadFile(media('talk.html'), pageOptions())
   }
   if (callsWin && !callsWin.isDestroyed()) {
     callsReady = false
@@ -549,37 +512,20 @@ function applyColors(): void {
     panel.setBackgroundColor(appColor())
     frameWindow(panel, { corner: 'round', border: borderColor() })
   }
-  if (talkWin && !talkWin.isDestroyed()) {
-    talkWin.setBackgroundColor(cardColor())
-    frameWindow(talkWin, { corner: 'round', border: borderColor() })
-  }
   oneKeyMenu?.repaint()
   // The dictation badge needs nothing: its page draws its ground and edge, and follows the theme itself.
 }
 
-// ---------------------------------------------------------------- speech and words
+// ---------------------------------------------------------------- speech
 
 let speaker: Speaker
 let natural: NaturalSpeaker
 let voiceStore: VoiceStore
-let dictionaries: DictionaryStore
-
-/** A message for the card or the talk window, whichever is meant. */
-function toPage(page: VoicePage, message: ToView): void {
-  if (page === 'card') post(message)
-  else postTalkWindow(message)
-}
-
-/** Reading moves to `page`: the other page's reading was cut, and its player is told so. */
-function voiceTo(page: VoicePage): void {
-  if (voiceSink !== page) toPage(voiceSink, { type: 'stop' })
-  voiceSink = page
-}
 
 function setUpSpeech(): void {
   speaker = new Speaker({
-    progress: (id, pos, len) => toPage(voiceSink, { type: 'progress', id, pos, len }),
-    done: id => toPage(voiceSink, { type: 'speakDone', id }),
+    progress: (id, pos, len) => post({ type: 'progress', id, pos, len }),
+    done: id => post({ type: 'speakDone', id }),
   })
   voiceStore = new VoiceStore({
     manifest: manifest as VoiceManifest,
@@ -598,31 +544,14 @@ function setUpSpeech(): void {
     unpacked('dist', 'voice-worker.js'),
     () => voiceStore.paths,
     {
-      audio: (id, index, samples, words) => toPage(voiceSink, { type: 'naturalAudio', id, index, samples, words }),
-      failed: (id, message) => toPage(voiceSink, { type: 'naturalFailed', id, message }),
-      phonemes: (text, ipa) => {
-        if (ipa) toPage(glossSink, { type: 'ipa', word: text, ipa })
-      },
+      audio: (id, index, samples, words) => post({ type: 'naturalAudio', id, index, samples, words }),
+      failed: (id, message) => post({ type: 'naturalFailed', id, message }),
+      phonemes: () => undefined,
       made: (took, seconds) => voiceMade(took, seconds),
     },
     // The physical cores, once Windows has said them (speech.probe); half the threads until then.
     { threads: () => (speech?.profile.at ? speech.profile.cpu.cores : undefined) },
   )
-  dictionaries = new DictionaryStore({
-    bundledDir: path.join(app.getAppPath(), 'media', 'dict'),
-    cacheDir: downloads('dict'),
-    fetchGz: async url => {
-      const res = await fetch(url, { signal: AbortSignal.timeout(60_000) })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      return new Uint8Array(await res.arrayBuffer())
-    },
-    onReady: () => (post({ type: 'dictReady' }), toPage('talk', { type: 'dictReady' })),
-    // The setup page follows the download: started, here or failed. A word's card asks its word again, so a failure shows there too.
-    onChange: code => {
-      postApp()
-      if (code && dictionaries.status(code) === 'failed') (post({ type: 'dictReady' }), toPage('talk', { type: 'dictReady' }))
-    },
-  })
 }
 
 const deviceFile = () => path.join(userDir(), 'device.json')
@@ -669,14 +598,6 @@ function naturalState(): NaturalState {
   return { ...voiceStore.state, dismissed: settings.naturalDismissed, ...(rtf !== undefined ? { rtf } : {}) }
 }
 
-/** The word dictionary for the person's language as the window shows it; "absent" is one that can be downloaded. */
-function dictionaryStatus(): DictionaryStatus {
-  const code = langCode(settings.native)
-  const status = dictionaries.status(code)
-  if (status === 'off') return DOWNLOADABLE.has(code) ? 'absent' : 'none'
-  return status
-}
-
 /** A translator's models for the person's language downloaded ahead of their first use; the window follows it at most four times a second. */
 function prepareTranslator(t: Translator): void {
   let last = 0
@@ -695,58 +616,6 @@ function stopSpeaking(): void {
   natural.stop()
 }
 
-/** The dictionary for the person's language, if it is here. */
-function dictionary(): Dictionary | undefined {
-  const state = dictionaries.get(langCode(settings.native), false)
-  return state.status === 'ready' ? state.dict : undefined
-}
-
-function lookupWord(word: string, page: VoicePage = 'card'): void {
-  glossSink = page
-  const post = (message: ToView) => toPage(page, message)
-  // The natural voice's phonemizer says how the word sounds; it answers as `ipa`.
-  if (voiceStore.state.status === 'ready') natural.phonemes(word)
-  const miss = (missing: GlossMissing) => post({ type: 'gloss', word, missing, saved: words.has(word) })
-  // Nothing downloads unasked: a dictionary not here yet is offered on the word's card (Download there asks for it).
-  const state = dictionaries.get(langCode(settings.native), false)
-  if (state.status === 'none') return miss('no-dictionary')
-  if (state.status === 'downloading') return miss('downloading')
-  if (state.status === 'failed') return miss('download-failed')
-  if (state.status === 'off') return miss('download-off')
-  const gloss = lookup(state.dict, word)
-  const saved = words.has(gloss?.base ?? word)
-  post(gloss ? { type: 'gloss', word, gloss, saved } : { type: 'gloss', word, missing: 'not-found', saved })
-}
-
-// ---------------------------------------------------------------- the notebook
-
-function saveWord(word: string, sentence: string): void {
-  const dict = dictionary()
-  const gloss = dict ? lookup(dict, word) : undefined
-  words.add({ word, base: gloss?.base ?? word.toLowerCase(), senses: gloss?.entries.flatMap(e => e.senses) ?? [], sentence })
-  // Both pages with a word card hear of it: the star follows wherever the word shows.
-  post({ type: 'saved', word, saved: true })
-  toPage('talk', { type: 'saved', word, saved: true })
-  postApp()
-}
-
-function unsaveWord(word: string): void {
-  const dict = dictionary()
-  words.removeBase((dict && lookup(dict, word)?.base) ?? word)
-  post({ type: 'saved', word, saved: false })
-  toPage('talk', { type: 'saved', word, saved: false })
-  postApp()
-}
-
-async function exportWords(): Promise<void> {
-  const { filePath } = await dialog.showSaveDialog(appWin ?? ({} as BrowserWindow), {
-    title: t('main.saveWords'),
-    defaultPath: path.join(app.getPath('documents'), 'Tyts words.txt'),
-    filters: [{ name: t('main.ankiText'), extensions: ['txt'] }],
-  })
-  if (filePath) fs.writeFileSync(filePath, ankiTsv(words.list()) + '\n', 'utf8')
-}
-
 /** A backup (backup.ts): the settings and everything the person made here, one file to keep or to take to another computer. */
 async function exportBackup(): Promise<void> {
   const day = new Date().toISOString().slice(0, 10)
@@ -759,12 +628,9 @@ async function exportBackup(): Promise<void> {
   if (!filePath) return
   learned.flush()
   const backup = makeBackup(app.getVersion(), new Date(), settings, {
-    words: words.list().reverse(),
-    mistakes: mistakes.list(),
     learned: learned.lists(),
     translations: translationLog.list(),
     dictation: dictationLog.list(),
-    talks: talks.list(),
   })
   fs.writeFileSync(filePath, JSON.stringify(backup, null, 2) + '\n', 'utf8')
 }
@@ -810,7 +676,7 @@ async function reportProblem(via: 'email' | 'github', text: string): Promise<voi
 /**
  * A backup the person picks, after a question that says what it holds: its
  * settings replace these (this computer's place for the dictation badge
- * stays), its words, mistakes, learned words and history are added to what is
+ * stays), its learned words and history are added to what is
  * here. A settings file from an older Tyts is its settings alone.
  */
 async function importBackup(): Promise<void> {
@@ -836,15 +702,12 @@ async function importBackup(): Promise<void> {
   }
   const { response } = appWin ? await dialog.showMessageBox(appWin, ask) : await dialog.showMessageBox(ask)
   if (response !== 0) return
-  words.merge(read.words)
-  mistakes.merge(read.mistakes)
   learned.merge(read.learned)
   translationLog.merge(read.translations)
   dictationLog.merge(read.dictation)
-  talks.merge(read.talks)
   // All of the settings saved: the keys and the keyboard are applied again, the learned words with them; this computer's window places stay.
   // A backup from before Ctrl+C twice was a key (no keysVersion) moves its switch as an old settings file does (settings.ts).
-  saveSettings(normalize({ ...settings, keysVersion: undefined, ...read.settings, dictationBadge: settings.dictationBadge, talkBounds: settings.talkBounds, setupDone: true }, settings.native))
+  saveSettings(normalize({ ...settings, keysVersion: undefined, ...read.settings, dictationBadge: settings.dictationBadge, setupDone: true }, settings.native))
   postApp()
 }
 
@@ -991,8 +854,8 @@ function post(message: ToView): void {
   if (card && cardReady && !card.isDestroyed()) card.webContents.send('to-view', message)
 }
 
-/** What a text is picked for: the card that reads its English aloud, the translator, its translation pasted over it, or its English checked. */
-type Purpose = 'listen' | 'translate' | 'inPlace' | 'check' | 'rewrite'
+/** What a text is picked for: the card that reads its English aloud, the translator, or its translation pasted over it. */
+type Purpose = 'listen' | 'translate' | 'inPlace' | 'rewrite'
 
 let languageWordsRead: LanguageWords | undefined
 /** The words that tell a text's language, read once. */
@@ -1036,17 +899,6 @@ function ocrKnown(): (word: string) => boolean {
   return word => lists.some(list => list.has(word))
 }
 
-function commonWords(): string[] {
-  if (!common) {
-    try {
-      common = fs.readFileSync(path.join(app.getAppPath(), 'media', 'common-en.txt'), 'utf8').split(/\r?\n/).filter(Boolean)
-    } catch {
-      common = []
-    }
-  }
-  return common
-}
-
 // ---------------------------------------------------------------- the app window
 
 /** esbuild.mjs: when this copy was built, and from which commit. */
@@ -1079,7 +931,6 @@ function storagePlaces(): Place[] {
   const models = llmPaths(translate)
   const builds = path.join(translate, 'engine')
   const fast = downloads('models')
-  const dict = downloads('dict')
   const speechDir = localPart('speech')
   const site = onMac ? path.join(speechDir, 'env', 'lib', 'python3.12', 'site-packages') : path.join(speechDir, 'env', 'Lib', 'site-packages')
   const packages = partPackages(namesIn(site))
@@ -1091,10 +942,6 @@ function storagePlaces(): Place[] {
   const transcripts = speech?.service.health?.dataDir
   return [
     ...namesIn(fast).map((code): Place => ({ id: 'fast', item: code, path: path.join(fast, code) })),
-    ...namesIn(dict).flatMap((name): Place[] => {
-      const code = /^en-([a-z]+)\.json$/.exec(name)?.[1]
-      return code ? [{ id: 'dict', item: code, path: path.join(dict, name) }] : []
-    }),
     { id: 'voice', path: downloads('voice') },
     { id: 'accurate', path: models.model('accurate') },
     { id: 'most', path: models.model('most') },
@@ -1158,7 +1005,6 @@ function useContext(): UseContext {
     model: settings.model,
     edit: settings.dictateEdit,
     languages: myLanguages(settings),
-    native: langCode(settings.native),
     naturalVoice: settings.voice === '' || settings.voice.startsWith(NATURAL_PREFIX),
     build: translationAdvice(speech.profile)[settings.model].cuda ? 'cuda' : 'vulkan',
     speech: { dictation: plan.dictation.chosen.model, transcripts: plan.transcripts.chosen.model, reserve: { dictation: other?.dictation.model, transcripts: other?.transcripts.model } },
@@ -1188,10 +1034,6 @@ async function removeStored(id: StorageId, item?: string): Promise<void> {
       for (const code of codes) fs.rmSync(path.join(downloads('models'), code), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
       return
     }
-    case 'dict':
-      if (item) dictionaries.remove(item)
-      else dictionaries.clear()
-      return
     case 'voice':
       natural.dispose()
       voiceStore.remove()
@@ -1271,7 +1113,6 @@ function appView(): AppView {
     languages: NATIVES.map(code => findLanguage(code))
       .filter(l => l !== undefined)
       .map(l => ({ name: l.name, native: l.native })),
-    words: words.list(),
     keysOk,
     translator: activeTranslator().state(langCode(settings.native)).status,
     translatorState: translator.state(langCode(settings.native)),
@@ -1283,9 +1124,6 @@ function appView(): AppView {
     models: { accurate: llmFiles.state('accurate'), most: llmFiles.state('most') },
     modelSpeed: modelSpeedView(),
     ...llmLoadedView(),
-    dictionary: { status: dictionaryStatus() },
-    mistakes: mistakes.list(),
-    ...(talks.current() ? { talk: summaryOf(talks.current()!) } : {}),
     ...(storage ? { storage: storageView(storage) } : {}),
     layouts: keyboardLayouts(),
     ...(keyboardTrouble ? { keyboardTrouble } : {}),
@@ -1346,7 +1184,6 @@ function postApp(): void {
     if (appOpen) appWin!.webContents.send('to-view', message)
     if (callsOpen) callsWin!.webContents.send('to-view', message)
   }
-  postTalk()
 }
 
 function createAppWindow(): BrowserWindow {
@@ -1505,8 +1342,6 @@ function openCard(kind: CardKind, state: CardState, at: Point, via?: string): nu
   const id = ++seq
   shown = { id, kind, state, ...(via ? { via } : {}) }
   stopSpeaking()
-  // A new card reads its own text: the duck, if it spoke, goes quiet.
-  voiceTo('card')
   postCard()
   const win = card
   if (!win) return id
@@ -1535,10 +1370,7 @@ function hideCard(): void {
   // A translation the translator holds as it closes is kept for the Translate page.
   const state = shown?.state
   if (state?.status === 'text' && state.result.status === 'ready' && !state.result.drafts && card?.isVisible()) logTranslation(state.text, state.result.text, state.result.from, state.result.to)
-  // A checked text with a mistake goes into Mistakes once, as the card closes.
-  if (state?.status === 'check' && state.result.status === 'ready' && card?.isVisible()) logMistake(state.result)
-  // The voice is the card's to stop only while it reads for the card: the duck in the app window goes on.
-  if (voiceSink === 'card') stopSpeaking()
+  stopSpeaking()
   // The card plays the natural voice's audio, and its own voices, itself: they stop there.
   post({ type: 'stop' })
   pinned = false
@@ -1625,7 +1457,6 @@ function onMessage(message: ToHost, page: Page): void {
   if (dictation?.onMessage(message)) return
   if (oneKeyMenu?.onMessage(message)) return
   if (selectionBar?.onMessage(message)) return
-  const asker: VoicePage = page === 'talk' ? 'talk' : 'card'
   switch (message.type) {
     case 'clearDictation':
       dictation.clearLog()
@@ -1690,24 +1521,12 @@ function onMessage(message: ToHost, page: Page): void {
       prepareTranslator(translator)
       return
     case 'translationLevel':
-      // A model picked here is the one model: Check uses it too.
       saveSettings(message.level === 'fast' ? { translationLevel: 'fast' } : { translationLevel: message.level, model: message.level })
       prepareTranslator(activeTranslator())
       return
     case 'useModel':
       saveSettings({ model: message.model })
       prepareModel()
-      return
-    case 'forgetMistake':
-      mistakes.remove(message.at)
-      postApp()
-      return
-    case 'clearMistakes':
-      mistakes.clear()
-      postApp()
-      return
-    case 'prepareDictionary':
-      dictionaries.ask(langCode(settings.native))
       return
     case 'testSpeech':
       saveSettings({ speechTestAgreed: true })
@@ -1751,16 +1570,13 @@ function onMessage(message: ToHost, page: Page): void {
       cardReady = true
       postCard()
       post({ type: 'natural', state: naturalState() })
-      post({ type: 'common', words: commonWords() })
       void sendHostVoices()
       return
     case 'speak':
-      voiceTo(asker)
       natural.stop()
       speaker.speak(message.id, message.items.join(message.separator), message.lang, systemVoiceName(settings.voice), settings.rate)
       return
     case 'speakNatural':
-      voiceTo(asker)
       speaker.stop()
       natural.speak(message.id, message.items, message.voice, message.rate, message.ahead)
       return
@@ -1775,8 +1591,7 @@ function onMessage(message: ToHost, page: Page): void {
       post({ type: 'natural', state: naturalState() })
       return
     case 'stop':
-      // A page stops its own reading, never the other's.
-      if (asker === voiceSink) stopSpeaking()
+      stopSpeaking()
       return
     case 'openSpeechSettings':
       void shell.openExternal('ms-settings:speech')
@@ -1807,23 +1622,11 @@ function onMessage(message: ToHost, page: Page): void {
     case 'translateText':
       void translateTextCard(message.id, message.text, message.from, message.to)
       return
-    case 'checkText':
-      void checkCard(message.id, message.text)
-      return
     case 'copyText':
       clipboard.writeText(message.text).catch(error => console.warn('Tyts: could not copy', error))
       return
     case 'pasteText':
       pasteTranslation(message.id, message.text).catch(error => console.warn('Tyts: could not paste the translation', error))
-      return
-    case 'lookup':
-      lookupWord(message.word, asker)
-      return
-    case 'saveWord':
-      saveWord(message.word, message.sentence)
-      return
-    case 'unsaveWord':
-      unsaveWord(message.word)
       return
     case 'appReady':
       if (page === 'calls') {
@@ -1847,16 +1650,6 @@ function onMessage(message: ToHost, page: Page): void {
       return
     case 'saveSettings':
       saveSettings(message.patch)
-      return
-    case 'removeWord':
-      words.remove(message.id)
-      postApp()
-      return
-    case 'exportWords':
-      exportWords().catch(error => console.warn('Tyts: could not save the words', error))
-      return
-    case 'copyWords':
-      clipboard.writeText(wordsText(words.list())).catch(error => console.warn('Tyts: could not copy the words', error))
       return
     case 'openLink':
       if (LINKS.has(message.url)) void shell.openExternal(message.url)
@@ -1921,65 +1714,6 @@ function onMessage(message: ToHost, page: Page): void {
     case 'cancelSummary':
       summaryAborts.get(message.id)?.abort()
       return
-    case 'talkStart':
-      // A topic starts a new talk: the one going on, if any, is put away first.
-      talks.archive()
-      talk.start(String(message.topic))
-      return
-    case 'talkSay':
-      talk.say(String(message.text ?? ''))
-      return
-    case 'talkInterrupt':
-      talk.interrupt()
-      return
-    case 'talkClear':
-      // New talk: the talk goes into the history.
-      talks.archive()
-      talk.clear()
-      return
-    case 'talkListen':
-      // The model loads while the person speaks: its 3 s start would else come after the line.
-      warmModel('check')
-      return
-    case 'talkReady':
-      talkReady = true
-      postTalk()
-      // The duck's words are dotted and read as the card's are.
-      postTalkWindow({ type: 'common', words: commonWords() })
-      if (hostVoices) postTalkWindow({ type: 'hostVoices', voices: hostVoices, canSpeak: Speaker.canSpeak(), platform: process.platform })
-      if (pendingTalk) postTalkWindow({ type: 'talk', command: 'toggle' })
-      pendingTalk = false
-      return
-    case 'talkPin':
-      saveSettings({ talkOnTop: message.on === true })
-      return
-    case 'talkWindow':
-      if (message.action === 'settings') openApp('english')
-      else if (message.action === 'model') openApp('checkModel')
-      else if (message.action === 'maximize') {
-        if (talkWin?.isMaximized()) talkWin.unmaximize()
-        else talkWin?.maximize()
-      } else talkWin?.hide()
-      return
-    case 'talkOpen':
-      openTalk()
-      return
-    case 'talkContinue': {
-      // The talk going on is put away, this one goes on in the talk window.
-      const going = talks.continue(String(message.id))
-      if (!going) return
-      talk.restore(going)
-      openTalk()
-      return
-    }
-    case 'talkDelete':
-      talks.remove(String(message.id))
-      postTalk()
-      return
-    case 'talksClear':
-      talks.clear()
-      postTalk()
-      return
     case 'trayReady':
       trayReady = true
       refreshTray()
@@ -2042,9 +1776,7 @@ async function sendHostVoices(): Promise<void> {
     refreshTray()
     postApp()
   }
-  const message: ToView = { type: 'hostVoices', voices: hostVoices, canSpeak: Speaker.canSpeak(), platform: process.platform }
-  post(message)
-  toPage('talk', message)
+  post({ type: 'hostVoices', voices: hostVoices, canSpeak: Speaker.canSpeak(), platform: process.platform })
 }
 
 // ---------------------------------------------------------------- translating
@@ -2519,14 +2251,13 @@ async function translateTextCard(id: number, text: string, from: string, to: str
   }
 }
 
-// ---------------------------------------------------------------- checking English
+// ---------------------------------------------------------------- the local model
 
-/** Check my English (the one local model, which translates too, on llama.cpp's server), and the mistakes it found. */
+/** The one local model (which translates too, on llama.cpp's server). */
 let llmFiles: LlmFiles
-let checker: Checker
 let summarizer: ReturnType<typeof createSummarizer>
 let asker: ReturnType<typeof createAsker>
-/** The model a question to the notes and the recordings is answered by: the one picked on the Notes page, else Check's. */
+/** The model a question to the notes and the recordings is answered by: the one picked on the Notes page, else the one model. */
 const askModel = () => settings.notesModel || settings.model
 
 /** The answer to a question to the notes being written now: Stop on the Notes page ends it. */
@@ -2553,198 +2284,12 @@ async function kbFile(p: unknown): Promise<string> {
 }
 let editor: Editor
 let rewriter: Rewriter
-let mistakes: MistakeStore
-
-/** The latest check asked of a check card: an older one, still running, is not shown. */
-let checkAsked = 0
-
-/**
- * Opens Check my English by the pointer with a text (empty: one to type),
- * checked at once; `window` (and its `field`): where it was selected or
- * dictated, to paste the text set right back into, `after` it.
- */
-function checkWindow(text: string, at: Point, window?: bigint, via?: string, field?: unknown, after?: string): void {
-  const id = openCard('check', { status: 'check', text, result: { status: 'none' }, model: levelName(settings.model), canPaste: !!window }, at, via)
-  releaseField(pasteTarget?.field)
-  pasteTarget = window ? { id, window, field, ...(after ? { after } : {}) } : undefined
-  if (!window) releaseField(field)
-  if (text.trim()) void checkCard(id, text)
-}
-
-/** Practice: a phrase spoken in English, checked by the pointer; Paste types it set right where the cursor was, a space after it. */
-function practice(text: string): void {
-  checkWindow(text, screen.getCursorScreenPoint(), foreground().hwnd, settings.practiceKey, focusedField(), ' ')
-}
-
-/**
- * The Talk key, from anywhere: the window on Talk, and the page listens (or,
- * listening, sends what was said; while the duck speaks, stops it and listens).
- */
-function talkPressed(): void {
-  openTalk()
-  if (talkReady) postTalkWindow({ type: 'talk', command: 'toggle' })
-  else pendingTalk = true
-}
-
-// ---------------------------------------------------------------- the talk window
-// A window of its own for the talk (media/talk.html, webview/talk.ts), opened
-// by the Talk key, the tray and the Talk page; the app window's Talk page holds
-// its settings. Closing hides it; the talk itself is talk.ts's, here in main.
-
-/** The talk window's size when it first opens, and the least it may be. */
-const TALK_SIZE = { width: 440, height: 640 }
-const TALK_MIN = { width: 360, height: 420 }
-
-function createTalkWindow(): BrowserWindow {
-  const win = new BrowserWindow({
-    ...talkPlace(),
-    minWidth: TALK_MIN.width,
-    minHeight: TALK_MIN.height,
-    show: false,
-    // The page draws its own bar (the duck, the history, the pin, the settings, maximize, close); the edges still resize, and a double click on the bar maximizes.
-    frame: false,
-    resizable: true,
-    maximizable: true,
-    fullscreenable: false,
-    alwaysOnTop: settings.talkOnTop,
-    title: t('menu.talk'),
-    icon: path.join(app.getAppPath(), 'media', 'icon.png'),
-    backgroundColor: cardColor(),
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      spellcheck: false,
-      // The duck's voice and the microphone go on while another window is in front.
-      backgroundThrottling: false,
-    },
-  })
-  frameWindow(win, { corner: 'round', border: borderColor() })
-  win.removeMenu()
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  win.webContents.on('will-navigate', event => event.preventDefault())
-  // Moved or sized by the person: it opens there next time (filling the screen is not a size to keep).
-  const keep = () => {
-    if (!win.isDestroyed() && !win.isMinimized() && !win.isMaximized()) saveSettings({ talkBounds: win.getBounds() })
-  }
-  win.on('moved', keep)
-  win.on('resized', keep)
-  // Its maximize button shows Maximize or Restore, whichever way the window got there.
-  win.on('maximize', () => postTalk())
-  win.on('unmaximize', () => postTalk())
-  logPageErrors(win, 'talk window')
-  // Its page keeps its timers behind other windows (the voice, the microphone), so it is told when it goes out of sight.
-  win.on('hide', () => postTalkWindow({ type: 'talk', command: 'hidden' }))
-  win.on('minimize', () => postTalkWindow({ type: 'talk', command: 'hidden' }))
-  win.on('close', event => {
-    if (quitting) return
-    event.preventDefault()
-    win.hide()
-  })
-  win.on('closed', () => {
-    talkWin = undefined
-    talkReady = false
-  })
-  void win.loadFile(path.join(app.getAppPath(), 'media', 'talk.html'), pageOptions())
-  return win
-}
-
-/** Where the talk window opens: where it was left, while that is still on a screen; else by the bottom right of the work area of the pointer's screen. */
-function talkPlace(): Rectangle {
-  const kept = settings.talkBounds
-  if (kept) {
-    const area = screen.getDisplayMatching(kept).workArea
-    const seen = Math.min(kept.x + kept.width, area.x + area.width) - Math.max(kept.x, area.x) >= 120 && Math.min(kept.y + kept.height, area.y + area.height) - Math.max(kept.y, area.y) >= 60
-    if (seen) return kept
-  }
-  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
-  const width = Math.min(TALK_SIZE.width, area.width)
-  const height = Math.min(TALK_SIZE.height, area.height)
-  return { x: area.x + area.width - width - 16, y: area.y + area.height - height - 16, width, height }
-}
-
-/** Shows the talk window, made the first time. */
-function openTalk(): void {
-  if (!talkWin || talkWin.isDestroyed()) talkWin = createTalkWindow()
-  if (talkWin.isMinimized()) talkWin.restore()
-  talkWin.show()
-  talkWin.focus()
-}
-
-function postTalkWindow(message: ToView): void {
-  if (talkWin && talkReady && !talkWin.isDestroyed()) talkWin.webContents.send('to-view', message)
-}
-
-function postTalk(): void {
-  if (talkWin && talkReady && talk) postTalkWindow({ type: 'talkView', view: talkWindowView() })
-}
-
-/** What the talk window draws: the talk, the settings it reads, and what stands in its way here. */
-function talkWindowView(): TalkWindowView {
-  const s = settings
-  const view = speech?.view(speechKeysOk)
-  const installed = !!view?.pack.parts.includes('core')
-  const fit = translationAdvice(speech?.profile)
-  const probed = !!speech?.profile?.at
-  const busy = busyFor(s.model)
-  const current = talks.current()
-  return {
-    talk: talk.state(),
-    talks: { ...(current ? { current: summaryOf(current) } : {}), past: talks.list().map(summaryOf) },
-    maximized: !!talkWin?.isMaximized(),
-    talkKey: s.talkKey,
-    talkAloud: s.talkAloud,
-    onTop: s.talkOnTop,
-    voice: s.voice,
-    rate: s.rate,
-    wordHint: s.wordHint,
-    rareWords: s.rareWords,
-    native: s.native,
-    natural: naturalState().status,
-    engine: !installed ? 'absent' : view?.service === 'ready' ? 'ready' : 'starting',
-    model: { name: levelName(s.model), full: LLM_MODELS[s.model].name, ...llmFiles.state(s.model) },
-    needsCard: probed && fit.accurate.where !== 'card',
-    slow: probed && fit[s.model].where !== 'card',
-    ...(busy ? { busy } : {}),
-    keyTaken: !speechKeysOk.talk,
-  }
-}
-
-/** Checks the card's text, as it stands; its model downloaded first, the first time. */
-async function checkCard(id: number, text: string): Promise<void> {
-  const set = (result: CheckResult) => {
-    if (shown?.id === id && shown.state.status === 'check') setState(id, { ...shown.state, text, result })
-  }
-  const asked = ++checkAsked
-  const current = () => asked === checkAsked
-  try {
-    set({ status: 'checking' })
-    if (checker.state().status !== 'ready') {
-      await checker.prepare(state => {
-        if (current() && state.status === 'downloading') set({ status: 'downloading', progress: state.progress, size: state.size })
-        postApp()
-      })
-      if (current()) set({ status: 'checking' })
-    }
-    const out = await checker.check(text, langCode(settings.native))
-    if (current()) set({ status: 'ready', text, corrected: out.corrected, parts: wordDiff(text, out.corrected), note: out.note })
-  } catch (error) {
-    if (current()) set({ status: 'failed', message: messageOf(error) })
-  }
-}
-
-/** The model in use downloaded ahead (the Check page's Use). */
+/** The model in use downloaded ahead (the Models page's Use). */
 function prepareModel(): void {
-  checker
-    .prepare(() => postApp())
+  llmFiles
+    .prepare(settings.model, () => postApp())
     .catch(error => console.warn('Tyts: the model did not download', error))
     .finally(() => (postApp(), remeasure()))
-}
-
-/** A checked text with a mistake, kept for Library › Mistakes. */
-function logMistake(result: Extract<CheckResult, { status: 'ready' }>): void {
-  if (mistakes.add({ text: result.text, corrected: result.corrected, note: result.note })) postApp()
 }
 
 /** Opens Windows' snipping overlay; the text of the picture it puts on the clipboard is shown to listen to, or translated. */
@@ -2782,7 +2327,6 @@ function endSnip(): void {
 /** Shows a picked text by the pointer: the card to listen to, or the translator; `window`: where it was selected (`field`, the field in it), or pastes its translation over it. */
 function showText(text: string, purpose: Purpose, at: Point, window?: bigint, via?: string, field?: unknown): void {
   if (purpose === 'translate') return translateWindow(text, at, window, via, field)
-  if (purpose === 'check') return checkWindow(text, at, window, via, field)
   releaseField(field)
   if (purpose === 'rewrite') return void rewriteSelection(text, rewriteStyle, at, window, via)
   if (purpose === 'inPlace' && window) void translateInPlace(text, at, window, via)
@@ -2878,13 +2422,13 @@ function watchModel(): void {
  * The local model starts loading the moment a key asks for it (2026-10-31),
  * while the text is still being copied, snipped or typed: its 3 s start after
  * an idle stop would else come after them. Only for a purpose that uses it
- * (the level's model, Check's always) and once its files are here.
+ * (the level's model, Rewrite's always) and once its files are here.
  */
 function warmModel(purpose: Purpose): void {
-  const own = purpose === 'check' || purpose === 'rewrite'
+  const own = purpose === 'rewrite'
   const model = own ? settings.model : settings.translationLevel
   if (model === 'fast' || llmFiles.state(model).status !== 'ready') return
-  // Check my English and Rewrite always use the model.
+  // Rewrite always uses the model.
   if (own) return llmFiles.server.warm(llmFiles.target(model))
   warmWhole(model)
 }
@@ -2988,7 +2532,7 @@ async function useSelection(purpose: Purpose, via?: string, nothing?: () => void
   const front = foreground()
   const window = front.hwnd
   const exe = exeOf(front.pid)
-  // The translator's (and the checker's) Paste gives the keyboard back to this field; any purpose reads its selection when no copy comes.
+  // The translator's Paste gives the keyboard back to this field; any purpose reads its selection when no copy comes.
   const field = focusedField()
   snipSince = 0
   clipGuard.hold()
@@ -3132,7 +2676,6 @@ function copyTwicePurpose(): Purpose | undefined {
   if (settings.selectKey === DOUBLE_COPY) return 'listen'
   if (settings.translateKey === DOUBLE_COPY) return 'translate'
   if (settings.inPlaceKey === DOUBLE_COPY) return 'inPlace'
-  if (settings.checkKey === DOUBLE_COPY) return 'check'
   return undefined
 }
 
@@ -3145,9 +2688,9 @@ function doubleCopyChange(now: number, ctrl: boolean): void {
   if (!copies.change(now, ctrl)) return
   warmModel(purpose)
   const at = screen.getCursorScreenPoint()
-  // Paste and Translate in place go back to the window copied from (and the translator's and the checker's to its field), as the selection keys do.
+  // Paste and Translate in place go back to the window copied from (and the translator's to its field), as the selection keys do.
   const window = purpose === 'listen' ? undefined : foreground().hwnd
-  const field = purpose === 'translate' || purpose === 'check' ? focusedField() : undefined
+  const field = purpose === 'translate' ? focusedField() : undefined
   afterSettling(async () => {
     const text = (await clipboard.readText()).trim()
     if (text) showText(text, purpose, at, window, DOUBLE_COPY, field)
@@ -3208,22 +2751,18 @@ function menuPressed(): void {
   if (dictation.state === 'idle') oneKeyMenu?.toggle()
 }
 
-/** An item of the menu, by the handlers the keys use: with nothing selected, the translator and the checker open empty; reading and replacing say so by the cursor. */
+/** An item of the menu, by the handlers the keys use: with nothing selected, the translator opens empty; reading and replacing say so by the cursor. */
 function runMenu(action: MenuAction): void {
   const via = settings.menuKey
   switch (action) {
     case 'translate':
-      return selection('translate', via, () => typeInto('translate', via))
+      return selection('translate', via, () => typeInto(via))
     case 'listen':
       return selection('listen', via, () => keyboard.say(t('menu.nothingToRead'), NOTHING_SAY_MS))
     case 'inPlace':
       return selection('inPlace', via, () => keyboard.say(t('menu.nothingToReplace'), NOTHING_SAY_MS))
     case 'screen':
       return snip('translate', via)
-    case 'check':
-      return selection('check', via, () => typeInto('check', via))
-    case 'talk':
-      return openTalk()
     case 'dictate':
       return dictation.press('type', via)
     case 'english':
@@ -3310,8 +2849,8 @@ function registerShortcuts(): void {
   }
   // Paused: no key but the pause key, and none is "taken".
   if (settings.paused) {
-    keysOk = { snip: true, select: true, translate: true, text: true, inPlace: true, check: true, type: true, typeCheck: true, pause: register(settings.pauseKey, togglePause), window: true }
-    speechKeysOk = { dictate: true, english: true, note: true, again: true, practice: true, talk: true, meeting: true, shot: true }
+    keysOk = { snip: true, select: true, translate: true, text: true, inPlace: true, type: true, pause: register(settings.pauseKey, togglePause), window: true }
+    speechKeysOk = { dictate: true, english: true, note: true, again: true, meeting: true, shot: true }
     return
   }
   keysOk = {
@@ -3320,9 +2859,7 @@ function registerShortcuts(): void {
     translate: register(settings.translateKey, () => selection('translate', settings.translateKey)),
     text: register(settings.textKey, () => snip('translate', settings.textKey)),
     inPlace: register(settings.inPlaceKey, () => selection('inPlace', settings.inPlaceKey)),
-    check: register(settings.checkKey, () => selection('check', settings.checkKey)),
-    type: register(settings.typeKey, () => typeInto('translate', settings.typeKey)),
-    typeCheck: register(settings.typeCheckKey, () => typeInto('check', settings.typeCheckKey)),
+    type: register(settings.typeKey, () => typeInto(settings.typeKey)),
     pause: register(settings.pauseKey, togglePause),
     window: register(settings.windowKey, () => openApp()),
   }
@@ -3345,8 +2882,6 @@ function registerShortcuts(): void {
     english: dictate('english', settings.englishKey),
     note: dictate('note', settings.noteKey),
     again: speech?.installed ? register(settings.againKey, () => dictation.typeAgain()) : true,
-    practice: dictate('check', settings.practiceKey),
-    talk: speech?.installed ? register(settings.talkKey, talkPressed) : true,
     meeting: speech?.installed ? register(settings.meetingKey, toggleCall) : true,
     // ponytail: Electron's keys only, the keyboard thread knows no 'shot' action (typist.ts KeyAction); a double tap or a mouse button is refused
     shot: speech?.installed && settings.shotKey ? isAccelerator(settings.shotKey) && register(settings.shotKey, () => capture?.shot()) : true,
@@ -3357,17 +2892,13 @@ function registerShortcuts(): void {
     !keysOk.translate && settings.translateKey,
     !keysOk.text && settings.textKey,
     !keysOk.inPlace && settings.inPlaceKey,
-    !keysOk.check && settings.checkKey,
     !keysOk.type && settings.typeKey,
-    !keysOk.typeCheck && settings.typeCheckKey,
     !keysOk.pause && settings.pauseKey,
     !keysOk.window && settings.windowKey,
     !speechKeysOk.dictate && settings.dictateKey,
     !speechKeysOk.english && settings.englishKey,
     !speechKeysOk.note && settings.noteKey,
     !speechKeysOk.again && settings.againKey,
-    !speechKeysOk.practice && settings.practiceKey,
-    !speechKeysOk.talk && settings.talkKey,
     !speechKeysOk.meeting && settings.meetingKey,
     !speechKeysOk.shot && settings.shotKey,
   ].filter((k): k is string => !!k)
@@ -3387,7 +2918,7 @@ function applyKeyboard(): void {
   keyboardTrouble = keysUnseen ? macTrouble : undefined
   try {
     // Dictate's keys work only once the engine is installed, here as with Electron's shortcuts; paused, the helper keeps the pause key alone.
-    keyboard.apply(speech?.installed ? settings : { ...settings, dictateKey: '', englishKey: '', noteKey: '', againKey: '', practiceKey: '', talkKey: '', meetingKey: '' }, learned.forThread())
+    keyboard.apply(speech?.installed ? settings : { ...settings, dictateKey: '', englishKey: '', noteKey: '', againKey: '', meetingKey: '' }, learned.forThread())
   } catch (error) {
     keyboardTrouble = messageOf(error)
   }
@@ -3842,8 +3373,6 @@ function trayView(): TrayView {
     keys: {
       listenCopied: settings.selectKey,
       typeToTranslate: settings.typeKey,
-      checkEnglish: settings.typeCheckKey,
-      talk: settings.talkKey,
       snipListen: settings.snipKey,
       snipTranslate: settings.textKey,
       switch: settings.switchKey,
@@ -4286,11 +3815,10 @@ function hideTrayPanel(): void {
   trayPanel.hide()
 }
 
-/** An empty translator or checker by the pointer, to type into (the tray's rows, their keys); nothing to paste back into. */
-function typeInto(kind: 'translate' | 'check', via?: string): void {
-  warmModel(kind)
-  if (kind === 'translate') translateWindow('', screen.getCursorScreenPoint(), undefined, via)
-  else checkWindow('', screen.getCursorScreenPoint(), undefined, via)
+/** An empty translator by the pointer, to type into (the tray's row, its key); nothing to paste back into. */
+function typeInto(via?: string): void {
+  warmModel('translate')
+  translateWindow('', screen.getCursorScreenPoint(), undefined, via)
 }
 
 function runTrayCommand(command: TrayCommand): void {
@@ -4302,13 +3830,7 @@ function runTrayCommand(command: TrayCommand): void {
       afterSettling(() => useClipboard('translate'))
       return
     case 'typeToTranslate':
-      typeInto('translate')
-      return
-    case 'checkEnglish':
-      typeInto('check')
-      return
-    case 'talk':
-      openTalk()
+      typeInto()
       return
     case 'listenScreen':
       snip('listen')
@@ -4460,7 +3982,6 @@ function setUpSpeechEngine(): void {
     warm: () => {
       if (settings.dictateEdit && llmFiles.state(settings.model).status === 'ready') warmWhole(settings.model)
     },
-    check: practice,
     expected: () => myLanguages(settings),
     languageOf: text => languageOf(text, settings.native, languageWords(), myLanguages(settings)),
     balloon,
@@ -4648,7 +4169,6 @@ function start(): void {
   })
   applyLoginItem()
   setUpSpeech()
-  words = new WordStore(path.join(userDir(), 'words.json'))
   dictationLog = new DictationLog(path.join(userDir(), 'dictation.json'))
   translationLog = new TranslationLog(path.join(userDir(), 'translations.json'))
   clips = new ClipHistory(path.join(userDir(), 'clips.json'))
@@ -4659,36 +4179,17 @@ function start(): void {
   })
   llmFiles = createLlmFiles({
     root: localPart('translate'),
-    // One server for translating and checking: one model on the card at a time, the same for both.
+    // One server for everything the model does: one model on the card at a time.
     server: new LlamaServer({ log: path.join(userDir(), 'translate.log') }),
     // A model that does not fit an NVIDIA card goes to llama.cpp's CUDA build, far quicker there than Vulkan.
     engineFor: model => (translationAdvice(speech?.profile)[model].cuda ? 'cuda' : 'vulkan'),
   })
   llm = createLlmTranslators({ files: llmFiles, onTimed: modelTimed })
   setInterval(watchModel, FULL_SCREEN_LOOK_MS)
-  checker = createChecker({ files: llmFiles, model: () => settings.model, onTimed: modelTimed })
   summarizer = createSummarizer({ files: llmFiles, model: () => settings.model })
   asker = createAsker({ files: llmFiles, model: askModel })
   editor = createEditor({ files: llmFiles, model: () => settings.model })
   rewriter = createRewriter({ files: llmFiles, model: () => settings.model })
-  mistakes = new MistakeStore(path.join(userDir(), 'mistakes.json'))
-  // Talk: the same model checks each line and the duck answers it (talk.ts, duck.ts).
-  duck = createDuck({ files: llmFiles, model: () => settings.model, onTimed: modelTimed })
-  // The talk going on survives a restart; New talk puts it away in the talk window's history.
-  talks = new TalkStore(path.join(userDir(), 'talks.json'))
-  talk = new Talk({
-    check: text => checker.check(text, langCode(settings.native)),
-    reply: (turns, topic, signal) => duck.reply(turns, { native: langCode(settings.native), level: settings.talkLevel, about: settings.talkAbout }, topic, signal),
-    mistake: (text, corrected, note) => void (mistakes.add({ text, corrected, note }) && postApp()),
-    onChange: () => {
-      const now = talk.state()
-      talks.keep(now.topic, now.turns)
-      postApp()
-    },
-    log,
-  })
-  const kept = talks.current()
-  if (kept) talk.restore(kept)
   modelSpeeds = loadModelSpeeds(deviceFile())
   tray = createTray()
   tray.on('balloon-click', () => balloonClick?.())
@@ -4746,15 +4247,11 @@ function start(): void {
       else if (action === 'english') dictation.press('english', settings.englishKey)
       else if (action === 'note') dictation.press('note', settings.noteKey)
       else if (action === 'again') dictation.typeAgain()
-      else if (action === 'practice') dictation.press('check', settings.practiceKey)
-      else if (action === 'talk') talkPressed()
       else if (action === 'meeting') toggleCall()
       else if (action === 'select') selection('listen', settings.selectKey)
       else if (action === 'translate') selection('translate', settings.translateKey)
       else if (action === 'inPlace') selection('inPlace', settings.inPlaceKey)
-      else if (action === 'check') selection('check', settings.checkKey)
-      else if (action === 'type') typeInto('translate', settings.typeKey)
-      else if (action === 'typeCheck') typeInto('check', settings.typeCheckKey)
+      else if (action === 'type') typeInto(settings.typeKey)
       else if (action === 'text') snip('translate', settings.textKey)
       else if (action === 'window') openApp()
       else if (action === 'menu') menuPressed()
@@ -4783,7 +4280,7 @@ function start(): void {
     },
     menuKey: code => oneKeyMenu?.key(code),
     menuClosed: () => oneKeyMenu?.closed(),
-    // Not while a phrase or a Talk / practice is being recorded: the bar would be in the way of the voice.
+    // Not while a phrase is being recorded: the bar would be in the way of the voice.
     selected: (_point, start) => {
       if (settings.selectionBar && !settings.paused && dictation.state === 'idle' && !micRecording) selectionBar?.selected(start)
     },
@@ -4935,7 +4432,6 @@ if (!theOnlyOne) {
       ['translation models', () => llmFiles?.dispose()],
       ['keyboard', () => keyboard?.dispose()],
       ['learning', () => learned?.flush()],
-      ['talks', () => talks?.flush()],
     ]
     for (const [name, step] of steps) {
       try {

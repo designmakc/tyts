@@ -197,7 +197,6 @@ function needStep(v: AppView, h: SetupHooks, c: Choice, r: ReturnType<typeof rec
   }
   const translatorNote =
     tr.status === 'unsupported' ? t('setup.noTranslator') : tr.status === 'ready' ? t('setup.translatorHere', { pair }) : t('setup.translatorOnce', { pair, size: sizeText(tr.size) })
-  const dictNote = { ready: t('setup.dictReady'), absent: t('setup.dictOnce'), downloading: t('setup.dictComing'), failed: t('setup.dictOnce'), none: t('setup.dictNone') }[v.dictionary.status]
   const engineMb = s.download.core + (c.gpu && s.pack.nvidia ? s.download.gpu : 0)
   const dictateModel = s.plan.dictation.chosen
   const transcribeModel = s.plan.transcripts.chosen
@@ -215,7 +214,7 @@ function needStep(v: AppView, h: SetupHooks, c: Choice, r: ReturnType<typeof rec
   if (!all.fits) total.classList.add('bad')
   return [
     grp(t('setup.alwaysGroup')),
-    card('languages', t('setup.listenTranslate'), [translatorNote, dictNote], el('span', { class: 'chip' }, t('setup.alwaysOn'))),
+    card('languages', t('setup.listenTranslate'), [translatorNote], el('span', { class: 'chip' }, t('setup.alwaysOn'))),
     advised(
       card(
         'volume-2',
@@ -318,8 +317,6 @@ function start(v: AppView, h: SetupHooks, c: Choice): void {
   })
   const t = v.translatorState.status
   if (t === 'absent' || t === 'failed') h.post({ type: 'prepareTranslator' })
-  const d = v.dictionary.status
-  if (d === 'absent' || d === 'failed') h.post({ type: 'prepareDictionary' })
   if (c.voice === 'natural' && (v.natural.status === 'absent' || v.natural.status === 'failed')) h.post({ type: 'downloadNatural' })
   if (c.dictate || c.transcribe) {
     if (all.parts.length === 0 && running(v)) for (const model of all.models) h.post({ type: 'downloadSpeechModel', model })
@@ -359,7 +356,7 @@ const waiting = (what: string) => el('small', {}, what)
 /** One download's line: here, coming (with its bar), failed (with Try again), or waiting its turn. */
 function itemRow(item: Item, v: AppView, h: SetupHooks): HTMLElement {
   const s = v.speech
-  const icons: Record<string, LucideName> = { translator: 'languages', dictionary: 'book-open', voice: 'volume-2', engine: 'cpu' }
+  const icons: Record<string, LucideName> = { translator: 'languages', voice: 'volume-2', engine: 'cpu' }
   const icon = icons[item.key] ?? 'audio-lines'
   const pct = (p: number) => el('span', { class: 'pct' }, `${Math.round(p * 100)}%`)
   let note: HTMLElement | string = item.note
@@ -368,19 +365,13 @@ function itemRow(item: Item, v: AppView, h: SetupHooks): HTMLElement {
     const tr = v.translatorState
     if (tr.status === 'ready') note = done(t('setup.here'))
     else if (tr.status === 'downloading') (note = bar(tr.progress)), (control = pct(tr.progress))
-    else if (tr.status === 'failed') (note = bad(t('talk.downloadFailed'))), (control = linkBtn(t('common.tryAgain'), () => h.post({ type: 'prepareTranslator' })))
-    else note = started ? waiting(t('setup.starting')) : item.note
-  } else if (item.key === 'dictionary') {
-    const d = v.dictionary.status
-    if (d === 'ready') note = done(t('setup.here'))
-    else if (d === 'downloading') note = waiting(t('setup.coming'))
-    else if (d === 'failed') (note = bad(t('talk.downloadFailed'))), (control = linkBtn(t('common.tryAgain'), () => h.post({ type: 'prepareDictionary' })))
+    else if (tr.status === 'failed') (note = bad(t('common.downloadFailed'))), (control = linkBtn(t('common.tryAgain'), () => h.post({ type: 'prepareTranslator' })))
     else note = started ? waiting(t('setup.starting')) : item.note
   } else if (item.key === 'voice') {
     const n = v.natural
     if (n.status === 'ready') note = done(t('setup.here'))
     else if (n.status === 'downloading') (note = bar(n.progress)), (control = pct(n.progress))
-    else if (n.status === 'failed') (note = bad(t('talk.downloadFailed'))), (control = linkBtn(t('common.tryAgain'), () => h.post({ type: 'downloadNatural' })))
+    else if (n.status === 'failed') (note = bad(t('common.downloadFailed'))), (control = linkBtn(t('common.tryAgain'), () => h.post({ type: 'downloadNatural' })))
     else note = started ? waiting(t('setup.starting')) : item.note
   } else if (item.key === 'engine') {
     const p = s.pack

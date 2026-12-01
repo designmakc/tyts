@@ -71,14 +71,12 @@ function setup(over: Partial<DictationOptions> = {}) {
   const sent: ToView[] = []
   const toEnglish = vi.fn(async (text: string) => ({ text: `EN ${text}` }))
   const edit = vi.fn(async (text: string): Promise<{ text: string; note?: string }> => ({ text: `edited ${text}` }))
-  const check = vi.fn()
   const d = new Dictation({
     paste: async (text: string) => void typed.push(text),
     toEnglish,
     edit,
     editing: () => true,
     corrections: () => [],
-    check,
     languageOf: () => 'ru',
     log: { add: (entry: unknown) => void logged.push(entry) },
     logged: vi.fn(),
@@ -88,7 +86,7 @@ function setup(over: Partial<DictationOptions> = {}) {
   const inside = d as unknown as Inside
   inside.send = message => void sent.push(message)
   d.state = 'working'
-  return { d, hear: (mode: DictationMode, text: string) => inside.typeHeard(mode, text, 'ru', 0.9), typed, logged, sent, toEnglish, edit, check }
+  return { d, hear: (mode: DictationMode, text: string) => inside.typeHeard(mode, text, 'ru', 0.9), typed, logged, sent, toEnglish, edit }
 }
 
 describe('a phrase heard, with text editing', () => {
@@ -158,12 +156,6 @@ describe('a phrase heard, with text editing', () => {
     expect(logged).toEqual([])
   })
 
-  it('never edits spoken practice', async () => {
-    const { hear, edit, check } = setup()
-    await hear('check', 'I has a dog')
-    expect(edit).not.toHaveBeenCalled()
-    expect(check).toHaveBeenCalledWith('I has a dog')
-  })
 })
 
 describe('the panel while a phrase is dictated', () => {

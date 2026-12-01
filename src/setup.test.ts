@@ -35,8 +35,7 @@ function view(profile: DeviceProfile, over: Partial<AppView> = {}): AppView {
     natural: { status: 'absent', progress: 0, size: 170, dismissed: false },
     hostVoices: [],
     languages: [],
-    words: [],
-    keysOk: { snip: true, select: true, translate: true, text: true, inPlace: true, check: true, type: true, typeCheck: true, pause: true, window: true },
+    keysOk: { snip: true, select: true, translate: true, text: true, inPlace: true, type: true, pause: true, window: true },
     learned: { alwaysFix: [], myWords: [] },
     translations: [],
     clips: [],
@@ -57,7 +56,7 @@ function view(profile: DeviceProfile, over: Partial<AppView> = {}): AppView {
       device: profile,
       plan,
       test: { offer: false, agreed: false, runs: 0 },
-      keysOk: { dictate: true, note: true, english: true, again: true, practice: true, talk: true, meeting: true, shot: true },
+      keysOk: { dictate: true, note: true, english: true, again: true, meeting: true, shot: true },
     },
     call: { state: 'idle', seconds: 0 },
     summaries: {},
@@ -66,8 +65,6 @@ function view(profile: DeviceProfile, over: Partial<AppView> = {}): AppView {
     translation: { fast: { status: 'absent', progress: 0, size: 84 }, accurate: { status: 'absent', progress: 0, size: 5155 }, most: { status: 'absent', progress: 0, size: 6976 } },
     models: { accurate: { status: 'absent', progress: 0, size: 5155 }, most: { status: 'absent', progress: 0, size: 6976 } },
     modelSpeed: {},
-    dictionary: { status: 'ready' },
-    mistakes: [],
     ...over,
   }
 }
@@ -118,8 +115,6 @@ describe('cost', () => {
     expect(c.parts).toEqual(['core', 'gpu', 'speakers'])
     expect(c.download).toBeGreaterThan(84 + 170 + 160 + 1150 + 3000)
     expect(c.fits).toBe(true)
-    // The dictionary is here: listed, free.
-    expect(c.items.find(i => i.key === 'dictionary')?.mb).toBe(0)
   })
 
   it('a small disk does not fit the engine; without speech it fits', () => {

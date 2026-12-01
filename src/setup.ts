@@ -37,8 +37,6 @@ export type Recommendation = Record<'voice' | 'autoFix' | 'gpu' | 'dictate' | 't
 
 /** A few cores cannot make the natural voice faster than it speaks: a Windows voice is instant. */
 const VOICE_CORES = 4
-/** The word dictionary's download, roughly (a gzipped JSON; the store does not know its size). */
-const DICTIONARY_MB = 5
 
 /** What this computer is good for, from the plan and the profile; the chips and the switches' first state. */
 export function recommend(v: AppView): Recommendation {
@@ -91,7 +89,7 @@ export function recommendedChoice(v: AppView): Choice {
 
 /** One thing to download: its name, what it is for, its size (0: here already). */
 export type Item = {
-  key: 'translator' | 'dictionary' | 'voice' | 'engine' | `model:${string}`
+  key: 'translator' | 'voice' | 'engine' | `model:${string}`
   label: string
   note: string
   mb: number
@@ -126,12 +124,6 @@ export function cost(c: Choice, v: AppView): Cost {
     const mb = tr.status === 'ready' ? 0 : tr.size
     const pair = t('lang.pairEnglish', { lang: languageName(v.settings.native) })
     items.push({ key: 'translator', label: t('setup.item.translator', { pair }), note: mb ? t('setup.item.translatorNote') : t('setup.hereAlready'), mb })
-    disk += mb
-  }
-  const dict = v.dictionary.status
-  if (dict !== 'none') {
-    const mb = dict === 'ready' ? 0 : DICTIONARY_MB
-    items.push({ key: 'dictionary', label: t('setup.item.dictionary'), note: mb ? t('setup.item.dictionaryNote') : t('setup.hereAlready'), mb })
     disk += mb
   }
   if (c.voice === 'natural') {

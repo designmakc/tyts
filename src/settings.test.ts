@@ -167,7 +167,7 @@ describe('Reset all settings', () => {
       setupDone: false,
     }
     const after = resetAll(mine)
-    for (const key of ['native', 'languages', 'uiLanguage', 'vocabulary', 'corrections', 'keepWords', 'talkAbout', 'callOwn', 'callTemplates', 'dictateEditOwn'] as const) expect(after[key]).toEqual(mine[key])
+    for (const key of ['native', 'languages', 'uiLanguage', 'vocabulary', 'corrections', 'keepWords', 'callOwn', 'callTemplates', 'dictateEditOwn'] as const) expect(after[key]).toEqual(mine[key])
     expect(after.dictateKey).toBe(DEFAULTS.dictateKey)
     expect(after.autoFix).toBe(DEFAULTS.autoFix)
     expect(after.apps).toEqual([])

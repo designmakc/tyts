@@ -7,7 +7,6 @@ import { COPY_TWICE } from './hotkey'
 import { AWAKE_HOURS, type AwakeHours } from './awake'
 import { isUiLanguage, type UiLanguage } from './i18n'
 import { findLanguage, LANGUAGES } from './languages'
-import type { WordHintMode } from './protocol'
 import type { Prefer } from './speechplan'
 import type { SummaryTemplate } from './summary'
 import type { AppPart } from './typist'
@@ -40,8 +39,6 @@ export type SwitchSound = (typeof SWITCH_SOUNDS)[number]
 /** Tyts's local language models (llmfiles.ts): Accurate is Gemma 4 E4B, Most accurate Gemma 4 12B; each translates and checks English. */
 export type LlmModel = 'accurate' | 'most'
 export type TranslationLevel = 'fast' | LlmModel
-/** The learner's English for Talk, on the common European scale (CEFR): the duck keeps to it (duck.ts LEVELS). */
-export type TalkLevel = 'A2' | 'B1' | 'B2'
 /** The summary's templates (summary.ts) and the longest instruction of the person's own. */
 export const SUMMARY_TEMPLATES: readonly SummaryTemplate[] = ['general', 'standup', 'interview', 'lecture', 'own']
 export const SUMMARY_OWN_MAX = 500
@@ -52,9 +49,6 @@ export const TEMPLATE_NAME_MAX = 60
 export const NOTES_MAX = 20_000
 /** A summary template of the person's own: its name and its instruction to the model. */
 export type OwnTemplate = { name: string; text: string }
-export const TALK_LEVELS: readonly TalkLevel[] = ['A2', 'B1', 'B2']
-/** What the learner tells the duck about themselves, at most. */
-export const TALK_ABOUT_MAX = 500
 /** Text editing: how a dictated phrase is put right by the local model (dictedit.ts); `own` is the person's instruction. */
 export type EditStyle = 'clean' | 'business' | 'aiTask' | 'list' | 'own'
 export const EDIT_STYLES: readonly EditStyle[] = ['clean', 'business', 'aiTask', 'list', 'own']
@@ -83,9 +77,6 @@ export type Settings = {
   autoRead: boolean
   /** Listen reads one sentence and waits; the arrows step. */
   oneAtATime: boolean
-  wordHint: WordHintMode
-  /** A dotted line under the words outside the 3000 most common ones. */
-  rareWords: boolean
   /** Light, dark, or as Windows is. */
   theme: ThemeMode
   /** The interface's language (i18n): English unless the person picks Ukrainian or Russian; never taken from Windows by itself. */
@@ -102,7 +93,7 @@ export type Settings = {
   clipboardKey: string
   /**
    * Keys (hotkey.ts; empty for none): listen to the selection (Tyts copies it), or to a piece of the screen;
-   * Ctrl+C twice ("Control+C*2") may be the key of one action on the selection: select, translate, inPlace or check.
+   * Ctrl+C twice ("Control+C*2") may be the key of one action on the selection: select, translate or inPlace.
    */
   selectKey: string
   snipKey: string
@@ -111,11 +102,8 @@ export type Settings = {
   textKey: string
   /** Translate the selection in place: the translation pasted over it, no card. */
   inPlaceKey: string
-  /** Check my English: the selection's mistakes in the card, set right, Paste over it (checker.ts). */
-  checkKey: string
-  /** An empty card to type into, from anywhere: the translator, the checker (the tray's Type to translate…, Check my English…). */
+  /** An empty card to type into, from anywhere: the translator (the tray's Type to translate…). */
   typeKey: string
-  typeCheckKey: string
   /** The keyboard: a key (hotkey.ts) that switches the layout to the next of `layouts`; empty for none. `switchOn` turns it and the layouts' own keys off without forgetting them. */
   switchKey: string
   switchOn: boolean
@@ -169,10 +157,6 @@ export type Settings = {
   noteKey: string
   /** Types the last dictated phrase again where the cursor is (dictationlog.ts); empty for none. */
   againKey: string
-  /** Practice: a phrase spoken in English, checked in the card (Check my English) instead of typed. */
-  practiceKey: string
-  /** Talk to the duck (talk.ts): opens the window on Talk and listens; pressed again, sends what was said; while the duck speaks, stops it and listens. */
-  talkKey: string
   /** Records a call (capture.ts): all of the computer's sound and the microphone; pressed again, stops and saves. None by default. */
   meetingKey: string
   /** A screenshot of the screen now, while a call records (marked manual, always kept). None by default; Electron's keys only (no double taps). */
@@ -201,21 +185,11 @@ export type Settings = {
   callSummaryMine: boolean
   /** Experimental: names for a call's speakers read off its screenshots, offered as hints, never applied by themselves. Off by default. */
   callNames: boolean
-  /** Talk: the duck's answers are read aloud as they come. */
-  talkAloud: boolean
-  /** The talk window (webview/talk.ts) stays over other windows: its pin. */
-  talkOnTop: boolean
-  /** Talk: the learner's English level, which the duck speaks at. */
-  talkLevel: TalkLevel
-  /** Talk: what the learner told the duck about themselves (a name, work, interests); the duck reads it in every talk. */
-  talkAbout: string
   /** Text editing: each dictated phrase goes through the local model before it is typed; off until the person turns it on. */
   dictateEdit: boolean
   dictateEditStyle: EditStyle
   /** Their own instruction, for the style `own`. */
   dictateEditOwn: string
-  /** Where the talk window was last left, in screen pixels; none until it is moved or sized (it opens by the bottom right of the screen). */
-  talkBounds: { x: number; y: number; width: number; height: number } | null
   /**
    * Where the dictation badge sits: its bottom centre from the bottom centre of
    * the work area of the screen being typed in, in CSS pixels, as the person
@@ -292,8 +266,6 @@ export const DEFAULTS: Settings = {
   rate: 1,
   autoRead: true,
   oneAtATime: false,
-  wordHint: 'shift',
-  rareWords: true,
   theme: 'system',
   uiLanguage: 'en',
   cardWidth: 440,
@@ -307,9 +279,7 @@ export const DEFAULTS: Settings = {
   translateKey: '',
   textKey: 'Control+Alt+T',
   inPlaceKey: '',
-  checkKey: '',
   typeKey: '',
-  typeCheckKey: '',
   switchKey: '',
   switchOn: true,
   layouts: [],
@@ -338,8 +308,6 @@ export const DEFAULTS: Settings = {
   englishKey: '',
   noteKey: 'Control+Alt+N',
   againKey: '',
-  practiceKey: '',
-  talkKey: '',
   meetingKey: '',
   shotKey: '',
   callLive: false,
@@ -354,14 +322,9 @@ export const DEFAULTS: Settings = {
   callTemplates: [],
   callSummaryMine: false,
   callNames: false,
-  talkAloud: true,
-  talkOnTop: false,
-  talkLevel: 'B1',
-  talkAbout: '',
   dictateEdit: false,
   dictateEditStyle: 'clean',
   dictateEditOwn: '',
-  talkBounds: null,
   dictationBadge: { dx: 0, dy: 0 },
   dictationPanel: true,
   dictateHold: false,
@@ -392,7 +355,7 @@ export const DEFAULTS: Settings = {
 export const KEYS_VERSION = 2
 
 /** The actions on the selected text, the only ones Ctrl+C twice may be the key of (it copies the selection itself). */
-export const COPY_TWICE_KEYS = ['selectKey', 'translateKey', 'inPlaceKey', 'checkKey'] as const
+export const COPY_TWICE_KEYS = ['selectKey', 'translateKey', 'inPlaceKey'] as const
 
 /**
  * A settings file (or a backup's) from before Ctrl+C twice was a key held it as
@@ -438,10 +401,10 @@ export function addKept(list: readonly string[], text: string): string[] | undef
 /** The languages a text of the person's is read as, by code: their own, English, then the others they named. */
 /**
  * What Reset all settings keeps: the person's languages, and what they wrote or taught and no switch gives back
- * (the words to spell, the remembered fixes of dictation, the words kept as typed, what they told the duck, their
+ * (the words to spell, the remembered fixes of dictation, the words kept as typed, their
  * own instructions and templates).
  */
-const KEPT_ON_RESET = ['native', 'languages', 'uiLanguage', 'vocabulary', 'corrections', 'keepWords', 'talkAbout', 'callOwn', 'callTemplates', 'dictateEditOwn'] as const
+const KEPT_ON_RESET = ['native', 'languages', 'uiLanguage', 'vocabulary', 'corrections', 'keepWords', 'callOwn', 'callTemplates', 'dictateEditOwn'] as const
 
 /** The settings after Reset all settings: every key, switch and list as it came, the person's own things as they are. */
 export function resetAll(s: Settings): Settings {
@@ -484,14 +447,6 @@ function layoutKeys(raw: unknown): Record<string, string> {
   return out
 }
 
-/** A window's place as whole numbers, or none when the file held anything else; main.ts checks it is still on a screen. */
-function windowBounds(v: unknown): Settings['talkBounds'] {
-  const r = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
-  const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= 20000 ? Math.round(x) : undefined)
-  const [x, y, width, height] = [n(r.x), n(r.y), n(r.width), n(r.height)]
-  return x === undefined || y === undefined || !width || !height || width < 0 || height < 0 ? null : { x, y, width, height }
-}
-
 /** The badge's offset as numbers, whatever the file held; a screen is never wider than this. */
 function badgeOffset(v: unknown): Settings['dictationBadge'] {
   const r = (v && typeof v === 'object' ? v : {}) as { dx?: unknown; dy?: unknown }
@@ -529,8 +484,6 @@ export function normalize(raw: unknown, native = DEFAULTS.native): Settings {
     rate: typeof r.rate === 'number' && r.rate >= 0.5 && r.rate <= 1.5 ? r.rate : DEFAULTS.rate,
     autoRead: flag(r.autoRead, DEFAULTS.autoRead),
     oneAtATime: flag(r.oneAtATime, DEFAULTS.oneAtATime),
-    wordHint: r.wordHint === 'hover' || r.wordHint === 'off' ? r.wordHint : 'shift',
-    rareWords: flag(r.rareWords, DEFAULTS.rareWords),
     theme: r.theme === 'light' || r.theme === 'dark' ? r.theme : 'system',
     uiLanguage: isUiLanguage(r.uiLanguage) ? r.uiLanguage : DEFAULTS.uiLanguage,
     cardWidth: within(r.cardWidth, CARD_WIDTH, DEFAULTS.cardWidth),
@@ -544,9 +497,7 @@ export function normalize(raw: unknown, native = DEFAULTS.native): Settings {
     translateKey: key(r.translateKey, DEFAULTS.translateKey),
     textKey: key(r.textKey, DEFAULTS.textKey),
     inPlaceKey: key(r.inPlaceKey, DEFAULTS.inPlaceKey),
-    checkKey: key(r.checkKey, DEFAULTS.checkKey),
     typeKey: key(r.typeKey, DEFAULTS.typeKey),
-    typeCheckKey: key(r.typeCheckKey, DEFAULTS.typeCheckKey),
     switchKey: key(r.switchKey, DEFAULTS.switchKey),
     switchOn: flag(r.switchOn, DEFAULTS.switchOn),
     layouts: strings(r.layouts, s => s.trim().toUpperCase()).filter(s => /^[0-9A-F]{8}$/.test(s)),
@@ -576,8 +527,6 @@ export function normalize(raw: unknown, native = DEFAULTS.native): Settings {
     englishKey: key(r.englishKey, DEFAULTS.englishKey),
     noteKey: key(r.noteKey, DEFAULTS.noteKey),
     againKey: key(r.againKey, DEFAULTS.againKey),
-    practiceKey: key(r.practiceKey, DEFAULTS.practiceKey),
-    talkKey: key(r.talkKey, DEFAULTS.talkKey),
     meetingKey: key(r.meetingKey, DEFAULTS.meetingKey),
     shotKey: key(r.shotKey, DEFAULTS.shotKey),
     callLive: flag(r.callLive, DEFAULTS.callLive),
@@ -592,14 +541,9 @@ export function normalize(raw: unknown, native = DEFAULTS.native): Settings {
     callTemplates: ownTemplates(r.callTemplates, r.callOwn),
     callSummaryMine: flag(r.callSummaryMine, DEFAULTS.callSummaryMine),
     callNames: flag(r.callNames, DEFAULTS.callNames),
-    talkAloud: flag(r.talkAloud, DEFAULTS.talkAloud),
-    talkOnTop: flag(r.talkOnTop, DEFAULTS.talkOnTop),
-    talkLevel: TALK_LEVELS.includes(r.talkLevel as TalkLevel) ? (r.talkLevel as TalkLevel) : DEFAULTS.talkLevel,
-    talkAbout: typeof r.talkAbout === 'string' ? r.talkAbout.slice(0, TALK_ABOUT_MAX) : DEFAULTS.talkAbout,
     dictateEdit: flag(r.dictateEdit, DEFAULTS.dictateEdit),
     dictateEditStyle: EDIT_STYLES.includes(r.dictateEditStyle as EditStyle) ? (r.dictateEditStyle as EditStyle) : DEFAULTS.dictateEditStyle,
     dictateEditOwn: typeof r.dictateEditOwn === 'string' ? r.dictateEditOwn.slice(0, EDIT_OWN_MAX) : DEFAULTS.dictateEditOwn,
-    talkBounds: windowBounds(r.talkBounds),
     dictationBadge: badgeOffset(r.dictationBadge),
     dictationPanel: flag(r.dictationPanel, DEFAULTS.dictationPanel),
     dictateHold: flag(r.dictateHold, DEFAULTS.dictateHold),

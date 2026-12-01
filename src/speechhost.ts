@@ -46,6 +46,8 @@ export type SpeechHostOptions = {
   /** A test run gives the engine its own settings folder. */
   testHome?: string
   settings: () => Settings
+  /** Tyts needs the engine now (speechservice.ts `inUse`). */
+  inUse: () => boolean
   onChange: () => void
 }
 
@@ -92,8 +94,19 @@ export class SpeechHost {
         const { stopped, holding } = await freeFolderSoon(o.root, (await runningProcessesSoon()).filter(p => /^pythonw?\.exe$/i.test(p.name)))
         log(`speech: an older engine without the key stopped (${stopped.length})${holding.length ? `, ${holding.length} would not stop` : ''}`)
       },
+      inUse: o.inUse,
       change: () => this.changed(),
     })
+  }
+
+  /** The engine was stopped for having nothing to do (speechservice.ts `rest`): a call, or `wake`, starts it. */
+  get asleep(): boolean {
+    return this.service.resting
+  }
+
+  /** A need for the engine that is no call yet (a page of its opened, the Dictate key went down). */
+  wake(): void {
+    if (this.asleep) void this.service.wake()
   }
 
   /** "Who spoke when" runs on the card: the person's choice or the advice, and only where the card has room for it. */

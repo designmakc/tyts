@@ -201,8 +201,9 @@ def clean_plan(plan: dict) -> dict:
     out: dict = {}
     if isinstance(plan.get("fingerprint"), str):
         out["fingerprint"] = plan["fingerprint"][:64]
-    if isinstance(plan.get("threads"), int) and 1 <= plan["threads"] <= 256:
-        out["threads"] = plan["threads"]
+    for key in ("threads", "transcriptThreads"):
+        if isinstance(plan.get(key), int) and 1 <= plan[key] <= 256:
+            out[key] = plan[key]
     for device in DEVICES:
         entries = plan.get(device)
         if not isinstance(entries, dict):

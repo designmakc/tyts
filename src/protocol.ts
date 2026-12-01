@@ -252,7 +252,7 @@ export type ToView =
    * `session`: the engine's dictation heard while spoken (engine/stream.py), when the engine has them;
    * `expected`: the languages the person uses (their own, English, the others named); the phrase is one of them.
    */
-  | { type: 'dictation'; command: 'start' | 'stop' | 'cancel'; key: string; session?: string; expected?: string[] }
+  | { type: 'dictation'; command: 'start' | 'stop' | 'cancel' | 'rest'; key: string; session?: string; expected?: string[] }
   | { type: 'dictationError'; message: string }
   /** The call recording's panel (capture.ts): record, under `title` (`app`: the call program running, for the engine; ), stop and save, pause or go on. */
   | { type: 'capture'; command: 'start' | 'stop' | 'pause' | 'resume' | 'discard' | 'ask' | 'unask'; title?: string; app?: string; auto?: boolean }

@@ -37,6 +37,7 @@ import {
   plausibility,
   rankOf,
   typeIn,
+  addWord,
   withWords,
   wordsMeant,
   type KeyTable,
@@ -1510,7 +1511,7 @@ export class Typist {
     this.tally.set(hash, count)
     if (count < LEARN_AFTER) return this.env.send({ type: 'tally', hash, count })
     this.tally.delete(hash)
-    this.lexicons[c.lang] = withWords(this.lexicons[c.lang] as Lexicon, [c.word])
+    addWord(this.lexicons[c.lang] as Lexicon, c.word)
     this.mine.add(mineKey(c.lang, c.word))
     this.learnLater({ type: 'tally', hash, count, word: c })
   }

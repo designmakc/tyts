@@ -188,9 +188,12 @@ class Worker:
     def use_cuda(self) -> bool:
         return not self.fallback and asr.gpu()
 
-    def threads(self) -> int:
-        """The processor's threads for one model: the plan's (the physical cores), else half the logical ones."""
-        return int(self.settings["plan"].get("threads") or max(1, (os.cpu_count() or 2) // 2))
+    def threads(self, feature: str = "dictation") -> int:
+        """The processor's threads for one model: the plan's (the physical cores), else half the logical ones;
+        a transcript's own count where the plan gives one (a core left to the person's programs)."""
+        plan = self.settings["plan"]
+        own = plan.get("transcriptThreads") if feature == "transcripts" else None
+        return int(own or plan.get("threads") or max(1, (os.cpu_count() or 2) // 2))
 
     def entry(self, feature: str, device: str | None = None) -> tuple[str, dict]:
         """The device and {model, compute?, beam?} for dictation or transcripts: Tyts's plan, else the rule before plans."""
@@ -224,12 +227,12 @@ class Worker:
             log.info("%s: %s; on the processor this time", feature, full)
             device, entry = self.entry(feature, "cpu")
         try:
-            t.load(entry["model"], device, entry.get("compute"), self.threads())
+            t.load(entry["model"], device, entry.get("compute"), self.threads(feature))
         except CudaFailed as error:
             self.fallback = str(error)
             log.warning("the card would not take %s; the processor's plan from now on", entry["model"])
             device, entry = self.entry(feature, "cpu")
-            t.load(entry["model"], device, None, self.threads())
+            t.load(entry["model"], device, None, self.threads(feature))
         return device, entry
 
     def words_model(self) -> Transcriber | Parakeet:

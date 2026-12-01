@@ -116,7 +116,8 @@ export class Dictation {
 
   private async start(key: string): Promise<void> {
     if (!this.o.speech.installed) return this.o.needsEngine()
-    if (!this.o.speech.ready) {
+    // An engine put to rest is started by the session's call below; the phrase is recorded whole meanwhile and waits for it.
+    if (!this.o.speech.ready && !this.o.speech.asleep) {
       // Given up after its restarts, it will not come by waiting: the notice says so and opens the report.
       if (this.o.speech.down) this.o.balloon(t('app.name'), t('dict.engineDown'), this.o.report)
       else this.o.balloon(t('app.name'), t('dict.engineStarting'))
@@ -235,7 +236,7 @@ export class Dictation {
         return true
       case 'dictationCancelled':
         this.over()
-        this.badge?.hide()
+        this.hideBadge()
         return true
       case 'dictationFailed':
         this.fail(message.message)
@@ -259,7 +260,7 @@ export class Dictation {
     let text = heard.trim()
     if (!text) return this.fail('Nothing was heard')
     text = applyCorrections(text, this.o.corrections())
-    this.badge?.hide()
+    this.hideBadge()
     this.over()
     // A space after it, so the next phrase or word goes on without one typed by hand.
     try {
@@ -298,9 +299,17 @@ export class Dictation {
     this.set('idle')
   }
 
+  /** The badge hidden, its page emptied first (the spinner would go on turning unseen: the window is not throttled). */
+  private hideBadge(): void {
+    const badge = this.badge
+    if (!badge || badge.isDestroyed()) return
+    if (this.badgeReady) badge.webContents.send('to-view', { type: 'dictation', command: 'rest', key: '' } satisfies ToView)
+    badge.hide()
+  }
+
   private hideSoon(ms: number): void {
     setTimeout(() => {
-      if (this.state === 'idle') this.badge?.hide()
+      if (this.state === 'idle') this.hideBadge()
     }, ms)
   }
 

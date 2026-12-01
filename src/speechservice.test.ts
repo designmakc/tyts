@@ -8,7 +8,7 @@ import * as path from 'node:path'
 
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-import { freePort, provesKey, SPEECH_PORTS, SpeechService, speechToken } from './speechservice'
+import { engineIdle, freePort, provesKey, SPEECH_PORTS, SpeechService, speechToken, type SpeechHealth } from './speechservice'
 
 const dirs: string[] = []
 afterEach(async () => {
@@ -197,4 +197,24 @@ describe('the engine\'s port', () => {
     expect(service.port).toBe(first)
     service.stop()
   }, 30_000)
+})
+
+describe('an engine with nothing to do', () => {
+  const idle = {
+    busy: null,
+    queued: 0,
+    loaded: [],
+    models: { dictation: { name: 'base', state: 'ready' }, transcripts: { name: 'small', state: 'ready' } },
+    diarization: 'ready',
+  } as unknown as SpeechHealth
+
+  test('is idle only with no job, no queue, no model in memory, no test and no download', () => {
+    expect(engineIdle(idle)).toBe(true)
+    expect(engineIdle({ ...idle, busy: 'transcribing' })).toBe(false)
+    expect(engineIdle({ ...idle, queued: 1 })).toBe(false)
+    expect(engineIdle({ ...idle, loaded: [{ model: 'base', device: 'cpu' }] })).toBe(false)
+    expect(engineIdle({ ...idle, calibration: { state: 'running', done: 0, total: 1, current: '', message: '', at: '' } })).toBe(false)
+    expect(engineIdle({ ...idle, models: { ...idle.models, dictation: { name: 'base', state: 'downloading' } } })).toBe(false)
+    expect(engineIdle({ ...idle, diarization: 'downloading' })).toBe(false)
+  })
 })

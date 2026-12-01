@@ -1,6 +1,7 @@
 // The speech engine as a running service: engine/app.py under the Python the
 // speech pack installed, on 127.0.0.1:<port>. Started once a part is
-// installed, started again when it falls over, stopped with Tyts. One
+// installed, started again when it falls over, stopped with Tyts, and after
+// half an hour with nothing to do (the next call starts it again). One
 // already answering on the port (run by hand) is used when it proves it holds
 // the engine's key (auth.py); another program on the port is not, and never
 // receives the key: it is sent only once the proof holds. Every feature and
@@ -37,6 +38,11 @@ export async function freePort(from: number, count = SPEECH_PORTS, skip: Readonl
 }
 
 const RETRIES = [2, 5, 10, 30] // seconds before each new start; after the last it stays down
+/** The engine is looked at this often while it starts, works or a window of Tyts shows; otherwise that often. */
+const LOOK_MS = 2000
+const LOOK_IDLE_MS = 15_000
+/** An engine with nothing to do this long is stopped (its Python and libraries let go of the memory); the next call starts it again. */
+export const REST_AFTER_MS = 30 * 60_000
 
 export type SpeechServiceState = 'off' | 'starting' | 'ready' | 'down'
 
@@ -85,6 +91,21 @@ export function speechToken(file: string): string {
   return made
 }
 
+/** The engine has nothing in hand and nothing in memory: no job, no queue, no model loaded, no test, no download. */
+export function engineIdle(h: SpeechHealth): boolean {
+  const test = h.calibration?.state
+  return (
+    !h.busy &&
+    h.queued === 0 &&
+    !h.loaded?.length &&
+    test !== 'waiting' &&
+    test !== 'running' &&
+    !Object.values(h.models).some(m => m.state === 'downloading') &&
+    h.diarization !== 'downloading' &&
+    h.diarization !== 'checking'
+  )
+}
+
 /** An answer to /health that an engine of Tyts's gives (of any version), keyed or not. */
 export function looksLikeEngine(health: unknown): boolean {
   return typeof health === 'object' && health !== null && 'parts' in health && 'diarization' in health
@@ -111,6 +132,8 @@ export type SpeechServiceOptions = {
   /** Stops an engine of an older Tyts, left running without the key (Tyts stopped without stopping it); Tyts's own starts after. */
   stopStale?: () => Promise<void>
   env?: Record<string, string>
+  /** Tyts needs the engine now (a window of its shows, a phrase is dictated, a call records): looked at often, never put to rest. */
+  inUse?: () => boolean
   change: () => void
 }
 
@@ -134,6 +157,12 @@ export class SpeechService {
   private launching = false
   /** Ports of SPEECH_PORT's ten where another program answered, or uvicorn could not bind (exit 3): not tried again until Restart. */
   private taken = new Set<number>()
+  /** Stopped for having nothing to do (`rest`): the next call starts it again. */
+  resting = false
+  /** Being started again after a rest: calls made meanwhile wait for it too (a phrase dictated while it starts). */
+  private waking = false
+  /** Since when the engine has had nothing to do; 0 while it works or is needed. */
+  private idleSince = 0
 
   constructor(private readonly o: SpeechServiceOptions) {
     this.port = o.port
@@ -151,11 +180,46 @@ export class SpeechService {
   async start(): Promise<void> {
     if (!this.stopped) return
     this.stopped = false
+    this.resting = false
+    this.idleSince = 0
     this.failures = 0
     this.set('starting')
     if (!(await this.check())) void this.launch()
-    clearInterval(this.timer)
-    this.timer = setInterval(() => void this.check(), 2000)
+    this.lookSoon()
+  }
+
+  /** The next look: soon while the engine starts, works or is needed, seldom while it idles unseen. */
+  private lookSoon(): void {
+    clearTimeout(this.timer)
+    if (this.stopped) return
+    const idle = this.state === 'ready' && !!this.health && engineIdle(this.health) && !this.o.inUse?.()
+    this.timer = setTimeout(async () => {
+      await this.check()
+      this.restWhenIdle()
+      this.lookSoon()
+    }, idle ? LOOK_IDLE_MS : LOOK_MS)
+  }
+
+  /** Tyts's own engine with nothing to do for REST_AFTER_MS is stopped; one run by hand is not Tyts's to stop. */
+  private restWhenIdle(): void {
+    const idle = this.state === 'ready' && !!this.child && !!this.health && engineIdle(this.health) && !this.o.inUse?.()
+    if (!idle) this.idleSince = 0
+    else if (!this.idleSince) this.idleSince = Date.now()
+    else if (Date.now() - this.idleSince >= REST_AFTER_MS) {
+      this.stop()
+      this.resting = true
+    }
+  }
+
+  /** A resting engine started again, waited for until it answers (or gives up). */
+  async wake(ms = 60_000): Promise<void> {
+    if (this.resting) {
+      this.waking = true
+      void this.start()
+    }
+    const until = Date.now() + ms
+    while (this.state === 'starting' && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 200))
+    this.waking = false
   }
 
   restart(): void {
@@ -173,7 +237,8 @@ export class SpeechService {
 
   stop(): void {
     this.stopped = true
-    clearInterval(this.timer)
+    this.resting = false
+    clearTimeout(this.timer)
     this.child?.kill()
     this.child = undefined
     this.proved = false
@@ -315,6 +380,8 @@ export class SpeechService {
   /** One call to the engine: JSON in and out, or bytes in (a recording's chunk, a dictated phrase). */
   async call<T = unknown>(method: string, route: string, body?: unknown): Promise<SpeechResult<T>> {
     const binary = body instanceof Uint8Array
+    // Put to rest for having nothing to do: this call is the need that starts it again, and waits for it.
+    if (this.resting || this.waking) await this.wake()
     if (!(await this.provenNow())) return { ok: false, status: 0, error: 'The speech engine is not running' }
     try {
       const response = await fetch(this.base + route, {
@@ -337,6 +404,7 @@ export class SpeechService {
 
   /** A file's bytes from the engine (a transcript exported), or its refusal. */
   async bytes(route: string): Promise<Buffer> {
+    if (this.resting || this.waking) await this.wake()
     if (this.state !== 'ready' || !(await this.provenNow())) throw new Error('The speech engine is not running')
     const response = await fetch(this.base + route, { headers: this.auth, signal: AbortSignal.timeout(60_000) })
     if (!response.ok) throw new Error((await response.text()) || response.statusText)

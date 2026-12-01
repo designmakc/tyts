@@ -120,6 +120,8 @@ export type EngineEntry = { model: string; compute?: string; beam?: number }
 export type EnginePlan = {
   fingerprint: string
   threads: number
+  /** Fewer threads for a transcript on the processor, where it has few cores (`transcriptThreads`); absent: `threads`. */
+  transcriptThreads?: number
   cpu: Record<Feature, EngineEntry>
   cuda?: Record<Feature, EngineEntry>
 }
@@ -325,9 +327,18 @@ const entryOf = (feature: Feature, plan: FeaturePlan, input: PlanInput): EngineE
   return c.device === 'cpu' ? { model: c.model, ...beam } : { model: c.model, compute: c.compute, ...beam }
 }
 
+/**
+ * A long transcript on a processor of four cores or fewer leaves one core to the person's programs; dictation keeps
+ * all of them (a phrase is short and waited for). Not when both use one model: the engine holds one copy, loaded with one count.
+ */
+export function transcriptThreads(cores: number, sameModel: boolean): number | undefined {
+  return cores <= 4 && cores > 1 && !sameModel ? cores - 1 : undefined
+}
+
 export function planSpeech(input: PlanInput): SpeechPlan {
   const threads = Math.max(1, input.profile?.cpu.cores ?? 2)
   const cpu = forDevice('cpu', input)
+  const slower = transcriptThreads(threads, cpu.dictation.chosen.model === cpu.transcripts.chosen.model)
   const cuda = input.cuda ? forDevice('cuda', input) : undefined
   const shown = cuda ?? cpu
   const offers = { gpu: gpuOffer(input.profile, input.nvidiaDriver), speakersGpu: false }
@@ -340,6 +351,7 @@ export function planSpeech(input: PlanInput): SpeechPlan {
     engine: {
       fingerprint: input.fingerprint,
       threads,
+      ...(slower ? { transcriptThreads: slower } : {}),
       cpu: { dictation: entryOf('dictation', cpu.dictation, input), transcripts: entryOf('transcripts', cpu.transcripts, input) },
       ...(cuda ? { cuda: { dictation: entryOf('dictation', cuda.dictation, input), transcripts: entryOf('transcripts', cuda.transcripts, input) } } : {}),
     },

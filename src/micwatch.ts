@@ -1,4 +1,4 @@
-// Who holds the microphone, every 2 s, for a call recording that starts by
+// Who holds the microphone, every 5 s (LOOK_MS), for a call recording that starts by
 // itself (callwatch.ts decides). A Mac: build/mic-mac.swift, a process of its
 // own that prints a line every 2 s. Windows: the privacy registry's
 // LastUsedTimeStop through reg.exe (no window titles there, so a call in a

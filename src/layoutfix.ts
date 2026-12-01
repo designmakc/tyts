@@ -51,8 +51,8 @@ export function typeIn(strokes: readonly Stroke[], table: KeyTable, own: (layout
 
 // ---------------------------------------------------------------- words
 
-/** The words of a language, most frequent first, and the three-letter runs they are made of. */
-export type Lexicon = { rank: Map<string, number>; trigrams: Set<string> }
+/** The words of a language, most frequent first, and the three-letter runs they are made of; `mine`: what the person's own words added to both. */
+export type Lexicon = { rank: Map<string, number>; trigrams: Set<string>; mine?: { words: string[]; trigrams: string[] } }
 
 export function lexiconOf(words: readonly string[]): Lexicon {
   const rank = new Map<string, number>()
@@ -68,16 +68,32 @@ export function lexiconOf(words: readonly string[]): Lexicon {
 /** Where the person's own words (learned from their typing) stand among a language's: known, neither rare nor among the commonest. */
 export const MY_WORD_RANK = 5000
 
-/** A language's words with the person's own added (a copy; the list read from disk stays as it is). */
-export function withWords(lexicon: Lexicon, words: readonly string[]): Lexicon {
-  if (words.length === 0) return lexicon
-  const rank = new Map(lexicon.rank)
-  const trigrams = new Set(lexicon.trigrams)
-  for (const word of words) {
-    if (!rank.has(word)) rank.set(word, MY_WORD_RANK)
-    for (const t of trigramsOf(word)) trigrams.add(t)
+/** One word of the person's own added to a language's, in place; what it added is remembered so `withWords` can take it back. */
+export function addWord(lexicon: Lexicon, word: string): void {
+  const mine = (lexicon.mine ??= { words: [], trigrams: [] })
+  if (!lexicon.rank.has(word)) {
+    lexicon.rank.set(word, MY_WORD_RANK)
+    mine.words.push(word)
   }
-  return { rank, trigrams }
+  for (const t of trigramsOf(word)) {
+    if (lexicon.trigrams.has(t)) continue
+    lexicon.trigrams.add(t)
+    mine.trigrams.push(t)
+  }
+}
+
+/**
+ * A language's words with exactly these of the person's own: added in place (the list is 45 000 words, and a copy per
+ * settings change was made on the thread that answers the keyboard), the ones added before and no longer theirs taken out.
+ */
+export function withWords(lexicon: Lexicon, words: readonly string[]): Lexicon {
+  if (lexicon.mine) {
+    for (const word of lexicon.mine.words) lexicon.rank.delete(word)
+    for (const t of lexicon.mine.trigrams) lexicon.trigrams.delete(t)
+    delete lexicon.mine
+  }
+  for (const word of words) addWord(lexicon, word)
+  return lexicon
 }
 
 function trigramsOf(word: string): string[] {

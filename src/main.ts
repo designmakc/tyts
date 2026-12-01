@@ -347,6 +347,8 @@ function saveSettings(patch: Partial<Settings>): void {
   if ([...ACTION_KEYS, ...DICTATION_KEYS, 'paused', 'dictateHold'].some(k => k in patch)) registerShortcuts()
   if ([...ACTION_KEYS, ...DICTATION_KEYS, ...KEYBOARD_SETTINGS, 'dictateHold'].some(k => k in patch)) applyKeyboard()
   if ('trayLayout' in patch && !settings.trayLayout) frontLayout = undefined
+  // The tray's keycap is drawn in the tray panel's page (layoutIcon): made now if it was never opened.
+  if (patch.trayLayout && tray && (!trayPanel || trayPanel.isDestroyed())) trayPanel = createTrayPanel()
   // Paused while a phrase is recorded: the phrase is dropped, as Esc would.
   if (patch.paused && settings.paused) dictation?.cancel()
   if ('theme' in patch) applyTheme()
@@ -354,6 +356,7 @@ function saveSettings(patch: Partial<Settings>): void {
   // The speech models are chosen from these (speechplan.ts), and the words to spell go with the plan: sent to the engine again.
   if (speech && (['native', 'speechPrefer', 'dictationModel', 'transcriptsModel', 'speechTestAgreed', 'vocabulary', 'corrections', 'callSpeakers', 'callVoices'] as const).some(k => k in patch)) speech.replan()
   if ('callAuto' in patch) void callAutoChanged()
+  if ('paused' in patch) applyCallAuto()
   if (('selectionBar' in patch || 'paused' in patch) && (!settings.selectionBar || settings.paused)) selectionBar?.gone()
   refreshTray()
   if (shown) postCard()
@@ -1016,9 +1019,9 @@ function createAppWindow(): BrowserWindow {
     win.webContents.on('console-message', m => m.level !== 'error' && console.warn(`Tyts app window: ${m.message} (${m.sourceId}:${m.lineNumber})`))
     win.webContents.on('did-fail-load', (_event, code, description) => console.warn(`Tyts app window did not load: ${code} ${description}`))
   }
-  // Closing hides: Tyts lives in the tray.
+  // Closing lets the window and its page go (Tyts lives in the tray; opening makes it anew), but for a page recording the microphone: that one hides.
   win.on('close', event => {
-    if (quitting) return
+    if (quitting || !micRecording) return
     event.preventDefault()
     win.hide()
   })
@@ -1042,6 +1045,11 @@ function postAppWindow(): void {
 /** Shows the app window, on `tab` if one is named; a window that was closed opens on Home. */
 function openApp(tab?: AppTab): void {
   if (!appWin || appWin.isDestroyed()) appWin = createAppWindow()
+  // Its pages show the engine: one put to rest starts again, and the computer is looked at afresh (an hour-old look will do).
+  if (speech?.installed) {
+    speech.wake()
+    probeSpeech(3600_000)
+  }
   findRivals()
   if (!tab && !appWin.isVisible()) tab = 'home'
   if (tab) {
@@ -1056,7 +1064,7 @@ function openApp(tab?: AppTab): void {
 // ---------------------------------------------------------------- the calls window
 // The Transcripts page in a window of its own (media/calls.html, webview/calls.ts):
 // every recording on the left, one on the right with its transcript and notes.
-// It sends what the app window sends (bridge.ts `full`). Closing hides it.
+// It sends what the app window sends (bridge.ts `full`). Closing lets it go, as the app window.
 
 function createCallsWindow(): BrowserWindow {
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
@@ -1089,7 +1097,7 @@ function createCallsWindow(): BrowserWindow {
   win.on('unmaximize', state)
   logPageErrors(win, 'calls window')
   win.on('close', event => {
-    if (quitting) return
+    if (quitting || !micRecording) return
     event.preventDefault()
     win.hide()
   })
@@ -1106,6 +1114,7 @@ function createCallsWindow(): BrowserWindow {
 /** Shows the calls window, on one recording when `id` is given. */
 function openCalls(id?: string): void {
   if (!callsWin || callsWin.isDestroyed()) callsWin = createCallsWindow()
+  speech?.wake()
   if (id) {
     if (callsReady) callsWin.webContents.send('to-view', { type: 'openTranscript', id } satisfies ToView)
     else pendingCall = id
@@ -2293,6 +2302,8 @@ export async function startCall(auto?: { app: string; title: string | null }): P
   if (!capture || capture.busy) return
   // No engine to record into: its page offers it.
   if (!speech?.installed) return openApp('recordings')
+  // An engine put to rest starts now, while the consent and the system's permissions are asked.
+  speech.wake()
   if (!(await consentOnce())) return
   if (!(await screenAllowed())) return
   // Without the microphone the others are still recorded (the panel says so).
@@ -2314,7 +2325,8 @@ async function callAutoChanged(): Promise<void> {
 }
 
 function applyCallAuto(): void {
-  const want = settings.callAuto !== 'off' && (onMac || process.platform === 'win32')
+  // Nothing to watch for while Tyts is paused or has no engine to record into (onMicUsers would drop the answer).
+  const want = settings.callAuto !== 'off' && !settings.paused && !!speech?.installed && (onMac || process.platform === 'win32')
   if (want && !stopMicWatch) {
     stopMicWatch = watchMic(onMac ? unpacked('vendor', 'mic-mac') : undefined, onMicUsers, log)
     log(`call watch: on (${settings.callAuto})`)
@@ -2727,11 +2739,13 @@ function setUpSpeechEngine(): void {
     open: url => openStream(url),
     ...(TEST_HOME ? { testHome: TEST_HOME } : {}),
     settings: () => settings,
+    inUse: () => recordingNow() || (!!dictation && dictation.state !== 'idle') || [appWin, callsWin, trayPanel].some(win => !!win && !win.isDestroyed() && win.isVisible()),
     onChange: () => {
       // The engine's keys are held only while it is installed: back once an update's packages are in (the keys were let go while they synced).
       const installed = !!speech?.installed
       if (installed !== speechKeysFor) {
         speechKeysFor = installed
+        applyCallAuto()
         registerShortcuts()
         // The keyboard helper is made after the engine at start, and takes the keys then.
         if (keyboard) applyKeyboard()
@@ -2775,8 +2789,15 @@ function setUpSpeechEngine(): void {
     done({ requestHeaders: key ? { ...details.requestHeaders, 'X-Tyts-Token': key } : details.requestHeaders })
   })
   speech.start()
-  // Windows is asked about the cards and the battery once Tyts is up: it takes a second or two.
-  setTimeout(() => void speech.probe().catch(error => console.warn('Tyts: could not look at this computer', error)), 4000)
+  // Windows is asked about the cards and the battery once Tyts is up (a second or two of PowerShell), when the engine is
+  // installed and the answer kept is a week old; the Speech page asks again when it opens.
+  setTimeout(() => speech.installed && probeSpeech(7 * 24 * 3600_000), 4000)
+}
+
+/** This computer looked at again (device.ts), unless the look kept is younger than `olderThan`. */
+function probeSpeech(olderThan = 0): void {
+  if (Date.now() - speech.profile.at < olderThan) return
+  void speech.probe().catch(error => console.warn('Tyts: could not look at this computer', error))
 }
 
 /** The formats a transcript is saved in (the engine's export.FORMATS). */
@@ -2880,8 +2901,8 @@ function start(): void {
   tray = createTray()
   tray.on('balloon-click', () => balloonClick?.())
   setUpSpeechEngine()
-  // Made now, so the first click on the tray icon opens it at once.
-  trayPanel = createTrayPanel()
+  // Made at the first click on the tray icon; now only when the icon shows the layout, which that page draws (layoutIcon).
+  if (settings.trayLayout) trayPanel = createTrayPanel()
   refreshTray()
   registerShortcuts()
   // A few seconds after start, so the tray and the windows come first.

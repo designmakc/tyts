@@ -185,6 +185,8 @@ window.addEventListener('message', event => {
   if (message.type === 'dictation') {
     if (message.command === 'start') void start(message.session, message.expected)
     else if (message.command === 'stop') void stop()
+    // The badge is being hidden: nothing is left turning in a window nobody sees.
+    else if (message.command === 'rest') root.replaceChildren()
     else void cancel()
   } else if (message.type === 'dictationError') {
     show('error', wordsOf(message.message), el('span', { class: 'what' }, t('dict.nothingTyped')))

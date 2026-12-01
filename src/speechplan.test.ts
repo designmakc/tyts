@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { DeviceProfile } from './hardware'
-import { BUDGET, cpuFactor, gpuOffer, minutes, planSpeech, runKey, seconds, testKey, testRuns, type PlanInput } from './speechplan'
+import { BUDGET, cpuFactor, gpuOffer, minutes, planSpeech, runKey, seconds, testKey, testRuns, transcriptThreads, type PlanInput } from './speechplan'
 
 const i9: DeviceProfile = {
   cpu: { name: 'Intel(R) Core(TM) i9-9900K CPU @ 3.60GHz', cores: 8, threads: 16 },
@@ -248,5 +248,15 @@ describe('the numbers as said', () => {
         expect(plan.dictation.chosen.model).toBe('parakeet-tdt-0.6b-v3')
       }
     }
+  })
+})
+
+describe('threads for a transcript', () => {
+  it('four cores or fewer leave one to the person; dictation, a big processor and a shared model keep all', () => {
+    expect(transcriptThreads(4, false)).toBe(3)
+    expect(transcriptThreads(2, false)).toBe(1)
+    expect(transcriptThreads(1, false)).toBeUndefined()
+    expect(transcriptThreads(8, false)).toBeUndefined()
+    expect(transcriptThreads(4, true)).toBeUndefined()
   })
 })

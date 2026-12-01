@@ -169,8 +169,9 @@ export class CallCapture {
 
   private hideSoon(ms: number): void {
     clearTimeout(this.hiding)
+    // After a call the panel and its page go (a hidden window keeps tens of megabytes); the next call makes them anew.
     this.hiding = setTimeout(() => {
-      if (!this.busy) this.win?.hide()
+      if (!this.busy) this.win?.destroy()
     }, ms)
   }
 

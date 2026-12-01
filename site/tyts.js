@@ -14,35 +14,23 @@ const PAGE = window.TYTS || {};
 const merge = (base, over) => { const out = { ...base }; Object.keys(over || {}).forEach((k) => { out[k] = over[k] && typeof over[k] === 'object' && !Array.isArray(over[k]) ? merge(base[k], over[k]) : over[k]; }); return out; };
 // The page's own words. Tyts's windows drawn on the page (the cards, the talk's lines) stay in English, as in Tyts.
 const T = merge({
-  closed: '<b>Card closed, voice stopped.</b> Select a sentence and press {mod}+C twice to open it again.',
+  closed: '<b>Card closed.</b> Select a sentence and press {mod}+C twice to open it again.',
   freeNote: 'Tyts would translate this on your computer. This page carries translations of the duck story only.',
   pressKey: 'press a key…',
   yourKey: 'your key',
   eg: 'e.g.',
   keyAria: 'Your key to {act}: {k}. Click to set it again',
   setAria: 'Set your key to {act}',
-  takenListen: '{k} is taken by reading aloud.',
+  takenListen: '{k} is this page’s own key for translating.',
   taken: '{k} is taken: it would {act}.',
   setTranslate: 'Set. Select a line on this page and press {k}.',
-  setTalk: 'Set. Press {k} to say your line to the duck, and again to send it.',
   setOther: 'Set. In Tyts, {k} would {act}.',
   selectFirst: 'Select a line first, then press your key.',
   wouldNow: 'In Tyts, {k} would now {act}.',
   selectSentence: 'select a sentence first',
   onceMore: 'once more',
   fixed: 'fixed',
-  acts: { menu: "open Tyts's menu", translate: 'translate the selected text', inplace: 'translate the selected text in place', check: 'check your English', dictate: 'start dictating', english: 'dictate and type English', note: 'dictate a note', meeting: 'record a call', talk: 'talk to the duck' },
-  levels: { fast: 'About 85 MB for a language pair, quick on any processor.', accurate: '5.2 GB, 0.7 s a sentence on an RTX 2080 SUPER. Recommended for most computers.', most: '7 GB, the best wording. For graphics cards from about 12 GB.' },
-  tkLevels: {
-    A2: ['A2 · Elementary', 'short sentences of everyday words, simple tenses, no idioms. About 7 words a sentence.'],
-    B1: ['B1 · Intermediate', 'everyday words and common phrasal verbs; a rarer word explained. About 8.5 words a sentence.'],
-    B2: ['B2 · Upper-intermediate', 'natural speech, phrasal verbs, an idiom now and then. About 15 words a sentence.']
-  },
-  tk: {
-    button: 'the button', listening: 'Listening · press', toSend: 'to send', thinking: 'The duck is thinking…', speaking: 'The duck is speaking · press', toAnswer: 'to answer',
-    done: 'That is the scene. Try another topic or level.', press: 'Press', toSay: 'to say your line', said: 'Three lines said.', again: 'Start again', last: 'The last line is said.',
-    drops: 'drops the line', yourLine: 'Your line', send: 'Send the line', restart: 'Start the talk again', stop: 'Stop the duck and say your line', say: 'Say your line'
-  }
+  acts: { menu: "open Tyts's menu", translate: 'translate the selected text', inplace: 'translate the selected text in place', dictate: 'start dictating', meeting: 'record a call', }
 }, PAGE.text);
 const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
 // The examples in the version's language: the English and Ukrainian pages type Ukrainian, the Russian page Russian.
@@ -60,64 +48,25 @@ const DEMO = merge({
 // The language links take the place on the page along.
 $$('.langs a').forEach((a) => a.addEventListener('click', () => { a.href = a.getAttribute('href').split('#')[0] + location.hash; }));
 
-/* ---------- Voice: the browser's own, an English one that runs locally when there is one ---------- */
+/* ---------- The duck's one word: the browser's own voice, when it has one ---------- */
 const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
-// In the talk your lines are read by a woman's voice and the duck's by a man's, told apart by the voices' names.
-const HER = /\b(aria|jenny|zira|ava|emma|libby|sonia|hazel|susan|samantha|michelle|female)\b/i;
-const HIM = /\b(guy|david|mark|andrew|brian|christopher|eric|ryan|george|male)\b/i;
-function pickVoice(lang, who) {
+function pickVoice(lang) {
   if (!synth) return null;
   let vs = [];
   try { vs = synth.getVoices() || []; } catch (e) { vs = []; }
   const mine = vs.filter((v) => (v.lang || '').toLowerCase().startsWith(lang));
-  const best = (list) => list.find((v) => v.localService && /natural|neural|aria|jenny|guy/i.test(v.name))
-    || list.find((v) => v.localService) || list[0] || null;
-  const kind = who === 'her' ? HER : who === 'him' ? HIM : null;
-  return (kind && best(mine.filter((v) => kind.test(v.name)))) || best(mine);
+  return mine.find((v) => v.localService) || mine[0] || null;
 }
-// A browser with one voice: the two still sound apart by pitch.
-function pitchOf(v, who) {
-  if (!who || (v && (who === 'her' ? HER : HIM).test(v.name))) return 1;
-  return who === 'her' ? 1.25 : 0.8;
+function speak(text, lang = 'en') {
+  if (!synth) return;
+  try {
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    const v = pickVoice(lang);
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = ({ uk: 'uk-UA', ru: 'ru-RU' })[lang] || 'en-US';
+    synth.speak(u);
+  } catch (e) {}
 }
-if (synth && synth.addEventListener) synth.addEventListener('voiceschanged', () => {});
-let speakId = 0;
-// The talk's state, set once its part of the page runs: the voice tells it when another reading takes over.
-var tkState = null;
-function wordStarts(text) { const out = []; text.replace(/[\p{L}\p{N}'’]+/gu, (m, o) => { out.push(o); return m; }); return out; }
-function simulate(text, onword, id, withEnd, onend) {
-  const starts = wordStarts(text);
-  let i = 0;
-  const tick = () => {
-    if (id !== speakId) return;
-    if (i < starts.length) { onword && onword(starts[i]); i++; setTimeout(tick, 290); }
-    else if (withEnd) onend && onend();
-  };
-  tick();
-}
-function speak(text, opts = {}) {
-  const { onword, onend, lang = 'en', who } = opts;
-  const id = ++speakId;
-  talkVoice(id);
-  const done = () => { if (id === speakId) onend && onend(); };
-  if (!synth) { simulate(text, onword, id, true, done); return; }
-  try { synth.cancel(); } catch (e) {}
-  const u = new SpeechSynthesisUtterance(text);
-  const v = pickVoice(lang, who);
-  if (v) { u.voice = v; u.lang = v.lang; } else u.lang = ({ uk: 'uk-UA', ru: 'ru-RU' })[lang] || 'en-US';
-  u.rate = 0.95; u.pitch = pitchOf(v, who);
-  let heard = false;
-  u.onboundary = (e) => { if (id !== speakId) return; if (!e.name || e.name === 'word') { heard = true; onword && onword(e.charIndex); } };
-  u.onend = done;
-  u.onerror = done;
-  setTimeout(() => {
-    if (id !== speakId) return;
-    try { synth.speak(u); } catch (e) { simulate(text, onword, id, true, done); return; }
-    setTimeout(() => { if (!heard && id === speakId) simulate(text, onword, id, false); }, 500);
-  }, 40);
-}
-function quietCard() { if (typeof quietCards === 'function') quietCards(); }
-function hush() { speakId++; talkVoice(speakId); if (synth) { try { synth.cancel(); } catch (e) {} } }
 
 /* ---------- Header ---------- */
 const nav = $('#nav');
@@ -144,9 +93,9 @@ function pressKeys(n) {
   setTimeout(() => ks.forEach((k) => k.classList.remove('press')), 140);
 }
 function englishLine() {
-  main.innerHTML = '<span class="w">hello</span> <span class="w">world</span><span class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="caret"></span>';
+  main.innerHTML = '<span class="w">hello</span> <span class="w">world</span><span class="caret"></span>';
 }
-async function playStage(sound) {
+async function playStage() {
   const run = ++stageRun;
   const alive = () => run === stageRun;
   stepState(1); $$('.key', steps[0]).forEach((k) => k.classList.remove('lit'));
@@ -181,55 +130,33 @@ async function playStage(sound) {
   sub.textContent = FIXED;
   main.classList.remove('leave');
   sub.classList.remove('off');
-  await sleep(900); if (!alive()) return;
-  stepState(3); pressKeys(3); setTimeout(() => pressKeys(3), 180);
-  const words = $$('.w', main);
-  const wave = $('.wave', main);
-  wave.classList.add('on');
-  const mark = (charIndex) => { const i = charIndex >= 6 ? 1 : 0; words.forEach((w, j) => { w.classList.toggle('now', j === i); if (j < i) w.classList.add('read'); }); };
-  await new Promise((resolve) => {
-    let ended = false;
-    const finish = () => { if (!ended) { ended = true; resolve(); } };
-    if (sound) {
-      speak('hello world', { onword: mark, onend: finish });
-      setTimeout(finish, 4000);
-    } else {
-      mark(0); setTimeout(() => mark(6), 520); setTimeout(finish, 1200);
-    }
-  });
-  if (!alive()) return;
-  words.forEach((w) => { w.classList.remove('now'); w.classList.add('read'); });
-  await sleep(500); if (!alive()) return;
-  wave.classList.remove('on');
+  await sleep(1600); if (!alive()) return;
   stepState(0);
-  setTimeout(() => { if (alive()) words.forEach((w) => w.classList.remove('read')); }, 1600);
 }
-// The chain plays again and again while the stage is on screen, silent, resting on its last frame between runs;
-// Replay plays it at once with sound, and the loop goes on silent after it.
+// The chain plays again and again while the stage is on screen, resting on its last frame between runs;
+// Replay plays it at once.
 let stageOn = false;
 let stageGen = 0;
 const STAGE_REST = 3800;
-function stageLoop(soundFirst) {
+function stageLoop() {
   const g = ++stageGen;
   stageOn = true;
   (async () => {
-    let sound = soundFirst;
     while (stageOn && g === stageGen) {
-      await playStage(sound);
-      sound = false;
+      await playStage();
       if (!stageOn || g !== stageGen) break;
       await sleep(STAGE_REST);
     }
   })();
 }
-$('#replay').addEventListener('click', () => { quietCard(); if (reduce) playStage(true); else stageLoop(true); });
+$('#replay').addEventListener('click', () => { if (reduce) playStage(); else stageLoop(); });
 if (!reduce) {
   if ('IntersectionObserver' in window) {
     new IntersectionObserver((es) => es.forEach((e) => {
-      if (e.isIntersecting && !stageOn) stageLoop(false);
+      if (e.isIntersecting && !stageOn) stageLoop();
       else if (!e.isIntersecting) stageOn = false;
     }), { threshold: 0.35 }).observe($('#stage'));
-  } else playStage(false);
+  } else playStage();
 }
 
 /* ---------- The duck story and Tyts's card ---------- */
@@ -248,20 +175,6 @@ const TR = {
   it: ['Ogni mattina, una vecchia anatra attraversava la strada fino alla panetteria.', 'Nessuno sapeva dove vivesse, ma il fornaio teneva sempre da parte una crosta calda per lei.', 'Un giorno l’anatra portò un’amica, e la fila si allungò un po’.'],
   ru: ['Каждое утро старая утка переходила улицу к пекарне.', 'Никто не знал, где она живёт, но пекарь всегда оставлял для неё тёплую корочку.', 'Однажды утка привела подругу, и очередь стала немного длиннее.']
 };
-const DICT = {
-  bakery: { ipa: '/ˈbeɪkəri/', senses: [['noun', { uk: 'пекарня, булочна', de: 'Bäckerei', es: 'panadería', fr: 'boulangerie', it: 'panetteria, forno', pl: 'piekarnia', ru: 'пекарня, булочная' }]] },
-  crust: { ipa: '/krʌst/', senses: [['noun', { uk: 'скоринка, кірка', de: 'Kruste, Rinde', es: 'corteza', fr: 'croûte', it: 'crosta', pl: 'skórka', ru: 'корочка, корка' }]] },
-  queue: { ipa: '/kjuː/', senses: [['noun', { uk: 'черга', de: 'Schlange, Warteschlange', es: 'cola, fila', fr: 'file d’attente', it: 'fila, coda', pl: 'kolejka', ru: 'очередь' }], ['verb', { uk: 'стояти в черзі', de: 'anstehen', es: 'hacer cola', fr: 'faire la queue', it: 'fare la fila', pl: 'stać w kolejce', ru: 'стоять в очереди' }]] }
-};
-const NOTES = {
-  uk: 'have sent → sent: зі словом yesterday потрібен Past Simple, а не Present Perfect.',
-  de: 'have sent → sent: Mit „yesterday“ steht das Past Simple, nicht das Present Perfect.',
-  es: 'have sent → sent: con «yesterday» se usa el Past Simple, no el Present Perfect.',
-  pl: 'have sent → sent: przy „yesterday” używa się Past Simple, a nie Present Perfect.',
-  fr: 'have sent → sent : avec « yesterday », on emploie le Past Simple, pas le Present Perfect.',
-  it: 'have sent → sent: con «yesterday» si usa il Past Simple, non il Present Perfect.',
-  ru: 'have sent → sent: со словом yesterday нужен Past Simple, а не Present Perfect.'
-};
 // The card's language: a translated page's own; on the English page the browser's, else Ukrainian; a pick in the card wins.
 let lang = TR[PAGE.lang] ? PAGE.lang : 'uk';
 try {
@@ -271,28 +184,16 @@ try {
   if (saved && TR[saved]) lang = saved;
 } catch (e) {}
 
-// Words as spans with their offsets, so the voice's word boundaries can mark them.
-function tokens(text, dict, live) {
-  let html = '';
-  let last = 0;
-  text.replace(/[A-Za-z’']+/g, (m, o) => {
-    html += esc(text.slice(last, o));
-    const k = m.toLowerCase().replace(/[’']s$/, '');
-    const rare = dict && DICT[k];
-    html += `<span class="w${rare ? ' rare' : ''}" data-o="${o}"${rare ? ` data-w="${k}"` + (live ? ' tabindex="0" role="button"' : '') : ''}>${esc(m)}</span>`;
-    last = o + m.length;
-    return m;
-  });
-  return html + esc(text.slice(last));
-}
+// Words as spans, so a sentence wraps and selects as text.
+const tokens = (text) => esc(text);
 
 const story = $('#story');
-story.innerHTML = STORY.map((s, i) => `<span class="s" data-i="${i}">${tokens(s, true)}</span>`).join(' ');
+story.innerHTML = STORY.map((s, i) => `<span class="s" data-i="${i}">${tokens(s)}</span>`).join(' ');
 const slot = $('#cardSlot');
 const floatLayer = $('#floatLayer');
 const MOD = isMac ? '⌘' : 'Ctrl';
 $('#modKey').textContent = MOD;
-const mkCard = (host, float) => ({ host, float, kind: 'Listen', mode: 'story', idx: [0, 1], en: [], cursor: 0, playing: false, one: false, lower: true, via: [MOD, 'C', '×2'], el: null });
+const mkCard = (host, float) => ({ host, float, kind: 'Translate', mode: 'story', idx: [0, 1], en: [], lower: true, via: [MOD, 'C', '×2'], el: null });
 const bandCard = mkCard(slot, false);
 const floatCard = mkCard(floatLayer, true);
 const card = bandCard; // the band's card, for code that only knows one
@@ -305,32 +206,25 @@ function renderCard(c, pop) {
   el.className = 'kcard' + (pop ? ' pop' : '');
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-label', 'Tyts card: ' + c.kind);
-  const listen = c.kind === 'Listen';
   el.innerHTML = `
     <div class="kc-head">
       <span class="keys">${c.via ? capsHtml(c.via, true) : ''}</span>
-      <span class="kc-title">${c.kind === 'Listen' ? 'Read aloud' : c.kind}</span>
+      <span class="kc-title">${c.kind}</span>
       <span class="kc-tools">
         <button class="kc-lang" type="button" aria-pressed="${c.lower}" title="Show or hide the translation">${lang.toUpperCase()}</button>
         <button class="kc-icon" type="button" data-act="close" aria-label="Close the card">${ico('x')}</button>
       </span>
     </div>
-    <div class="kc-en" data-words>${c.en.map((s, i) => `<span class="s" data-i="${i}">${tokens(s, c.mode === 'story', true)}</span>`).join(' ')}</div>
+    <div class="kc-en" data-words>${c.en.map((s, i) => `<span class="s" data-i="${i}">${tokens(s)}</span>`).join(' ')}</div>
     <div class="kc-bar">
       <button class="kc-btn" type="button" data-act="copy-en">${ico('copy')}<span>Copy</span></button>
-      <span class="remote">
-        ${listen ? `<button class="kc-icon" type="button" data-act="prev" aria-label="Previous sentence">${ico('skip-back')}</button>` : ''}
-        <button class="kc-btn" type="button" data-act="play">${c.playing ? ico('square') + '<span>Stop</span>' : ico('play') + '<span>Listen</span>'}</button>
-        ${listen ? `<button class="kc-icon" type="button" data-act="next" aria-label="Next sentence">${ico('skip-forward')}</button>
-        <button class="chip" type="button" data-act="one" aria-pressed="${c.one}">One by one</button>` : ''}
-      </span>
     </div>
     <div class="kc-lower"${c.lower ? '' : ' hidden'}>
       <div class="kc-tr">${tr ? tr.map((s, i) => `<span class="t" data-i="${i}">${esc(s)}</span>`).join(' ') : `<span class="free">${T.freeNote}</span>`}</div>
       <div class="kc-bar"><button class="kc-btn" type="button" data-act="copy-tr">${ico('copy')}<span>Copy</span></button></div>
     </div>
     <div class="kc-foot">
-      <span>${tr ? 'Translated · Fast' : 'English · read aloud'}</span>
+      <span>${tr ? 'Translated' : 'English'}</span>
       <label>Your language <select class="langSel" aria-label="Your language">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}"${k === lang ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
     </div>`;
   if (c.float) {
@@ -343,55 +237,6 @@ function renderCard(c, pop) {
     $$('#story .s').forEach((s) => s.classList.toggle('picked', c.mode === 'story' && c.idx.includes(+s.dataset.i)));
   }
   c.el = el;
-  markReading(c);
-}
-function markReading(c, wordOffset) {
-  if (!c.el) return;
-  $$('.kc-en .s', c.el).forEach((s) => {
-    const on = c.playing && +s.dataset.i === c.cursor;
-    s.classList.toggle('reading', on);
-    $$('.w', s).forEach((w) => w.classList.remove('now'));
-    if (on && wordOffset != null) {
-      let pick = null;
-      $$('.w', s).forEach((w) => { if (+w.dataset.o <= wordOffset) pick = w; });
-      if (pick) pick.classList.add('now');
-    }
-  });
-  const play = $('[data-act="play"]', c.el);
-  if (play) play.innerHTML = c.playing ? ico('square') + '<span>Stop</span>' : ico('play') + '<span>Listen</span>';
-}
-function quietCards() { [bandCard, floatCard].forEach((c) => { if (c.playing) { c.playing = false; markReading(c); } }); }
-function readFrom(c, i) {
-  if (!c.en.length) return;
-  quietCards();
-  c.cursor = Math.max(0, Math.min(c.en.length - 1, i));
-  c.playing = true;
-  markReading(c, 0);
-  const at = c.cursor;
-  speak(c.en[at], {
-    onword: (o) => { if (c.playing && c.cursor === at) markReading(c, o); },
-    onend: () => {
-      if (!c.playing || c.cursor !== at) return;
-      if (c.one) { c.playing = false; c.cursor = at + 1 < c.en.length ? at + 1 : 0; markReading(c); return; }
-      if (at + 1 < c.en.length) readFrom(c, at + 1);
-      else { c.playing = false; c.cursor = 0; markReading(c); }
-    }
-  });
-}
-function stopReading(c) { c.playing = false; hush(); markReading(c); }
-function closeWordCard(c) { const wc = c.el && $('.wordcard', c.el); if (wc) wc.remove(); }
-function openWord(c, w) {
-  closeWordCard(c);
-  const k = w.dataset.w; const d = DICT[k];
-  if (!d) return;
-  const wc = document.createElement('div');
-  wc.className = 'wordcard';
-  wc.innerHTML = `<div class="wc-top"><b>${k}</b><span class="wc-ipa">${d.ipa}</span><span class="wc-tools"><button class="kc-icon" type="button" data-act="say" aria-label="Say the word">${ico('volume-2')}</button><button class="kc-icon star" type="button" data-act="star" aria-pressed="false" aria-label="Keep the word">${ico('star')}</button></span></div>${d.senses.map(([pos, m]) => `<div class="wc-m"><i>${pos}</i>${esc(m[lang])}</div>`).join('')}`;
-  c.el.appendChild(wc);
-  const cr = c.el.getBoundingClientRect(); const r = w.getBoundingClientRect();
-  wc.style.left = Math.max(8, Math.min(r.left - cr.left - 12, cr.width - wc.offsetWidth - 8)) + 'px';
-  wc.style.top = (r.bottom - cr.top + 8) + 'px';
-  wc.dataset.word = k;
 }
 async function copyText(text, btn) {
   let ok = false;
@@ -407,15 +252,7 @@ function onCardClick(e) {
   if (a === 'close') { closeCard(c); return; }
   if (a === 'copy-en') { copyText(c.en.join(' '), act); return; }
   if (a === 'copy-tr') { copyText(c.mode === 'story' ? c.idx.map((i) => TR[lang][i]).join(' ') : '', act); return; }
-  if (a === 'play') { if (c.playing) stopReading(c); else readFrom(c, c.cursor); return; }
-  if (a === 'prev' || a === 'next') { const n = c.cursor + (a === 'next' ? 1 : -1); if (c.playing) readFrom(c, n); else { c.cursor = Math.max(0, Math.min(c.en.length - 1, n)); } return; }
-  if (a === 'one') { c.one = !c.one; act.setAttribute('aria-pressed', c.one); return; }
-  if (a === 'say') { const wc = act.closest('.wordcard'); if (wc) { quietCards(); speak(wc.dataset.word); } return; }
-  if (a === 'star') { const on = act.getAttribute('aria-pressed') !== 'true'; act.setAttribute('aria-pressed', on); act.setAttribute('aria-label', on ? 'Remove from your words' : 'Keep the word'); return; }
   if (t.closest('.kc-lang')) { c.lower = !c.lower; t.closest('.kc-lang').setAttribute('aria-pressed', c.lower); $('.kc-lower', c.el).hidden = !c.lower; return; }
-  const rare = t.closest('.kc-en .rare');
-  if (rare) { openWord(c, rare); return; }
-  if (!t.closest('.wordcard')) closeWordCard(c);
   const s = t.closest('.kc-en .s');
   if (s && c.mode === 'story') {
     const i = +s.dataset.i;
@@ -426,22 +263,13 @@ function onCardClick(e) {
 }
 slot.addEventListener('click', onCardClick);
 floatLayer.addEventListener('click', onCardClick);
-document.addEventListener('keydown', (e) => {
-  const rare = e.target.closest && e.target.closest('.kc-en .rare');
-  const c = rare && cardOf(rare);
-  if (c && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openWord(c, rare); }
-});
 document.addEventListener('change', (e) => {
   if (!e.target.classList || !e.target.classList.contains('langSel')) return;
   lang = e.target.value;
   try { localStorage.setItem('tyts-lang', lang); } catch (err) {}
-  [bandCard, floatCard].forEach((c) => { if (c.el) { const was = c.playing; c.playing = false; renderCard(c, false); if (was) readFrom(c, c.cursor); } });
-  hush();
-  setCheck(checkMode);
-  tkNotes();
+  [bandCard, floatCard].forEach((c) => { if (c.el) renderCard(c, false); });
 });
 function closeCard(c) {
-  stopReading(c);
   if (c.float) { if (c.el) c.el.remove(); c.el = null; return; }
   c.el = null;
   $$('#story .s').forEach((s) => s.classList.remove('picked'));
@@ -449,20 +277,18 @@ function closeCard(c) {
 }
 // A text in the band opens the band's card; any other text, a card by the selection, as Tyts opens it by the pointer.
 function openCard(mode, data, opts = {}) {
-  hush(); quietCards();
   const c = opts.rect ? floatCard : bandCard;
-  c.kind = opts.kind || 'Listen';
+  c.kind = 'Translate';
   c.via = opts.via || [MOD, 'C', '×2'];
   c.mode = mode;
   if (mode === 'story') { c.idx = data; c.en = data.map((i) => STORY[i]); }
   else { c.idx = []; c.en = (data.match(/[^.!?]+[.!?]*["”’)]*\s*/g) || [data]).map((s) => s.trim()).filter(Boolean).slice(0, 6); }
-  c.cursor = 0; c.playing = false; c.lower = true;
+  c.lower = true;
   if (c.float) {
     const cw = document.documentElement.clientWidth; const w = Math.min(460, cw - 32);
     c.at = { left: Math.max(16, Math.min(opts.rect.left + scrollX, cw - w - 16)), top: opts.rect.bottom + scrollY + 10 };
   }
   renderCard(c, true);
-  if (c.kind === 'Listen') readFrom(c, 0);
   if (c.float) {
     const r = c.el.getBoundingClientRect();
     if (r.bottom > innerHeight) scrollBy({ top: r.bottom - innerHeight + 24, behavior: reduce ? 'auto' : 'smooth' });
@@ -512,14 +338,13 @@ function renderKeys() {
     const k = keysSet.translate; const lit = !!s.dataset.lit;
     s.innerHTML = k ? capsHtml(k, lit) : (lit ? '' : `<span class="eg">${T.eg}</span>`) + capsHtml(['Shift', '×2'], lit);
   });
-  if (tkState) tkDraw();
 }
 function setKey(act, parts) {
   if (same(parts, [MOD, 'C', '×2']) || same(parts, [MOD, 'C'])) { toast(t(T.takenListen, { k: parts.join(' ') })); return; }
   const other = Object.keys(keysSet).find((a) => a !== act && same(keysSet[a], parts));
   if (other) { toast(t(T.taken, { k: parts.join(' '), act: ACT_NAME[other] })); return; }
   keysSet[act] = parts; recording = null; renderKeys();
-  toast(t(act === 'translate' ? T.setTranslate : act === 'talk' ? T.setTalk : T.setOther, { k: parts.join(' '), act: ACT_NAME[act] }));
+  toast(t(act === 'translate' ? T.setTranslate : T.setOther, { k: parts.join(' '), act: ACT_NAME[act] }));
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('button.rec'); if (!b) return;
@@ -553,15 +378,13 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key === 'Escape') {
-    if (tkCancel()) return;
     const c = floatCard.el ? floatCard : bandCard.el ? bandCard : null;
-    if (c) { if ($('.wordcard', c.el)) { closeWordCard(c); return; } closeCard(c); }
+    if (c) closeCard(c);
     return;
   }
   const k = inField(e.target) ? null : keyFrom(e);
   if (k) {
     if (same(k, keysSet.translate)) { e.preventDefault(); fromSelection({ kind: 'Translate', via: k }); return; }
-    if (same(k, keysSet.talk)) { e.preventDefault(); tkKey(); return; }
     const act = Object.keys(keysSet).find((a) => same(keysSet[a], k));
     if (act) { e.preventDefault(); toast(t(T.wouldNow, { k: k.join(' '), act: ACT_NAME[act] })); return; }
   }
@@ -625,40 +448,6 @@ function placeAt(b, c) {
 }
 placeAt(badge, $('.caret', kmField));
 addEventListener('resize', () => { const b = $('.lbadge', kmField); const c = $('.caret', kmField); if (b && c) placeAt(b, c); });
-
-/* ---------- Translate mock: the three levels ---------- */
-const LEVELS = {
-  fast: ['Fast', T.levels.fast, '(Firefox Translations)'],
-  accurate: ['Accurate', T.levels.accurate, '(Gemma 4 E4B)'],
-  most: ['Most accurate', T.levels.most, '(Gemma 4 12B)']
-};
-function setLevel(l) {
-  $$('#levels button').forEach((b) => b.setAttribute('aria-checked', b.dataset.l === l));
-  $('#levelNote').innerHTML = `<b>${LEVELS[l][0]}.</b> ${LEVELS[l][1]} ${LEVELS[l][2]}`;
-  $('#tcFoot').textContent = 'Translated · ' + LEVELS[l][0];
-}
-$('#levels').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setLevel(b.dataset.l); });
-setLevel('accurate');
-
-/* ---------- Check mock ---------- */
-let checkMode = 'wrong';
-function setCheck(m) {
-  checkMode = m;
-  $$('#checks button').forEach((b) => b.setAttribute('aria-checked', b.dataset.c === m));
-  const note = $('#ccNote');
-  if (m === 'wrong') {
-    $('#ccField').textContent = 'Yesterday I have sent the report, but nobody answer me.';
-    $('#ccOut').innerHTML = 'Yesterday I <del>have</del> sent the report, but nobody <del>answer</del> <ins>answered</ins> me.';
-    note.textContent = NOTES[lang]; note.classList.remove('ok');
-  } else {
-    $('#ccField').textContent = 'I sent the report yesterday, but nobody has answered yet.';
-    $('#ccOut').textContent = 'I sent the report yesterday, but nobody has answered yet.';
-    note.textContent = '✓ Looks right'; note.classList.add('ok');
-  }
-  $('#ccLang').textContent = 'Note in ' + LANGS[lang];
-}
-$('#checks').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setCheck(b.dataset.c); });
-setCheck('wrong');
 
 /* ---------- Dictation badge: the phrase as it is heard, the time, a wave of the last seconds ---------- */
 const PHRASE = "Let's move the release to Friday and keep the old installer for now.";
@@ -748,219 +537,11 @@ if (!reduce && 'IntersectionObserver' in window) {
   io.observe(canvas);
 }
 
-/* ---------- Talk to the duck: the visitor says three lines; the duck's answers and the marks were recorded from Tyts's model ---------- */
-// Recorded 2026-11-01 with Tyts's own instructions (src/duck.ts, src/checker.ts) on Gemma 4 E4B, RTX 2080 SUPER: an answer and the seconds it took.
-const TALK = {"free":{"opener":"Hey there! How is your day going so far?","lines":[{"text":"Pretty good! I started running last week, but my legs is still sore.","marks":[["same","Pretty good! I started running last week, but my legs "],["del","is"],["ins","are"],["same"," still sore."]],"notes":{"uk":"is → are: дієслово має узгоджуватися з підметом, 'legs' (множина) вимагає 'are'.","de":"legs is → legs are, weil 'legs' Plural ist und das Verb entsprechend konjugiert werden muss.","es":"El error fue en la concordancia sujeto-verbo: 'legs is' debe ser 'legs are' porque 'legs' es plural.","fr":"Le verbe 'to be' au pluriel est 'are' et non 'is' pour le sujet 'legs'.","it":"Il verbo 'to be' al plurale è 'are' e non 'is'.","pl":"Błąd w zgodzie podmiotu i orzeczenia: 'legs is' powinno być 'legs are', ponieważ 'legs' jest w liczbie mnogiej.","ru":"is → are: подлежащее 'legs' во множественном числе требует глагола 'are'."}},{"text":"How many times a week I should run as a beginner?","marks":[["same","How many times a week "],["del","I"],["same"," should "],["ins","I"],["same"," run as a beginner?"]],"notes":{"uk":"Порядок слів у питанні: допоміжне дієслово (should) ставиться перед підметом (I).","de":"Die Satzstellung ist falsch: 'I should run' wird zu 'should I run' in einer Frage.","es":"El orden de las palabras en la pregunta es incorrecto; el auxiliar 'should' va antes del sujeto 'I'.","fr":"L'ordre des mots est incorrect : 'should' doit venir avant le sujet 'I'.","it":"L'ordine delle parole è sbagliato: 'should' va prima del soggetto 'I'.","pl":"Zmiana szyku zdania: 'I should run' na 'should I run' w pytaniach.","ru":"Порядок слов в вопросе: вспомогательный глагол (should) ставится перед подлежащим (I)."}},{"text":"I run in a park near my house. It is quiet there in the morning.","marks":null}],"answers":{"A2":[["Running is great exercise for your body. Sore legs happen when you start a new activity. I hope you feel better soon.",0.7],["You should start with two or three times a week. Your body needs time to get used to the running. Are you going to run in the park or somewhere else?",0.9],["Parks are a very nice place to run. The trees and fresh air can make exercise feel good. I like walking in big green places too.",0.9]],"B1":[["Running is great for your health. Sore muscles can happen when you start a new workout. It is important to rest your legs a bit after you exercise.",0.8],["I think you should try running three times a week at first. This gives your body time to recover between workouts. Are you enjoying the feeling of running outside?",0.9],["Parks are wonderful places for a run. The quiet in the morning lets you really focus on your breathing. I find that the fresh air helps me think of new ideas.",1]],"B2":[["Running is great for getting some fresh air and feeling good. Those first few days can really put a strain on your muscles. You might want to ease into it slowly to let your legs recover properly.",1.1],["Most experts suggest starting with three times a week when you are just beginning a running routine. It gives your body enough time to adapt to the impact without getting overwhelmed. Are you planning on running outside or on a treadmill?",1.1],["There's something so peaceful about a quiet park at sunrise, isn't there? Those early morning runs can really set a positive tone for the whole day. I always find that the cooler air makes the miles feel a bit easier to tackle.",1.2]]}},"cafe":{"opener":"Hi, welcome in! What can I get for you today?","lines":[{"text":"I would like a large latte with oat milk, please.","marks":null},{"text":"Here, please. How much it costs?","marks":[["same","Here, please. How much "],["ins","does"],["same"," it "],["del","costs"],["ins","cost"],["same","?"]],"notes":{"uk":"How much it costs → How much does it cost: у питальних реченнях з дієсловом 'to cost' потрібно використовувати допоміжне дієслово 'does'.","de":"Das Verb 'cost' benötigt im Englischen bei dieser Frage das Hilfsverb 'does' und die korrekte Satzstellung.","es":"Se usa 'does' para formar preguntas en presente simple.","fr":"Il faut utiliser l'auxiliaire 'does' pour former une question au présent.","it":"Si usa 'does' con il verbo 'cost' in domande al presente semplice.","pl":"Brak czasownika 'does' w pytaniu, poprawnie: How much does it cost?","ru":"How much it costs → How much does it cost: в вопросах в английском языке вспомогательный глагол (does) ставится перед подлежащим."}},{"text":"Okay, and I take one cheesecake too.","marks":[["same","Okay, and "],["del","I"],["ins","I'll"],["same"," take one cheesecake too."]],"notes":{"uk":"take → 'll take: тут потрібна форма майбутнього часу, щоб висловити намір.","de":"Das fehlende Hilfsverb 'will' (I'll) ist notwendig, um die Absicht auszudrücken.","es":"Se agregó 'll para indicar futuro, ya que se está haciendo un pedido.","fr":"Le verbe 'take' au futur est 'will take' ou 'I'll take' pour exprimer une intention.","it":"Ho aggiunto 'll' (will) per indicare che l'azione è futura.","pl":"Dodano 'll (will) dla poprawnego czasu przyszłego.","ru":"I take → I'll take: здесь нужно использовать будущее время (will take) для выражения намерения."}}],"answers":{"A2":[["Sure, we have oat milk. Would you like that to go or drink it here?",0.7],["Okay, that will be four dollars. Can you pay with cash or a card?",0.6],["A cheesecake sounds good. Would you like that with your coffee? We have a chocolate one.",0.7]],"B1":[["Sure thing! A large latte with oat milk it is. Would you like to have that for here or to go?",0.7],["It will be five fifty for here. Would you like to add a pastry with your drink?",0.7],["A cheesecake sounds yummy! So that is one large latte with oat milk and one cheesecake for here. Your total comes to eight fifty. Will you be paying with cash or card?",0.9]],"B2":[["A large latte with oat milk, got it. Would you like to have that here in the cozy corner or take it to go?",0.7],["It'll be six fifty for the large oat milk latte to have in. Anything else you fancy, maybe a croissant or a muffin to go with your coffee?",0.9],["A cheesecake sounds like a lovely treat. Would you prefer a slice of plain cheesecake or one with some toppings?",0.8]]}},"interview":{"opener":"Thanks for coming in today. Could you tell me a little about yourself?","lines":[{"text":"I am product designer. I work in a small studio for five years, and now I want to grow in a bigger team.","marks":[["same","I am "],["ins","a"],["same"," product designer. I "],["del","work"],["ins","have worked"],["same"," in a small studio for five years, and now I want to grow in a bigger team."]],"notes":{"uk":"I am product designer → I am a product designer: перед професією в однині потрібен артикль.","de":"Fehlendes 'a' bei 'product designer' und 'have worked' statt 'work' für eine abgeschlossene Zeitspanne.","es":"Falta el artículo 'a' antes de 'product designer' y se usa el presente perfecto 'have worked' para indicar una acción que comenzó en el pasado y continúa hasta el presente.","fr":"Il manquait l'article 'a' avant 'product designer' et le temps 'have worked' est plus approprié que 'work' pour une action qui a commencé dans le passé et continue jusqu'au présent.","it":"Ho aggiunto l'articolo 'a' prima di 'product designer' e ho cambiato 'I work' in 'I have worked' per indicare un'azione iniziata nel passato e che continua nel presente.","pl":"Brakuje rodzajowego przedimka 'a' przed 'product designer' oraz czas 'have worked' zamiast 'work' dla opisu trwającego stanu.","ru":"I am product designer → I am a product designer: перед профессией нужен артикль."}},{"text":"Mostly mobile apps. I like talking to users and making complex things simple.","marks":null},{"text":"Last year our users didn't found the search button, so we moved it to the top of the screen.","marks":[["same","Last year our users didn't "],["del","found"],["ins","find"],["same"," the search button, so we moved it to the top of the screen."]],"notes":{"uk":"didn't found → didn't find: після допоміжних дієслів (did, didn't) основне дієслово стоїть у початковій формі.","de":"didn't found → didn't find, nach 'did' oder 'didn't' folgt immer die Grundform des Verbs.","es":"El pasado se usa 'find' en lugar de 'found' porque después de 'didn't' el verbo va en infinitivo.","fr":"didn't found → didn't find, après 'did' ou 'didn't', on utilise le verbe à l'infinitif sans 'to'.","it":"Il verbo 'find' al passato con 'didn't' è 'find', non 'found'.","pl":"Błąd w czasowniku 'find' w czasie przeszłym po 'didn't' – po 'did/didn't' używamy formy podstawowej czasownika.","ru":"didn't found → didn't find: после вспомогательного глагола (did/didn't) основной глагол всегда стоит в начальной форме."}}],"answers":{"A2":[["That sounds like a very interesting job. What kind of products do you design?",0.7],["That is very useful in design. Can you tell me about a time you solved a hard problem for a user?",0.8],["That sounds like a big change. How did the users feel about the new search button?",0.7]],"B1":[["That is interesting. What kind of products do you usually design in your work?",0.7],["That sounds like a great skill to have. Can you tell me about a time you solved a difficult problem for a user?",0.8],["That must have been frustrating for the users. How did you know that the search button was causing problems for them?",0.8]],"B2":[["That's really interesting. What kind of product design work have you been doing in your five years at the studio?",0.8],["It sounds like you have a real talent for simplifying complicated ideas, which is a valuable skill. Can you tell me about a particular project where you successfully took something very complex and made it easy for users to understand?",1.1],["That must have been a real pain for users if they couldn't find the main search button. What was the process like when you decided to move it, and what feedback did you get after making that change?",1.2]]}}};
-const TK_LEVEL = T.tkLevels;
-const tkFeed = $('#tkFeed');
-const tkMic = $('#tkMic');
-const tkStatusEl = $('#tkStatus');
-const tkNextEl = $('#tkNext');
-const TK_TILE = $('.tk-head svg.tile').outerHTML;
-const tkCanvas = document.createElement('canvas');
-tkCanvas.className = 'tk-wave'; tkCanvas.setAttribute('aria-hidden', 'true');
-const tkLevels = new Array(30).fill(0.08);
-const tk = { topic: 'free', level: 'B1', step: 0, phase: 'idle', run: 0, sid: 0, seen: false, live: null, talking: false, t0: 0, clock: 0, waveOn: false, pushed: 0 };
-
-function tkAnswer(i) { return TALK[tk.topic].answers[tk.level][i]; }
-function tkScroll() { tkFeed.scrollTop = tkFeed.scrollHeight; }
-function tkAdd(html) { tkFeed.insertAdjacentHTML('beforeend', html); tkScroll(); return tkFeed.lastElementChild; }
-// The duck's line as sentences, each knowing where it starts, so the voice can light the one it reads.
-function tkSentences(text) {
-  const parts = text.match(/[^.!?]+[.!?]+["')]*\s*|[^.!?]+$/g) || [text];
-  let at = 0;
-  return parts.map((p) => { const html = `<span class="s" data-at="${at}">${esc(p.trimEnd())}</span>`; at += p.length; return html; }).join(' ');
-}
-function tkDuck(text, i) { return `<div class="tt dk" data-i="${i}">${TK_TILE}<div class="tt-b">${tkSentences(text)}</div></div>`; }
-// The person's line as Check my English marks it: the wrong words struck out, the right ones after them, the note under it.
-function tkMarked(i) {
-  const line = TALK[tk.topic].lines[i];
-  if (!line.marks) return `<span>${esc(line.text)}</span>`;
-  const m = line.marks.map(([kind, text], k) => kind === 'same' ? esc(text) : `<${kind}>${esc(text)}</${kind}>${kind === 'del' && line.marks[k + 1] && line.marks[k + 1][0] === 'ins' ? ' ' : ''}`).join('');
-  return `<span>${m}</span><small class="note">${esc(line.notes[lang] || line.notes.uk)}</small>`;
-}
-function tkNotes() {
-  if (!tkState) return;
-  $$('.tt.me[data-i]', tkFeed).forEach((el) => { const n = $('.note', el); const line = TALK[tk.topic].lines[+el.dataset.i]; if (n && line.notes) n.textContent = line.notes[lang] || line.notes.uk; });
-}
-function tkUnlight() { $$('.s.speaking', tkFeed).forEach((s) => s.classList.remove('speaking')); }
-function tkLight(spans, at) { let on = spans[0]; spans.forEach((s) => { if (+s.dataset.at <= at) on = s; }); spans.forEach((s) => s.classList.toggle('speaking', s === on)); }
-function tkSettle() { tk.phase = tk.step >= TALK[tk.topic].lines.length ? 'done' : 'idle'; }
-// Another reading took the voice, or it was hushed: the duck stops where it was.
-function talkVoice(id) {
-  if (!tkState || tk.phase !== 'speaking' || tk.sid === id) return;
-  tkUnlight(); tkSettle(); tkDraw();
-}
-
-function tkPaintWave() {
-  const dpr = Math.min(2, devicePixelRatio || 1);
-  const r = tkCanvas.getBoundingClientRect();
-  if (!r.width) return;
-  tkCanvas.width = Math.round(r.width * dpr); tkCanvas.height = Math.round(r.height * dpr);
-  const c = tkCanvas.getContext('2d'); const w = tkCanvas.width, h = tkCanvas.height;
-  const n = tkLevels.length; const step = w / n; const bw = Math.max(1.5, step * 0.5);
-  c.clearRect(0, 0, w, h); c.fillStyle = markColor(); c.globalAlpha = 0.75;
-  for (let i = 0; i < n; i++) {
-    const bh = Math.max(bw, tkLevels[i] * h); const x = i * step + (step - bw) / 2;
-    c.beginPath(); if (c.roundRect) c.roundRect(x, (h - bh) / 2, bw, bh, bw / 2); else c.rect(x, (h - bh) / 2, bw, bh); c.fill();
-  }
-}
-function tkWaveFrame(t) {
-  if (tk.phase !== 'listening') { tk.waveOn = false; return; }
-  if (t - tk.pushed > 50) { tk.pushed = t; tkLevels.shift(); tkLevels.push(tk.talking ? 0.25 + Math.random() * 0.7 : 0.06 + Math.random() * 0.04); tkPaintWave(); }
-  requestAnimationFrame(tkWaveFrame);
-}
-
-function tkDraw() {
-  const k = keysSet.talk;
-  const press = k ? `<span class="keys">${capsHtml(k)}</span>` : `<span>${T.tk.button}</span>`;
-  const lines = TALK[tk.topic].lines;
-  tkMic.className = 'tk-mic' + (tk.phase === 'listening' ? ' listening' : tk.phase === 'checking' ? ' busy' : '');
-  tkMic.innerHTML = ico(tk.phase === 'listening' ? 'send-horizontal' : tk.phase === 'done' ? 'rotate-ccw' : tk.phase === 'checking' ? 'loader' : 'mic');
-  const label = tk.phase === 'listening' ? T.tk.send : tk.phase === 'done' ? T.tk.restart : tk.phase === 'speaking' ? T.tk.stop : T.tk.say;
-  tkMic.setAttribute('aria-label', label); tkMic.title = label;
-  if (tk.phase === 'listening') {
-    tkStatusEl.innerHTML = `<span class="rec"></span><span>${T.tk.listening}</span>${press}<span>${T.tk.toSend}</span><span class="time">0:00</span>`;
-    tkStatusEl.appendChild(tkCanvas); tkTime(); tkPaintWave();
-  } else if (tk.phase === 'checking') tkStatusEl.innerHTML = `<span>${T.tk.thinking}</span>`;
-  else if (tk.phase === 'speaking') tkStatusEl.innerHTML = `${ico('volume-2')}<span>${T.tk.speaking}</span>${press}<span>${T.tk.toAnswer}</span>`;
-  else if (tk.phase === 'done') tkStatusEl.innerHTML = `<span>${T.tk.done}</span>`;
-  else tkStatusEl.innerHTML = `<span>${T.tk.press}</span>${press}<span>${T.tk.toSay}</span>`;
-  const next = tk.phase === 'checking' || tk.phase === 'speaking' ? tk.step + (tk.phase === 'checking' ? 1 : 0) : tk.step;
-  if (tk.phase === 'done') tkNextEl.innerHTML = `<span class="line">${T.tk.said}</span><button type="button" data-tk="again">${ico('rotate-ccw')}${T.tk.again}</button>`;
-  else if (next >= lines.length) tkNextEl.innerHTML = `<span class="line">${T.tk.last}</span>`;
-  else if (tk.phase === 'listening') tkNextEl.innerHTML = `<span class="lab">Esc</span><span class="line">${T.tk.drops}</span>`;
-  else tkNextEl.innerHTML = `<span class="lab">${T.tk.yourLine}</span><span class="line">${esc(lines[next].text)}</span>`;
-}
-function tkTime() {
-  const t = $('.time', tkStatusEl); if (!t) return;
-  const s = Math.floor((performance.now() - tk.t0) / 1000); t.textContent = `0:${String(s).padStart(2, '0')}`;
-}
-
-function tkReset() {
-  tk.run++;
-  if (tk.phase === 'speaking' || tk.talking) hush();
-  tk.talking = false;
-  clearInterval(tk.clock);
-  tk.step = 0; tk.phase = 'idle'; tk.live = null;
-  tkFeed.innerHTML = tkDuck(TALK[tk.topic].opener, -1);
-  tkDraw();
-}
-// The line is said aloud by a woman's voice and heard word by word, as Tyts shows it in a dashed line while you speak.
-async function tkListen() {
-  quietCard(); hush();
-  const run = ++tk.run; const alive = () => run === tk.run;
-  const text = TALK[tk.topic].lines[tk.step].text;
-  const words = text.split(' ');
-  tk.phase = 'listening'; tk.t0 = performance.now(); tk.talking = true;
-  tk.live = tkAdd('<div class="tt me live"><div class="tt-b"><span class="said"></span></div></div>');
-  const said = $('.said', tk.live);
-  clearInterval(tk.clock); tk.clock = setInterval(() => { if (!alive() || tk.phase !== 'listening') { clearInterval(tk.clock); return; } tkTime(); }, 250);
-  tkDraw();
-  if (!tk.waveOn && !reduce) { tk.waveOn = true; requestAnimationFrame(tkWaveFrame); }
-  const stopped = () => { if (alive()) tk.talking = false; };
-  if (reduce) { said.textContent = text; speak(text, { who: 'her', onend: stopped }); return; }
-  await sleep(300);
-  if (!alive()) return;
-  const starts = []; words.reduce((at, w) => { starts.push(at); return at + w.length + 1; }, 0);
-  let shown = 0;
-  const upTo = (at) => {
-    if (!alive()) return;
-    while (shown < words.length && starts[shown] <= at) { said.insertAdjacentHTML('beforeend', `<span class="w">${shown ? ' ' : ''}${esc(words[shown])}</span>`); shown++; }
-    tkScroll();
-  };
-  speak(text, { who: 'her', onword: upTo, onend: () => { upTo(text.length); stopped(); } });
-}
-// Sent: Tyts checks the line and the duck thinks at once; the marks come first, then the answer, read aloud.
-async function tkSend() {
-  const run = ++tk.run; const alive = () => run === tk.run;
-  const i = tk.step; const el = tk.live; tk.live = null;
-  clearInterval(tk.clock);
-  if (tk.talking) { hush(); tk.talking = false; }
-  el.classList.remove('live'); el.dataset.i = i;
-  $('.tt-b', el).innerHTML = `<span>${esc(TALK[tk.topic].lines[i].text)}</span><small class="checking">${ico('loader')}checking…</small>`;
-  tk.phase = 'checking'; tkDraw();
-  const dots = tkAdd(`<div class="tt dk typing">${TK_TILE}<div class="tt-b"><span class="dots"><i></i><i></i><i></i></span></div></div>`);
-  const took = tkAnswer(i)[1] * 1000;
-  await sleep(Math.min(600, took - 100));
-  if (!alive()) return;
-  $('.tt-b', el).innerHTML = tkMarked(i); tkScroll();
-  await sleep(Math.max(150, took - 600));
-  if (!alive()) return;
-  dots.remove();
-  tkShow(i, true);
-}
-function tkShow(i, voice) {
-  const el = tkAdd(tkDuck(tkAnswer(i)[0], i));
-  tk.step = i + 1;
-  if (!voice || !tk.seen) { tkSettle(); tkDraw(); return; }
-  const run = tk.run; const spans = $$('.s', el);
-  speak(tkAnswer(i)[0], { who: 'him', onword: (at) => tkLight(spans, at), onend: () => { if (run !== tk.run || tk.phase !== 'speaking') return; tkUnlight(); tkSettle(); tkDraw(); } });
-  tk.sid = speakId; tk.phase = 'speaking'; tkDraw();
-}
-// A press while the duck thinks shows its answer at once, as a press in Tyts does not wait for it.
-function tkHurry() {
-  tk.run++;
-  const i = tk.step;
-  const el = $(`.tt.me[data-i="${i}"]`, tkFeed); if (el) $('.tt-b', el).innerHTML = tkMarked(i);
-  const dots = $('.tt.dk.typing', tkFeed); if (dots) dots.remove();
-  tkShow(i, false);
-}
-function tkPress() {
-  if (tk.phase === 'done') { tkReset(); return; }
-  if (tk.phase === 'listening') { tkSend(); return; }
-  if (tk.phase === 'checking') tkHurry();
-  if (tk.phase === 'speaking') hush();
-  if (tk.phase === 'idle') tkListen();
-}
-function tkCancel() {
-  if (!tkState || tk.phase !== 'listening') return false;
-  tk.run++; clearInterval(tk.clock);
-  if (tk.talking) { hush(); tk.talking = false; }
-  if (tk.live) tk.live.remove();
-  tk.live = null; tk.phase = 'idle'; tkDraw();
-  return true;
-}
-function tkKey() {
-  if (!tkState) return;
-  if (!tk.seen) $('#talk').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
-  tkPress();
-}
-function tkSetLevel(l) {
-  tk.level = l;
-  $$('#tkLevels button').forEach((b) => b.setAttribute('aria-checked', b.dataset.l === l));
-  $('#tkLevelNote').innerHTML = `<b>${TK_LEVEL[l][0]}:</b> ${TK_LEVEL[l][1]}`;
-  if (tk.phase === 'speaking') hush();
-  // The same talk at another level: the duck's recorded answers for it, in place.
-  $$('.tt.dk[data-i]', tkFeed).forEach((el) => { const i = +el.dataset.i; if (i >= 0) $('.tt-b', el).innerHTML = tkSentences(tkAnswer(i)[0]); });
-  tkScroll();
-}
-function tkSetTopic(t) {
-  tk.topic = t;
-  $$('#tkTopics button').forEach((b) => b.setAttribute('aria-checked', b.dataset.t === t));
-  tkReset();
-}
-tkMic.addEventListener('click', tkPress);
-tkNextEl.addEventListener('click', (e) => { if (e.target.closest('[data-tk="again"]')) tkReset(); });
-$('#tkLevels').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.l !== tk.level) tkSetLevel(b.dataset.l); });
-$('#tkTopics').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.t !== tk.topic) tkSetTopic(b.dataset.t); });
-tkState = tk;
-tkSetLevel('B1');
-tkReset();
-// Out of view, the duck says nothing and a line being said is dropped.
-if ('IntersectionObserver' in window) {
-  new IntersectionObserver((es) => es.forEach((e) => {
-    tk.seen = e.isIntersecting;
-    if (!e.isIntersecting) { tkCancel(); if (tk.phase === 'speaking') hush(); }
-  }), { threshold: 0.2 }).observe($('#talk'));
-} else tk.seen = true;
-
 /* ---------- The duck says its name ---------- */
 const quack = $('#quack');
 quack.addEventListener('click', () => {
-  quietCard();
   quack.classList.add('talk');
-  if (pickVoice(DEMO.quack)) speak('Тиць!', { lang: DEMO.quack }); else speak('Tyts!');
+  if (pickVoice(DEMO.quack)) speak('Тиць!', DEMO.quack); else speak('Tyts!');
   setTimeout(() => quack.classList.remove('talk'), 260);
   setTimeout(() => quack.classList.add('talk'), 380);
   setTimeout(() => quack.classList.remove('talk'), 640);

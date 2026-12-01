@@ -21,7 +21,6 @@ export default {
     [`<a href="#install">Install</a>`, `<a href="#install">Установить</a>`],
     [`</svg>Download</a>`, `</svg>Скачать</a>`],
     // Hero
-    [`Tyts, local AI for Windows: fixes the layout, translates, reads English aloud and checks it`, `Тиць, локальный ИИ для Windows: исправляет раскладку, переводит, читает английский вслух и проверяет его`],
     [`<span><b>Tyts</b> <span class="ipa" title="How Tyts is said">/tɪtsʲ/</span> <span class="beta">beta</span> · local AI for Windows and Mac</span>`, `<span><b>Тиць</b> <span class="beta">бета</span> · локальный ИИ для Windows и Mac</span>`],
     [`Mac: Apple silicon, macOS 13 or later. Beta: some things may still break. Found one? Report a problem from Tyts.`, `Mac: Apple silicon, macOS 13 или новее. Бета: что-то ещё может работать не так. Нашли ошибку? Сообщите о ней из Тиць.`],
     [`<p class="lead-for">For people who would rather run AI on their own computer than pay a cloud for it.</p>`, `<p class="lead-for">Для тех, кто скорее запустит нейросеть на своём компьютере, чем будет платить за неё облаку.</p>`],

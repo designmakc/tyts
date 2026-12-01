@@ -20,7 +20,6 @@ export default {
     [`<a href="#install">Install</a>`, `<a href="#install">Встановити</a>`],
     [`</svg>Download</a>`, `</svg>Завантажити</a>`],
     // Hero
-    [`Tyts, local AI for Windows: fixes the layout, translates, reads English aloud and checks it`, `Тиць, локальний ШІ для Windows: виправляє розкладку, перекладає, читає англійську вголос і перевіряє її`],
     [`<span><b>Tyts</b> <span class="ipa" title="How Tyts is said">/tɪtsʲ/</span> <span class="beta">beta</span> · local AI for Windows and Mac</span>`, `<span><b>Тиць</b> <span class="beta">бета</span> · локальний ШІ для Windows і Mac</span>`],
     [`Mac: Apple silicon, macOS 13 or later. Beta: some things may still break. Found one? Report a problem from Tyts.`, `Mac: Apple silicon, macOS 13 чи новіша. Бета: щось іще може працювати не так. Знайшли помилку? Повідомте про неї з Тиць.`],
     [`<p class="lead-for">For people who would rather run AI on their own computer than pay a cloud for it.</p>`, `<p class="lead-for">Для тих, хто радше запустить нейромережу на своєму комп’ютері, ніж платитиме за неї хмарі.</p>`],

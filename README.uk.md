@@ -6,8 +6,6 @@
 
 Сайт: [designmakc.github.io/tyts](https://designmakc.github.io/tyts/uk/).
 
-[![Тиць за 25 секунд: натисніть, щоб переглянути](docs/media/tyts-uk.jpg)](docs/media/tyts-uk.mp4)
-
 ## Що вміє
 
 Меню вікна, у тому порядку, у якому воно найпевніше знадобиться:

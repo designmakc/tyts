@@ -17,13 +17,13 @@ if (minutes > 0) {
   await new Promise(resolve => setTimeout(resolve, minutes * 60_000))
 }
 
-// Tyts's processes: the app (installed, or Electron from this repository), llama.cpp's server, the speech engine's Python.
+// Tyts's processes: the app (installed, or Electron from this repository), the speech engine's Python.
 const ps = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
 const listing = execFileSync(ps, ['-NoProfile', '-Command', 'Get-Process | Where-Object Path | Select-Object Id, Name, Path, PrivateMemorySize64 | ConvertTo-Json -Compress'], { encoding: 'utf8' })
 const repo = path.resolve('.').toLowerCase()
 const mine = JSON.parse(listing).filter(p => {
   const exe = p.Path.toLowerCase()
-  return /\\tyts\.exe$/.test(exe) || (exe.startsWith(repo) && /electron\.exe$/.test(exe)) || /\\llama-server\.exe$/.test(exe) || (/\\tyts\\speech\\/.test(exe) && /pythonw?\.exe$/.test(exe))
+  return /\\tyts\.exe$/.test(exe) || (exe.startsWith(repo) && /electron\.exe$/.test(exe)) || (/\\tyts\\speech\\/.test(exe) && /pythonw?\.exe$/.test(exe))
 })
 const mb = bytes => Math.round(bytes / 1048576)
 console.log('\nTyts\'s processes (private memory):')
@@ -31,7 +31,6 @@ for (const p of mine) console.log(`  ${String(mb(p.PrivateMemorySize64)).padStar
 console.log(`  ${String(mb(mine.reduce((n, p) => n + p.PrivateMemorySize64, 0))).padStart(6)} MB  together`)
 
 const onCard = []
-if (mine.some(p => /llama-server/i.test(p.Name))) onCard.push('llama.cpp\'s server is running (Translate / Check my English)')
 
 // The engine's models, asked as Tyts asks: its proof of the key first, the key only once it is right.
 let token = ''

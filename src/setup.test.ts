@@ -32,14 +32,10 @@ function view(profile: DeviceProfile, over: Partial<AppView> = {}): AppView {
     version: '0.9.0',
     build: '',
     dev: false,
-    natural: { status: 'absent', progress: 0, size: 170, dismissed: false },
-    hostVoices: [],
     languages: [],
-    words: [],
-    keysOk: { snip: true, select: true, translate: true, text: true, inPlace: true, check: true, type: true, typeCheck: true, pause: true, window: true },
+    keysOk: { translate: true, text: true, inPlace: true, type: true, pause: true, window: true },
     learned: { alwaysFix: [], myWords: [] },
     translations: [],
-    clips: [],
     translator: 'absent',
     layouts: [],
     rivals: [],
@@ -57,25 +53,18 @@ function view(profile: DeviceProfile, over: Partial<AppView> = {}): AppView {
       device: profile,
       plan,
       test: { offer: false, agreed: false, runs: 0 },
-      keysOk: { dictate: true, note: true, english: true, again: true, practice: true, talk: true, meeting: true, shot: true },
+      keysOk: { dictate: true, again: true, meeting: true },
     },
     call: { state: 'idle', seconds: 0 },
-    summaries: {},
     dictation: { recent: [] },
     translatorState: { status: 'absent', progress: 0, size: 84 },
-    translation: { fast: { status: 'absent', progress: 0, size: 84 }, accurate: { status: 'absent', progress: 0, size: 5155 }, most: { status: 'absent', progress: 0, size: 6976 } },
-    models: { accurate: { status: 'absent', progress: 0, size: 5155 }, most: { status: 'absent', progress: 0, size: 6976 } },
-    modelSpeed: {},
-    dictionary: { status: 'ready' },
-    mistakes: [],
     ...over,
   }
 }
 
 describe('recommend', () => {
-  it('an i9 with an RTX: everything on, the speakers on the card, the natural voice', () => {
+  it('an i9 with an RTX: everything on, the speakers on the card', () => {
     const r = recommend(view(i9))
-    expect(r.voice.on).toBe(true)
     expect(r.autoFix.on).toBe(true)
     expect(r.gpu.on).toBe(true)
     expect(r.dictate.on).toBe(true)
@@ -84,9 +73,8 @@ describe('recommend', () => {
     expect(r.gpu.why).toMatch(/graphics card/)
   })
 
-  it('a two-core laptop: a Windows voice, dictation yes, transcripts with turbo in time, speakers and the card not advised', () => {
+  it('a two-core laptop: dictation yes, transcripts with turbo in time, speakers and the card not advised', () => {
     const r = recommend(view(laptop))
-    expect(r.voice.on).toBe(false)
     expect(r.dictate.on).toBe(true)
     expect(r.transcribe.on).toBe(true)
     expect(r.transcribe.why).toMatch(/an hour/)
@@ -113,13 +101,10 @@ describe('cost', () => {
     const c = cost(recommendedChoice(v), v)
     const keys = c.items.map(i => i.key)
     expect(keys).toContain('translator')
-    expect(keys).toContain('voice')
     expect(keys).toContain('engine')
     expect(c.parts).toEqual(['core', 'gpu', 'speakers'])
-    expect(c.download).toBeGreaterThan(84 + 170 + 160 + 1150 + 3000)
+    expect(c.download).toBeGreaterThan(84 + 160 + 1150 + 3000)
     expect(c.fits).toBe(true)
-    // The dictionary is here: listed, free.
-    expect(c.items.find(i => i.key === 'dictionary')?.mb).toBe(0)
   })
 
   it('a small disk does not fit the engine; without speech it fits', () => {
@@ -166,41 +151,22 @@ describe('recommendedModels', () => {
     speech: { ...v.speech, pack: { ...v.speech.pack, status: 'ready', parts, ...(speakersOn ? { speakersOn } : {}) } },
   })
 
-  it('an RTX 2080 SUPER of 8 GB: Accurate for Translate and Check, downloaded once; Automatic speech; the natural voice', () => {
+  it('speech models picked by hand go back to Automatic, accuracy first', () => {
     const base = view(i9)
     const v = withEngine({ ...base, settings: { ...base.settings, dictationModel: 'large-v3', speechPrefer: 'speed' } }, ['core', 'gpu'])
     const a = recommendedModels(v)
-    expect(a.patch).toEqual({ translationLevel: 'accurate', dictationModel: '', speechPrefer: 'accuracy' })
+    expect(a.patch).toEqual({ dictationModel: '', speechPrefer: 'accuracy' })
     expect(a.changes.map(c => `${c.what}: ${c.from} → ${c.to} ${c.mb}`)).toEqual([
-      'Translate: Fast → Accurate 5155',
-      'Voice: Windows voice → Natural voice 170',
       `Voice typing: ${v.speech.plan.dictation.chosen.label} → Automatic 0`,
       'Automatic speech models: Speed first → Accuracy first 0',
     ])
-    expect(a.download).toBe(5155 + 170)
-    expect(a.model).toBe(true)
-    expect(a.natural).toBe(true)
+    expect(a.download).toBe(0)
     expect(a.parts).toEqual([])
-  })
-
-  it('a laptop without a card: Fast, a Windows voice in place of the natural one, the model left as it is', () => {
-    const base = view(laptop)
-    const v = {
-      ...base,
-      settings: { ...base.settings, translationLevel: 'accurate' as const, model: 'accurate' as const },
-      natural: { ...base.natural, status: 'ready' as const },
-      hostVoices: [{ name: 'Microsoft Zira Desktop', lang: 'en-US' }],
-    }
-    const a = recommendedModels(v)
-    expect(a.patch).toEqual({ translationLevel: 'fast', voice: 'Microsoft Zira Desktop' })
-    expect(a.changes.map(c => `${c.what}: ${c.from} → ${c.to} ${c.mb}`)).toEqual(['Translate: Accurate → Fast 84', 'Voice: Natural voice → Microsoft Zira Desktop 0'])
-    expect(a.model).toBe(false)
   })
 
   it('what is as advised already changes nothing', () => {
     const base = view(i9)
-    const v = { ...base, settings: { ...base.settings, translationLevel: 'accurate' as const }, natural: { ...base.natural, status: 'ready' as const }, models: { ...base.models, accurate: { status: 'ready' as const, progress: 1, size: 5155 } } }
-    expect(recommendedModels(v)).toEqual({ patch: {}, changes: [], download: 0, model: false, natural: false, parts: [] })
+    expect(recommendedModels(base)).toEqual({ patch: {}, changes: [], download: 0, parts: [] })
   })
 
   it('the graphics card\'s part added, and who spoke when moved to the card', () => {

@@ -317,3 +317,22 @@ describe('the fix key', () => {
     expect(bestLayout(typed, others.map(o => ({ ...o, lang: 'xx' })), LEXICONS)).toBeUndefined()
   })
 })
+
+describe("the person's own words, added in place", () => {
+  test('exactly the words given are there; the ones taken back are gone, the list itself untouched', async () => {
+    const { lexiconOf, withWords, addWord, MY_WORD_RANK } = await import('./layoutfix')
+    const lexicon = lexiconOf(['hello', 'world'])
+    const [size, runs] = [lexicon.rank.size, lexicon.trigrams.size]
+    expect(withWords(lexicon, ['tyts', 'hello'])).toBe(lexicon)
+    expect(lexicon.rank.get('tyts')).toBe(MY_WORD_RANK)
+    expect(lexicon.rank.get('hello')).toBe(0)
+    addWord(lexicon, 'duck')
+    expect(lexicon.rank.has('duck')).toBe(true)
+    withWords(lexicon, ['duck'])
+    expect(lexicon.rank.has('tyts')).toBe(false)
+    expect(lexicon.rank.has('duck')).toBe(true)
+    withWords(lexicon, [])
+    expect([lexicon.rank.size, lexicon.trigrams.size]).toEqual([size, runs])
+    expect(lexicon.rank.get('hello')).toBe(0)
+  })
+})

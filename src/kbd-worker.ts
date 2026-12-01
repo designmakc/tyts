@@ -167,7 +167,8 @@ function drainPort(): void {
       config = message.config
       readLayouts()
       typist.configure(config, lexicons)
-      if (config.autoFix || config.learn) fieldThread()
+      // The password-field thread, ahead of the first word, only where a word may be fixed or learned (learning needs one of the two; `askField` makes it when asked for).
+      if (config.autoFix || config.keys.fix) fieldThread()
       // The word lists of the cycle's languages, for fixing; read once, then given the person's own words.
       let read = false
       // The menu has the fix key's action among its items.

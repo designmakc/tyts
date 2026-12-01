@@ -29,7 +29,6 @@ import asr
 import audio
 import calls
 import merge
-import notes
 import vocab
 import voices
 from asr import CudaFailed, Parakeet, Transcriber
@@ -142,25 +141,6 @@ def read_pieces(path: Path) -> dict | None:
         return None
 
 
-# A call's screenshots (PUT /recordings/{id}/shots/{ms}): shots/<ms from the start>[-m].jpg, -m for one the person took.
-SHOT_NAME = re.compile(r"(\d{1,9})(-m)?\.jpg")
-
-
-def shots_in(folder: Path, before: list | None = None) -> list[dict]:
-    """The recording's screenshots by time, as transcript.json keeps them; `key` (set by the summary's pass) kept from `before`."""
-    keys = {s.get("file") for s in before or [] if isinstance(s, dict) and s.get("key")}
-    out = []
-    for path in sorted((folder / "shots").glob("*.jpg"), key=lambda p: int(SHOT_NAME.fullmatch(p.name).group(1)) if SHOT_NAME.fullmatch(p.name) else -1):
-        m = SHOT_NAME.fullmatch(path.name)
-        if not m:
-            continue
-        shot = {"at": int(m.group(1)) / 1000, "file": path.name, "manual": bool(m.group(2))}
-        if path.name in keys:
-            shot["key"] = True
-        out.append(shot)
-    return out
-
-
 class Worker:
     def __init__(self, settings: Settings, get_store: Callable[[], Store]):
         self.settings = settings
@@ -208,9 +188,12 @@ class Worker:
     def use_cuda(self) -> bool:
         return not self.fallback and asr.gpu()
 
-    def threads(self) -> int:
-        """The processor's threads for one model: the plan's (the physical cores), else half the logical ones."""
-        return int(self.settings["plan"].get("threads") or max(1, (os.cpu_count() or 2) // 2))
+    def threads(self, feature: str = "dictation") -> int:
+        """The processor's threads for one model: the plan's (the physical cores), else half the logical ones;
+        a transcript's own count where the plan gives one (a core left to the person's programs)."""
+        plan = self.settings["plan"]
+        own = plan.get("transcriptThreads") if feature == "transcripts" else None
+        return int(own or plan.get("threads") or max(1, (os.cpu_count() or 2) // 2))
 
     def entry(self, feature: str, device: str | None = None) -> tuple[str, dict]:
         """The device and {model, compute?, beam?} for dictation or transcripts: Tyts's plan, else the rule before plans."""
@@ -244,12 +227,12 @@ class Worker:
             log.info("%s: %s; on the processor this time", feature, full)
             device, entry = self.entry(feature, "cpu")
         try:
-            t.load(entry["model"], device, entry.get("compute"), self.threads())
+            t.load(entry["model"], device, entry.get("compute"), self.threads(feature))
         except CudaFailed as error:
             self.fallback = str(error)
             log.warning("the card would not take %s; the processor's plan from now on", entry["model"])
             device, entry = self.entry(feature, "cpu")
-            t.load(entry["model"], device, None, self.threads())
+            t.load(entry["model"], device, None, self.threads(feature))
         return device, entry
 
     def words_model(self) -> Transcriber | Parakeet:
@@ -497,7 +480,10 @@ class Worker:
         return progress
 
     def _speakers(self, id: str, samples, wanted: int | None, progress) -> tuple[list | None, str]:
-        """Speaker turns and how it went: ok, no-part, needs-token or failed (the text is kept either way)."""
+        """Speaker turns and how it went: ok, off, no-part, needs-token or failed (the text is kept either way)."""
+        if not self.settings["speakers"]:
+            # Turned off by the person: the model is not loaded at all.
+            return None, "off"
         progress("speakers")
         try:
             token = self.settings["hfToken"]
@@ -585,13 +571,8 @@ class Worker:
             mixed = audio.mix(list(tracks.values()))
             tracks = {"mixed": (mixed, 0.0)}
             segments, spoken = words(mixed)
-            turns = None
-            if kind != "note":
-                turns, speakers_status = self._speakers(id, mixed, job.get("speakers"), progress)
+            turns, speakers_status = self._speakers(id, mixed, job.get("speakers"), progress)
             utterances, kept = merge.single(segments, turns)
-            if kind == "note":
-                for u in utterances:
-                    u["speaker"] = merge.ME
 
         progress("save")
         labels = [u["speaker"] for u in utterances]
@@ -614,7 +595,7 @@ class Worker:
         }
         # A transcript made again keeps what is not made from the sound: the summary, the call's program, its lost chunks.
         before = store.transcript(id) or {}
-        for key in ("app", "lost", "summary", "notes", "note"):
+        for key in ("app", "lost", "summary", "notes"):
             value = job.get(key, before.get(key))
             if value:
                 transcript[key] = value
@@ -622,15 +603,6 @@ class Worker:
         early = store.folder(id) / "notes.txt"
         if "notes" not in transcript and early.exists():
             transcript["notes"] = early.read_text("utf-8")
-        shots = shots_in(store.folder(id), before.get("shots"))
-        if shots:
-            transcript["shots"] = shots
-        if kind == "note":
-            transcript["title"] = notes.first_words(" ".join(u["text"] for u in utterances), 8)
-            try:
-                transcript["note"] = str(notes.write_note(transcript, settings["kbDir"], settings["kbInbox"]))
-            except notes.NoKnowledgeBase:
-                transcript["noteError"] = "No knowledge base folder is chosen: the note stays in Transcripts"
         # A call goes into the transcripts folder beside a Markdown of its text (calls.py); an imported file gets the Markdown beside it.
         file = row.get("file")
         if kind == "system" and not file:
@@ -646,7 +618,8 @@ class Worker:
                 log.warning("transcripts folder: could not write the Markdown: %s", error)
         store.save(id, transcript)
         # Each speaker's voice print, to be filed under the name the person gives (voices.py); none without speakers.
-        voices.known.keep(id, prints)
+        if self.settings["voices"]:
+            voices.known.keep(id, prints)
         # The sources go only now: a job that fails on the way can run again from them.
         for item in inputs:
             if item.get("temp"):
@@ -665,6 +638,8 @@ class Worker:
         samples = audio.decode(store.folder(id) / t.get("audio", "audio.ogg"), lambda p: progress("decode", p))
         store.update(id, duration=t.get("duration", 0))
         turns, status = self._speakers(id, samples, row["job"].get("speakers"), progress)
+        if status == "off":
+            raise ValueError("telling speakers apart is turned off")
         if status == "no-part":
             raise ValueError("the speakers part is not installed")
         if status == "needs-token":
@@ -677,7 +652,8 @@ class Worker:
         labels = [u["speaker"] for u in t["utterances"]]
         t["speakers"] = merge.renumber(t["utterances"])
         # The speakers are new: their prints too, and what was rejected for the old ones goes.
-        voices.known.keep(id, voices.keyed(self.diarizer.voices, labels, [u["speaker"] for u in t["utterances"]]))
+        if self.settings["voices"]:
+            voices.known.keep(id, voices.keyed(self.diarizer.voices, labels, [u["speaker"] for u in t["utterances"]]))
         t.pop("voiceRejected", None)
         if me and merge.ME in t["speakers"]:
             t["speakers"][merge.ME] = me

@@ -1,6 +1,6 @@
 // What the system must let Tyts do, checked in one place (the Permissions page) so nobody
 // meets the system's question in the first minute of a call. A Mac: the microphone, Screen &
-// System Audio Recording (the others' voices, text on the screen, screenshots), Accessibility
+// System Audio Recording (the others' voices, text on the screen), Accessibility
 // (layouts, typing what is said, holding a key) and, where the keyboard helper says so,
 // Input Monitoring. Windows: the microphone's privacy switch. Pure: main reads the system.
 

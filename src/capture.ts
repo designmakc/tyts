@@ -14,8 +14,6 @@ import { badgeOffset, placeBadge } from './placement'
 import type { CallState, ToHost, ToView } from './protocol'
 
 const PANEL = { width: 360, height: 96 }
-/** The panel with its draft of the words open: taller, growing upward from where it stands. */
-const OPEN = { width: 420, height: 340 }
 
 export type CaptureOptions = {
   page: string
@@ -31,12 +29,10 @@ export type CaptureOptions = {
   openSettings: () => void
   /** "Record the call?" answered on the panel. */
   answered: (record: boolean) => void
-  /** A recording reached the engine, however it was stopped (the key, the panel's Stop, silence, the page gone): its summary waits for the transcript. */
-  saved: (id: string) => void
   log: (line: string) => void
 }
 
-type CaptureMessage = Extract<ToHost, { type: 'captureState' | 'captureDone' | 'captureHide' | 'captureOpenSettings' | 'captureAnswer' | 'captureExpand' }>
+type CaptureMessage = Extract<ToHost, { type: 'captureState' | 'captureDone' | 'captureHide' | 'captureOpenSettings' | 'captureAnswer' }>
 
 export class CallCapture {
   state: CallState = 'idle'
@@ -61,21 +57,14 @@ export class CallCapture {
     return Math.round(seconds + (this.state === 'recording' && at ? (Date.now() - at) / 1000 : 0))
   }
 
-  /** `auto`: started by itself (callwatch.ts); the panel says so and offers not to record. `live`: a draft of the words can be opened. */
-  start(title: string, app?: string, auto = false, live = false): void {
+  /** `auto`: started by itself (callwatch.ts); the panel says so and offers not to record. */
+  start(title: string, app?: string, auto = false): void {
     if (this.busy) return
     clearTimeout(this.hiding)
     this.state = 'starting'
     this.o.onChange()
-    this.send({ type: 'capture', command: 'start', title, ...(app ? { app } : {}), ...(auto ? { auto } : {}), ...(live ? { live } : {}) })
+    this.send({ type: 'capture', command: 'start', title, ...(app ? { app } : {}), ...(auto ? { auto } : {}) })
     this.show()
-  }
-
-  /** A screenshot now (the shot key, the button at the top of the screen); only while the call records, false otherwise. The page answers with `captureShot`. */
-  shot(): boolean {
-    if (this.state !== 'recording') return false
-    this.send({ type: 'capture', command: 'shot' })
-    return true
   }
 
   /** "Record the call?" on the panel, while nothing records; answered through `answered`. */
@@ -110,7 +99,7 @@ export class CallCapture {
 
   /**
    * The page asks main for the computer's sound: only this window gets it, the screen's loopback sound with
-   * the whole screen, whose picture the page keeps for the screenshots. The call program's window alone is
+   * the whole screen, whose picture the page drops at once. The call program's window alone is
    * not given: a window source's title rarely names the program, a minimized one gives black frames, and
    * whether the loopback sound comes with a window source on a Mac is not known.
    */
@@ -141,7 +130,8 @@ export class CallCapture {
         if (!this.ready) {
           this.ready = true
           for (const w of this.waiting.splice(0)) this.win?.webContents.send('to-view', w)
-          if (m.state === 'idle' && this.state === 'idle') return
+          // The new page's first word is always idle: it says nothing about a call main already asked it to start.
+          if (m.state === 'idle') return
         }
         const was = this.state
         this.state = m.state
@@ -157,7 +147,6 @@ export class CallCapture {
       }
       case 'captureDone':
         this.o.log(`call: saved ${m.id ?? 'nothing'}, ${m.lost} chunks lost`)
-        if (m.id) this.o.saved(m.id)
         this.settle(m.id)
         this.hideSoon(1500)
         return
@@ -166,9 +155,6 @@ export class CallCapture {
         return
       case 'captureOpenSettings':
         this.o.openSettings()
-        return
-      case 'captureExpand':
-        this.resize(m.open ? OPEN : PANEL)
         return
       case 'captureAnswer':
         this.o.log(`call: asked, ${m.record ? 'record' : 'not now'}`)
@@ -184,20 +170,10 @@ export class CallCapture {
 
   private hideSoon(ms: number): void {
     clearTimeout(this.hiding)
+    // After a call the panel and its page go (a hidden window keeps tens of megabytes); the next call makes them anew.
     this.hiding = setTimeout(() => {
-      if (!this.busy) this.win?.hide()
+      if (!this.busy) this.win?.destroy()
     }, ms)
-  }
-
-  /** The window to `size`, its bottom centre where it was (the panel sits at the window's bottom), kept on the screen. */
-  private resize(size: { width: number; height: number }): void {
-    const win = this.win
-    if (!win || win.isDestroyed()) return
-    const b = win.getBounds()
-    const area = screen.getDisplayMatching(b).workArea
-    const x = Math.min(Math.max(area.x, Math.round(b.x + (b.width - size.width) / 2)), area.x + area.width - size.width)
-    const y = Math.min(Math.max(area.y, b.y + b.height - size.height), area.y + area.height - size.height)
-    win.setBounds({ x, y, ...size })
   }
 
   private send(message: ToView): void {
@@ -217,7 +193,7 @@ export class CallCapture {
   private lost(reason: string): void {
     const id = this.id
     this.o.log(`call: the panel's page is gone (${reason})${id ? `, ${id} handed to the engine` : ''}`)
-    if (id) void this.o.finish(id).then(() => this.o.saved(id), () => undefined)
+    if (id) void this.o.finish(id).catch(() => undefined)
     this.state = 'idle'
     this.id = undefined
     this.settle(id ?? null)

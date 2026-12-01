@@ -1,6 +1,6 @@
 // The wave of a voice being heard: the last three seconds of sound, one bar
 // per 50 ms, mirrored round the middle, newest at the right edge; silence is a
-// row of 2 px dots. Dictate's badge and Talk draw it under the words heard.
+// row of 2 px dots. Dictate's badge draws it under the words heard.
 
 import { el } from './dom'
 

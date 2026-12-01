@@ -4,7 +4,7 @@ import { hotkeyLabel } from '../hotkey'
 import { t } from '../i18n'
 import { el } from './dom'
 
-/** Ctrl+C pressed twice, as the app window and the tray name the Listen key. */
+/** Ctrl+C pressed twice, as the app window and the tray name it. */
 export const COPY_TWICE = 'Control+C*2'
 
 /** A hotkey as keycaps: "LeftControl*2" → [Left Ctrl] ×2, "Control+Alt+S" → [Ctrl][Alt][S]; none → a dashed "not set". */

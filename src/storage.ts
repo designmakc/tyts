@@ -87,19 +87,8 @@ export function splitSpeech(parts: readonly StoragePart[]): StoragePart[] {
 
 /** What the parts serve now. */
 export type UseContext = {
-  /** Translate's level, and the one language model: Check's always, Translate's unless it is Fast. */
-  level: 'fast' | 'accurate' | 'most'
-  model: 'accurate' | 'most'
-  /** Text editing is on: dictated phrases go through that model too. */
-  edit?: boolean
-  /** The languages the person uses, by code: Fast's models for them translate, or show the quick draft. */
+  /** The languages the person uses, by code: the translator's models for them translate. */
   languages: readonly string[]
-  /** The person's own language: its dictionary gives the words' meanings in the cards. */
-  native: string
-  /** The natural voice reads (Automatic, or one of its voices picked). */
-  naturalVoice: boolean
-  /** The llama.cpp build the language model runs on here. */
-  build: 'vulkan' | 'cuda'
   /** The speech model each action uses now, and those kept for the processor should the graphics card fail. */
   speech: { dictation: string; transcripts: string; reserve: { dictation?: string; transcripts?: string } }
 }
@@ -110,19 +99,8 @@ function usersOf(p: StoragePart, c: UseContext): string[] | undefined {
   switch (p.id) {
     case 'fast':
       return when(!!p.item && c.languages.includes(p.item), 'Translate')
-    case 'dict':
-      return when(p.item === c.native, 'Listen', 'Translate')
-    case 'voice':
-      return when(c.naturalVoice, 'Listen')
-    case 'accurate':
-    case 'most':
-      return p.id === c.model ? [...when(c.level === p.id, 'Translate'), 'Check', ...when(!!c.edit, 'Dictate')] : []
-    case 'llama':
-      return p.item === c.build ? [...when(c.level !== 'fast', 'Translate'), 'Check', ...when(!!c.edit, 'Dictate')] : []
     case 'speechModel':
       return [...when(p.item === c.speech.dictation, 'Dictate'), ...when(p.item === c.speech.transcripts, 'Transcribe')]
-    case 'unused':
-      return []
     case 'speech':
     case 'gpu':
       return ['Dictate', 'Transcribe']

@@ -1,22 +1,12 @@
 // Dictate: a key, in any program, starts recording in the badge (a small
 // window at the bottom of the screen being typed in, where the person last
 // dropped it, that never takes the focus, so the program keeps it); the same
-// key again stops. Then, by the key:
-//   type     the text is typed where the cursor is (through the clipboard,
-//            which is put back as it was), put right first by the local model
-//            when text editing is on (dictedit.ts),
-//   english  the same, translated into English first by Tyts's translator,
-//   note     the recording goes into the knowledge base as a .md file
-//            (through the engine's library), and a balloon says where.
-// Esc while recording throws it away. Typed phrases go into the log
+// key again stops, and the text is typed where the cursor is (through the
+// clipboard, which is put back as it was). Esc while recording throws it away. Typed phrases go into the log
 // (dictationlog.ts), so the again key can type the last one once more.
 
-import * as fs from 'node:fs'
-import * as path from 'node:path'
+import { BrowserWindow, globalShortcut, screen } from 'electron'
 
-import { BrowserWindow, globalShortcut, screen, shell } from 'electron'
-
-import { openable } from './bridge'
 import { applyCorrections, type Correction } from './corrections'
 import type { DictationLog } from './dictationlog'
 import { frameWindow } from './dwm'
@@ -24,7 +14,7 @@ import { HoldToTalk } from './holdtalk'
 import { t } from './i18n'
 import { log } from './log'
 import { badgeOffset, flightPoint, placeBadge, type Rect } from './placement'
-import type { DictationMode, ToHost, ToView } from './protocol'
+import type { ToHost, ToView } from './protocol'
 import type { Settings } from './settings'
 import type { SpeechHost } from './speechhost'
 import { handleOf } from './winclip'
@@ -34,11 +24,8 @@ import { foreground, putOnTop, sightOf, windowRect, type Sight } from './winkbd'
 const BADGE = { width: 360, min: 64, max: 180 }
 /** How soon after it shows, then how often while it is up, the badge asks whether Windows shows it too. */
 const LOOK_MS = { first: 500, every: 2000 }
-const NOTE_WAIT_MS = 5 * 60_000
 /** A phrase's start waits this long for the engine's session; past it the phrase is recorded whole (no words while it is spoken). */
 export const SESSION_WAIT_MS = 1000
-/** How long the badge says something of a phrase it typed (Fast translated it). */
-const NOTE_SHOWN_MS = 3000
 /** How long the badge takes to fly into the tray, as the page's shrinking (dictation.css), and how often it moves meanwhile. */
 const FLIGHT_MS = 260
 const FLIGHT_STEP_MS = 16
@@ -53,30 +40,15 @@ export type DictationOptions = {
   speech: SpeechHost
   /** Types the text in the program in front, the clipboard kept. */
   paste: (text: string) => Promise<void>
-  /** The text in English; `from` is the language the engine heard. */
-  /** The phrase in English; `note`, said in the badge after it is typed (Fast translated it, the model too slow just now). */
-  toEnglish: (text: string, from: string) => Promise<{ text: string; note?: string }>
-  /** The phrase as text editing leaves it; `note`, said in the badge after it is typed (typed as said, and why). Off, it comes back as it was. */
-  edit: (text: string, signal: AbortSignal) => Promise<{ text: string; note?: string }>
-  /** Whether a phrase goes through text editing now. */
-  editing: () => boolean
   /** The pairs learned from the person's fixes (corrections.ts), put right in a phrase before anything else. */
   corrections: () => readonly Correction[]
-  /** A phrase is starting: the model loads while it is spoken. */
-  warm: () => void
-  /** Practice: a phrase spoken in English, shown checked (Check my English) instead of typed. */
-  check: (text: string) => void
   /** The languages the person uses (their own, English, the others they named): a phrase is taken as one of them, never another. */
   expected: () => string[]
-  /** The language of a text by its letters and words (translate.ts), when Whisper was unsure. */
-  languageOf: (text: string) => string
   balloon: (title: string, content: string, click?: () => void) => void
   /** The engine is not installed yet: Dictate's page offers it. */
   needsEngine: () => void
   /** The app window on Report a problem: the engine would not start. */
   report: () => void
-  /** The app window on a transcript: a note that stayed in Transcripts. */
-  openTranscript: (id: string) => void
   onChange: () => void
   /** The phrases typed lately. */
   log: DictationLog
@@ -98,12 +70,8 @@ function troubleOf(sight: Sight): string {
   return [sight.topmost ? '' : 'not on top', sight.cloaked ? `cloaked ${sight.cloaked}` : '', sight.above.length ? `under ${sight.above.join(', ')}` : ''].filter(Boolean).join('; ')
 }
 
-type Transcript = { title: string; note?: string; noteError?: string }
-type Row = { status: string; error: string }
-
 export class Dictation {
   state: 'idle' | 'recording' | 'working' = 'idle'
-  mode: DictationMode = 'type'
   private badge: BrowserWindow | undefined
   private badgeReady = false
   private waiting: ToView[] = []
@@ -116,8 +84,6 @@ export class Dictation {
   private trouble = ''
   /** Windows cloaked the badge: a new one is made before the next phrase. */
   private stale: false | string = false
-  /** Ends the edit under way: the phrase was thrown away. */
-  private editStop: AbortController | undefined
   /** The badge is out of sight for this phrase, folded away or not wanted: the recording goes on in it all the same. */
   private tucked = false
   /** The screen this phrase started on: a badge brought back comes up there. */
@@ -133,53 +99,50 @@ export class Dictation {
 
   constructor(private readonly o: DictationOptions) {}
 
-  /** A Dictate key: the first press starts, the next one (any of the three) stops. */
-  press(mode: DictationMode, key: string): void {
+  /** The Dictate key: the first press starts, the next one stops. */
+  press(key: string): void {
     if (this.opening) return
     this.holding.pressed(Date.now(), this.state === 'idle')
-    if (this.state === 'idle') void this.start(mode, key)
+    if (this.state === 'idle') void this.start(key)
     else if (this.state === 'recording') this.stop()
   }
 
-  /** A dictation key went up (the keyboard thread saw it): held long enough, the phrase it started finishes; a tap stays a toggle. Never a note's. */
+  /** A dictation key went up (the keyboard thread saw it): held long enough, the phrase it started finishes; a tap stays a toggle. */
   release(): void {
-    if (!this.o.hold() || !this.holding.released(Date.now()) || this.mode === 'note') return
+    if (!this.o.hold() || !this.holding.released(Date.now())) return
     if (this.opening) this.finishOnStart = true
     else if (this.state === 'recording') this.stop()
   }
 
-  private async start(mode: DictationMode, key: string): Promise<void> {
+  private async start(key: string): Promise<void> {
     if (!this.o.speech.installed) return this.o.needsEngine()
-    if (!this.o.speech.ready) {
+    // An engine put to rest is started by the session's call below; the phrase is recorded whole meanwhile and waits for it.
+    if (!this.o.speech.ready && !this.o.speech.asleep) {
       // Given up after its restarts, it will not come by waiting: the notice says so and opens the report.
       if (this.o.speech.down) this.o.balloon(t('app.name'), t('dict.engineDown'), this.o.report)
       else this.o.balloon(t('app.name'), t('dict.engineStarting'))
       return
     }
-    this.mode = mode
     this.finishOnStart = false
-    if (mode === 'type' || mode === 'english') this.o.warm()
     // The screen to show on is the one with the window the text goes into, taken now, while it is in front.
     this.area = this.workArea()
     this.set('recording')
-    const expected = this.expected(mode)
+    const expected = this.o.expected().slice(0, MOST_EXPECTED)
     let session: string | undefined
-    if (mode !== 'note') {
-      // Heard while it is spoken (the engine loads its model meanwhile); an engine without sessions gets the phrase whole.
-      this.opening = true
-      const asked = Date.now()
-      const call = this.o.speech.call<{ id: string }>('POST', '/dictate/sessions', { expected, strict: true })
-      try {
-        // An engine slow to answer (the computer short of memory) is not waited for: the phrase is recorded whole meanwhile.
-        const r = await Promise.race([call, new Promise<null>(resolve => setTimeout(resolve, SESSION_WAIT_MS, null))])
-        if (r?.ok) session = r.data.id
-        else if (r) void this.o.speech.call('POST', '/dictate/prepare')
-        // The session that comes too late is nobody's.
-        else void call.then(late => void (late.ok && this.o.speech.call('DELETE', `/dictate/sessions/${late.data.id}`)))
-      } finally {
-        this.opening = false
-        log(`dictation: the engine ${session ? 'answered' : 'gave no session'} in ${Date.now() - asked} ms`)
-      }
+    // Heard while it is spoken (the engine loads its model meanwhile); an engine without sessions gets the phrase whole.
+    this.opening = true
+    const asked = Date.now()
+    const call = this.o.speech.call<{ id: string }>('POST', '/dictate/sessions', { expected, strict: true })
+    try {
+      // An engine slow to answer (the computer short of memory) is not waited for: the phrase is recorded whole meanwhile.
+      const r = await Promise.race([call, new Promise<null>(resolve => setTimeout(resolve, SESSION_WAIT_MS, null))])
+      if (r?.ok) session = r.data.id
+      else if (r) void this.o.speech.call('POST', '/dictate/prepare')
+      // The session that comes too late is nobody's.
+      else void call.then(late => void (late.ok && this.o.speech.call('DELETE', `/dictate/sessions/${late.data.id}`)))
+    } finally {
+      this.opening = false
+      log(`dictation: the engine ${session ? 'answered' : 'gave no session'} in ${Date.now() - asked} ms`)
     }
     if (this.state !== 'recording') return
     if (this.stale) this.renew()
@@ -188,7 +151,7 @@ export class Dictation {
     this.tucked = !this.o.panel()
     if (this.tucked) log('badge: not shown, as the setting says')
     else this.present(badge, `session ${session ? 'yes' : 'no'}`)
-    this.send({ type: 'dictation', command: 'start', mode, key, ...(session ? { session } : {}), expected })
+    this.send({ type: 'dictation', command: 'start', key, ...(session ? { session } : {}), expected })
     globalShortcut.register('Escape', () => this.cancel())
     if (this.finishOnStart) {
       this.finishOnStart = false
@@ -242,16 +205,14 @@ export class Dictation {
 
   private stop(): void {
     this.set('working')
-    // Esc stays: while the text is finished, it throws the phrase away (a note is saved regardless).
-    if (this.mode === 'note') globalShortcut.unregister('Escape')
-    this.send({ type: 'dictation', command: 'stop', mode: this.mode, key: '' })
+    // Esc stays: while the text is finished, it throws the phrase away.
+    this.send({ type: 'dictation', command: 'stop', key: '' })
   }
 
   cancel(): void {
-    if (this.state !== 'recording' && !(this.state === 'working' && this.mode !== 'note')) return
+    if (this.state === 'idle') return
     globalShortcut.unregister('Escape')
-    this.editStop?.abort()
-    this.send({ type: 'dictation', command: 'cancel', mode: this.mode, key: '' })
+    this.send({ type: 'dictation', command: 'cancel', key: '' })
   }
 
   /** The badge's messages; true when the message was the badge's. */
@@ -262,13 +223,10 @@ export class Dictation {
         for (const m of this.waiting.splice(0)) this.send(m)
         return true
       case 'dictationAudio':
-        void this.typePhrase(message.mode, message.audio)
+        void this.typePhrase(message.audio)
         return true
       case 'dictationText':
-        void this.typeHeard(message.mode, message.text, message.language, message.sure)
-        return true
-      case 'dictationNote':
-        void this.awaitNote(message.id)
+        void this.typeHeard(message.text)
         return true
       case 'dictationHeight':
         this.fit(message.px)
@@ -278,7 +236,7 @@ export class Dictation {
         return true
       case 'dictationCancelled':
         this.over()
-        this.badge?.hide()
+        this.hideBadge()
         return true
       case 'dictationFailed':
         this.fail(message.message)
@@ -288,62 +246,21 @@ export class Dictation {
     }
   }
 
-  private async typePhrase(mode: DictationMode, audio: Uint8Array): Promise<void> {
-    const expected = this.expected(mode).map(encodeURIComponent).join(',')
+  private async typePhrase(audio: Uint8Array): Promise<void> {
+    const expected = this.o.expected().slice(0, MOST_EXPECTED).map(encodeURIComponent).join(',')
     // strict: a phrase is never taken for a language the person does not use.
-    const r = await this.o.speech.call<{ text: string; language: string; sure?: number }>('POST', `/dictate?language=auto&expected=${expected}&strict=1`, audio)
+    const r = await this.o.speech.call<{ text: string }>('POST', `/dictate?language=auto&expected=${expected}&strict=1`, audio)
     if (!r.ok) return this.fail(r.error)
-    // An engine before 0.2 says nothing of how sure it is: its language is taken as it is.
-    await this.typeHeard(mode, r.data.text, r.data.language, r.data.sure ?? 1)
+    await this.typeHeard(r.data.text)
   }
 
-  /** The languages a phrase may be in: the person's, or English alone for practice (so a mistake is not heard as another language). */
-  private expected(mode: DictationMode): string[] {
-    return mode === 'check' ? ['en'] : this.o.expected().slice(0, MOST_EXPECTED)
-  }
-
-  /** A recognized phrase typed where the cursor is; in English first for the English key; checked in the card for practice. */
-  private async typeHeard(mode: DictationMode, heard: string, language: string, sure: number): Promise<void> {
+  /** A recognized phrase typed where the cursor is. */
+  private async typeHeard(heard: string): Promise<void> {
     if (this.state !== 'working') return
     let text = heard.trim()
-    let note: string | undefined
     if (!text) return this.fail('Nothing was heard')
-    if (mode === 'check') {
-      this.badge?.hide()
-      this.over()
-      return this.o.check(text)
-    }
-    // Practice is left as said: a fix there would hide the person's own mistake.
     text = applyCorrections(text, this.o.corrections())
-    try {
-      // Whisper unsure, or a model that does not say (Parakeet): the language by the text's letters and words.
-      const spoken = language && sure >= 0.5 ? language : this.o.languageOf(text)
-      if (this.o.editing()) {
-        const stop = new AbortController()
-        this.editStop = stop
-        this.send({ type: 'dictationEditing' })
-        ;({ text, note } = await this.o.edit(text, stop.signal))
-        this.editStop = undefined
-        // Esc while it was edited: the phrase is gone (the badge says so in a moment).
-        if (stop.signal.aborted) return
-      }
-      if (mode === 'english' && spoken !== 'en') {
-        const english = await this.o.toEnglish(text, spoken)
-        text = english.text
-        note = english.note ?? note
-      }
-    } catch (error) {
-      // Esc meanwhile (while it was edited or translated): the phrase is gone, as the person asked.
-      if (this.state !== 'working') return
-      // Never lost: what could not be translated is typed as said, and the badge says why.
-      console.warn('Tyts: could not translate the phrase', error)
-      note = t('dict.notTranslated')
-    }
-    // Said in the badge a moment after it is typed; else the badge goes at once.
-    if (note) {
-      this.reveal()
-      this.send({ type: 'dictationDone', text, note })
-    } else this.badge?.hide()
+    this.hideBadge()
     this.over()
     // A space after it, so the next phrase or word goes on without one typed by hand.
     try {
@@ -353,8 +270,7 @@ export class Dictation {
       console.warn('Tyts: could not type the phrase', error)
       this.fail(`Could not type it: ${error instanceof Error ? error.message : String(error)}`)
     }
-    if (note) this.hideSoon(NOTE_SHOWN_MS)
-    this.o.log.add(mode === 'english' ? { mode, text, heard } : { mode: 'type', text, ...(text === heard.trim() ? {} : { heard }) })
+    this.o.log.add({ mode: 'type', text, ...(text === heard.trim() ? {} : { heard }) })
     this.o.logged()
   }
 
@@ -371,33 +287,6 @@ export class Dictation {
     this.o.logged()
   }
 
-  private async awaitNote(id: string): Promise<void> {
-    const until = Date.now() + NOTE_WAIT_MS
-    while (Date.now() < until) {
-      const r = await this.o.speech.call<{ row: Row; transcript: Transcript | null }>('GET', `/transcripts/${id}`)
-      if (r.ok && r.data.row.status === 'done' && r.data.transcript) {
-        const t = r.data.transcript
-        this.over()
-        if (t.note) {
-          const file = t.note
-          this.send({ type: 'dictationDone', text: path.basename(file, '.md') })
-          this.o.balloon('Note saved', `${path.basename(file)}\nClick to open it.`, () => {
-            if (openable(file, p => fs.statSync(p).isDirectory())) void shell.openPath(file)
-          })
-        } else {
-          this.send({ type: 'dictationDone', text: t.title })
-          this.o.balloon('The note is in Transcripts', t.noteError ?? 'No knowledge base folder is chosen yet: choose one on the Dictate page.', () => this.o.openTranscript(id))
-        }
-        this.hideSoon(2200)
-        return
-      }
-      if (r.ok && r.data.row.status === 'failed') return this.fail(r.data.row.error || 'Could not transcribe the note')
-      await new Promise(resolve => setTimeout(resolve, 500))
-    }
-    this.over()
-    this.badge?.hide()
-  }
-
   private fail(message: string): void {
     this.over()
     this.reveal()
@@ -410,9 +299,17 @@ export class Dictation {
     this.set('idle')
   }
 
+  /** The badge hidden, its page emptied first (the spinner would go on turning unseen: the window is not throttled). */
+  private hideBadge(): void {
+    const badge = this.badge
+    if (!badge || badge.isDestroyed()) return
+    if (this.badgeReady) badge.webContents.send('to-view', { type: 'dictation', command: 'rest', key: '' } satisfies ToView)
+    badge.hide()
+  }
+
   private hideSoon(ms: number): void {
     setTimeout(() => {
-      if (this.state === 'idle') this.badge?.hide()
+      if (this.state === 'idle') this.hideBadge()
     }, ms)
   }
 

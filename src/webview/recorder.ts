@@ -95,7 +95,7 @@ export class PhraseRecorder {
 }
 
 export type ChunkOptions = {
-  source: 'mic' | 'note'
+  source: 'mic'
   title?: string
   language?: string
   speakers?: number
@@ -128,7 +128,7 @@ export class ChunkRecorder {
 
   /** Asks for the microphone, opens the recording in the engine, starts sending. */
   async start(): Promise<void> {
-    this.stream = await microphone(this.o.source === 'note')
+    this.stream = await microphone(false)
     this.startedAt = Date.now()
     const opened = await this.speech<{ id: string }>('POST', '/recordings', {
       source: this.o.source,

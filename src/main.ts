@@ -1,17 +1,14 @@
 // Tyts's main process. It lives in the tray and waits for a text:
-//   - Ctrl+C twice in any program, or the listen key: the selected text;
-//   - the snip key (Ctrl+Alt+S): Windows' own snipping overlay opens, and the
+//   - Ctrl+C twice in any program, or the translate key: the selected text;
+//   - the screen key (Ctrl+Alt+T): Windows' own snipping overlay opens, and the
 //     piece of the screen it puts on the clipboard is read with the OCR built
 //     into Windows.
 // The text is translated offline and shown in the card, a small window by the
-// pointer: the text in English on top, read aloud by the natural voice or a
-// system one, and its translation under it. Closing the card silences it.
-// The translate keys (the selection, Ctrl+Alt+T for a piece of the screen)
-// show the same card as a translator instead: the text as it is and its
-// translation, from the language it is in into the person's own (from theirs
-// into English), the two languages to change or swap.
+// pointer, a translator: the text as it is and its translation, from the
+// language it is in into the person's own (from theirs into English), the
+// two languages to change or swap.
 //
-// The app window (media/app.html) holds the notebook of saved words, the
+// The app window (media/app.html) holds the
 // settings and how to use; the tray menu has the quick switches. The keyboard
 // helper (keyboard.ts, kbd-worker.ts) switches and fixes layouts as one types.
 // The speech engine (speechhost.ts: Python, installed in parts when first
@@ -19,16 +16,12 @@
 //
 // %APPDATA%\Tyts\
 //   settings.json   see settings.ts
-//   words.json      the word notebook (words.ts)
 //   dictation.json  the phrases dictated lately, 30 days at most (dictationlog.ts)
 //   translations.json  the texts translated lately, 30 days at most (translationlog.ts)
 //   learning.json   what the layout fixer learned from the person's typing (learning.ts)
-//   voice\          the natural voice, downloaded on request
-//   dict\           word dictionaries for languages other than Russian
 //   models\         the translator's models, one folder per language pair
 //   speech.json     the speech engine's settings (engine/settings.py), speech.log
 // %LOCALAPPDATA%\Tyts\speech\   the speech engine's Python, packages and models
-// %LOCALAPPDATA%\Tyts\translate\   llama.cpp and the Gemma 4 models (Accurate, Most accurate)
 
 import * as fs from 'node:fs'
 import * as path from 'node:path'
@@ -41,97 +34,58 @@ import { Awake } from './awake'
 import { backupSummary, makeBackup, readBackup, type BackupRead } from './backup'
 import { callAllowed, messageAllowed, openable, pageOf, patchAllowed, type Page } from './bridge'
 import { callApp, callTitle, runningProcessNames } from './callapps'
-import { addressHints } from './addressed'
 import { answer as answerCall, idleWatch, keepRecording, step as stepCall, type CallAct, type MicUser } from './callwatch'
 import { watchMic } from './micwatch'
 import { CallCapture } from './capture'
-import { createChecker, type Checker } from './checker'
-import { keyShots, shotAt, shownShots, speakerHints, type Shot } from './shots'
 import { accessRows, type AccessId, type AccessRow, type MediaStatus } from './access'
-import { createSummarizer, type ScreenText, type SummaryLength, type SummaryTemplate } from './summary'
-import { createAsker, type Passage } from './ask'
-import { best, filePassages, inside, listRows, parseNote, readKb, renamed, terms, type KbNote } from './kbnotes'
-import { autoSummaryWanted, summaryInput, type SummarySource } from './summaryflow'
-import { createEditor, type Editor } from './dictedit'
 import { DoubleCopy } from './clipboard'
 import { ClipboardGuard } from './clipguard'
 import { Dictation } from './dictation'
-import { createDuck, type Duck } from './duck'
 import { DictationLog } from './dictationlog'
-import { EDGE_TICK_MS, EdgeWatch, panelPlace } from './edgepanel'
-import { liveAnswer, liveRows } from './calllive'
-import { TOP_LIVE_MS, TOP_SIZE, topMode, topRows, type TopRow } from './toplook'
-import { DOWNLOADABLE, DictionaryStore } from './dictstore'
 import { fetchPinned, openStream } from './download'
 import { findUpdate } from './update'
 import { frameWindow, WIN11 } from './dwm'
 import { createTranslator, NATIVES } from './engine'
-import { LEVEL_VRAM_MB, translationAdvice } from './hardware'
 import { COPY_TWICE, hotkeyLabel, isAccelerator, onMac } from './hotkey'
-import { levelName, setUiLanguage, t } from './i18n'
+import { setUiLanguage, t } from './i18n'
 import { engineMessage } from './i18n/engine'
 import { FIX_LANGUAGES, KeyboardHelper, keyboardLayouts } from './keyboard'
-import { cardMemoryFree, cardMemoryUsed, driveOf, freeMb, loadModelSpeeds, loadVoiceSpeed, median, nextModelSpeed, nextVoiceSpeed, saveModelSpeeds, saveVoiceSpeed, type ModelSpeeds, type VoiceSpeed } from './device'
+import { driveOf, freeMb } from './device'
 import { defaultNative, findLanguage, langCode, scriptFor } from './languages'
 import { convertText, layoutsAfter, nextLayout, sourceLayout, type KeyTable } from './layoutfix'
 import { LearnStore } from './learning'
-import { lookup, type Dictionary } from './lemma'
-import { LlamaServer } from './llama'
-import { createLlmFiles, LLM_MODELS, llmPaths, loadedModel, type LlmFiles } from './llmfiles'
-import { createLlmTranslators, ModelSlow, type LlmTranslators } from './llmtranslator'
-import { BUSY_MS, busyName, slowAfter, tryAgain, type ModelBusy } from './modelbusy'
-import { cardRoom, sharedReading } from './resources'
-import { MistakeStore } from './mistakes'
+import { removeLeftovers } from './leftovers'
 import { log, logTo } from './log'
 import { setMacLogin } from './loginmac'
-import { NATURAL_PREFIX, systemVoiceName, type NaturalState } from './natural'
 import { recognize, recognizeMac } from './ocr'
 import { pickLines } from './ocrpick'
 import { paragraphsOf } from './ocrtext'
-import { clipGroups, menuGroups, rewriteGroups, type BarAction, type MenuAction } from './menu'
-import { createRewriter, REWRITE_MOST_CHARS, type Rewriter, type RewriteStyle } from './rewrite'
+import { menuGroups, type BarAction, type MenuAction } from './menu'
 import { TytsMenu } from './menuwindow'
 import { SelectionBar, type BarSelection } from './barwindow'
 import { placeByTray, placeNear, resize, type Point } from './placement'
-import type { AppTab, AppView, BusyPart, EdgeView, CardKind, CardState, CheckResult, DictationMode, DictionaryStatus, GlossMissing, HostCall, HostVoice, Refused, StorageId, StoragePart, StorageView, TalkWindowView, TextResult, ToHost, ToView, TranslationState, TrayCommand, TrayView, ViewConfig } from './protocol'
-import { draftsIn, englishHtml, textOutHtml, translationHtml } from './render'
+import type { AppTab, AppView, CardKind, CardState, HostCall, Refused, StorageId, StorageView, TextResult, ToHost, ToView, TrayCommand, TrayView } from './protocol'
+import { textOutHtml } from './render'
 import { issueUrl, mailUrl, makeReport, namesHere, reportName, type ReportFacts } from './report'
-import { addKept, CARD_WIDTH, DEFAULTS, keptForm, LEVEL_NAMES, myLanguages, normalize, resetAll, SUMMARY_OWN_MAX, TARGET, type LlmModel, type Settings, type TranslationLevel } from './settings'
-import { Speaker, listHostVoices } from './speech'
+import { addKept, CARD_WIDTH, DEFAULTS, keptForm, myLanguages, normalize, resetAll, TARGET, type Settings } from './settings'
 import { SpeechHost } from './speechhost'
 import { minutes as minutesText, MODELS as SPEECH_MODELS } from './speechplan'
 import { SPEECH_PORT } from './speechservice'
 import { recommendedModels } from './setup'
 import { cleanable, measureParts, partPackages, speechModelDir, splitSpeech, withUse, type Place, type UseContext } from './storage'
 import { leftoverPackages } from './speechpack'
-import { NaturalSpeaker } from './synth'
 import { system32 } from './system32'
-import { Talk } from './talk'
-import { summaryOf, TalkStore } from './talks'
 import {
-  drafted,
   cutLong,
-  englishReady,
   languageOf,
   plainText,
-  splitText,
   targetFor,
-  throughEnglish,
-  translateLines,
   translatePairs,
   translatePlain,
   type LanguageWords,
-  type Line,
-  type TextLine,
-  type Translate,
 } from './translate'
 import { TranslationLog } from './translationlog'
-import { ClipHistory, PINS_MOST, clipLine } from './cliphistory'
 import type { Translator } from './translator'
-import manifest from './voice-manifest.json'
-import { vocabularyFor } from './vocabulary'
-import { VoiceStore, type VoiceManifest } from './voicestore'
-import { wordDiff } from './worddiff'
 import { focus, focusedElement, focusedIsPassword, release, saysNothingSelected, selectedText } from './uia'
 import { ctrlHeld, handleOf, inFront, keysLetGo, macConcealed, pressCopy, pressPaste, pressSelectBack, watchClipboard, watchRendering } from './winclip'
 import {
@@ -145,16 +99,13 @@ import {
   writeText as writeClipboardText,
   type ClipboardSnapshot,
 } from './winclipboard'
-import { caretOf, exeOf, focusWindow, foreground, fullScreenNow, installedLayouts, layoutTable, windowedApps } from './winkbd'
-import { ankiTsv, WordStore, wordsText } from './words'
+import { caretOf, exeOf, focusWindow, foreground, installedLayouts, layoutTable, windowedApps } from './winkbd'
 
 const CARD_MIN = 96
 /** Without a height set by hand, a card grows to this share of the screen. */
 const CARD_AUTO_SHARE = 0.7
 /** The offline translator takes a few hundred ms a sentence: a longer text is cut. */
 const MAX_TEXT_CHARS = 6000
-/** Said on a card whose text was longer: the end stays as it is (a function, as `t` is the translator's name inside the flows below). */
-const longTextNote = () => t('card.longText')
 /** How long after the snip shortcut a picture on the clipboard counts as the snip. */
 const SNIP_WAIT_MS = 120_000
 /** Programs put a copy on the clipboard in steps; it is read once they are done. */
@@ -188,7 +139,7 @@ const TRAY_REOPEN_MS = 300
 /** Ctrl+C pressed twice, a key of an action on the selection (settings.ts COPY_TWICE_KEYS), as a card's header draws it too. */
 const DOUBLE_COPY = COPY_TWICE
 /** The settings that are keys of actions. */
-const ACTION_KEYS: readonly (keyof Settings)[] = ['menuKey', 'clipboardKey', 'selectKey', 'snipKey', 'translateKey', 'textKey', 'inPlaceKey', 'checkKey', 'typeKey', 'typeCheckKey', 'switchKey', 'fixKey', 'pauseKey', 'windowKey']
+const ACTION_KEYS: readonly (keyof Settings)[] = ['menuKey', 'translateKey', 'textKey', 'inPlaceKey', 'typeKey', 'switchKey', 'fixKey', 'pauseKey', 'windowKey']
 /** The settings the keyboard thread is given (besides the keys). */
 const KEYBOARD_SETTINGS: readonly (keyof Settings)[] = [
   'layouts',
@@ -230,8 +181,8 @@ const LINKS = new Set([
   'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent',
 ])
 
-/** The settings that are Dictate's keys (and Talk's, which listens as dictation does): registered only once the speech engine is installed. */
-const DICTATION_KEYS: readonly (keyof Settings)[] = ['dictateKey', 'englishKey', 'noteKey', 'againKey', 'practiceKey', 'talkKey', 'meetingKey', 'shotKey']
+/** The settings that are Dictate's keys: registered only once the speech engine is installed. */
+const DICTATION_KEYS: readonly (keyof Settings)[] = ['dictateKey', 'againKey', 'meetingKey']
 
 // One Tyts at a time, whichever folder it keeps its things in: the lock is taken on Tyts's own
 // folder first, before a test run moves to its own. A second copy (another start, `npm start`, a test
@@ -272,10 +223,8 @@ let shownAt = 0
 /** The card on screen; a newer text replaces it. */
 let seq = 0
 let shown: { id: number; kind: CardKind; state: CardState; via?: string } | undefined
-let last: { id: number; text: string; kind: CardKind; note?: string } | undefined
 let snipSince = 0
-/** What the snip is for: the card to listen to, or the translator; the key that asked for it. */
-let snipFor: Purpose = 'listen'
+/** The key that asked for the snip. */
 let snipVia: string | undefined
 /** Tyts is using the clipboard itself (converting a selection, pasting, putting it back): its changes are no requests. */
 let clipboardBusy = false
@@ -292,7 +241,6 @@ function clipboardOwner(): bigint {
 /** Its last write is announced a moment later, until then. */
 let ownClipboardUntil = 0
 let stopWatching: (() => void) | undefined
-let hostVoices: HostVoice[] | undefined
 const copies = new DoubleCopy()
 let appWin: BrowserWindow | undefined
 let appReady = false
@@ -301,8 +249,8 @@ let callsWin: BrowserWindow | undefined
 let callsReady = false
 let pendingCall: string | undefined
 let quitting = false
-let keysOk = { snip: true, select: true, translate: true, text: true, inPlace: true, check: true, type: true, typeCheck: true, pause: true, window: true }
-let speechKeysOk = { dictate: true, note: true, english: true, again: true, practice: true, talk: true, meeting: true, shot: true }
+let keysOk = { translate: true, text: true, inPlace: true, type: true, pause: true, window: true }
+let speechKeysOk = { dictate: true, again: true, meeting: true }
 let speech: SpeechHost
 let dictation: Dictation
 /** The call recording (capture.ts): the computer's sound and the microphone, in its own panel. */
@@ -330,25 +278,10 @@ let elevatedApp: string | undefined
 let frontLayout: { layout: string; caps: boolean } | undefined
 let learned: LearnStore
 let translationLog: TranslationLog
-/** The texts copied lately, when the clipboard history is on. */
-let clips: ClipHistory
 let rivals: string[] = []
 let keyboardApps: string[] = []
 let foreignKeys = false
 let trayPanel: BrowserWindow | undefined
-/** The panel at the top of the screen (edgepanel.ts), its page ready, its height as the page asks, its watch on the pointer. */
-let edgeWin: BrowserWindow | undefined
-let edgeReady = false
-let edgeHeight = 150
-let edgeTimer: NodeJS.Timeout | undefined
-let edgeCalls: EdgeView['calls'] = []
-const edgeWatch = new EdgeWatch()
-let topWin: BrowserWindow | undefined
-let topReady = false
-let topTimer: NodeJS.Timeout | undefined
-/** The recording call's last lines as the top of the screen shows them, and whether its draft is being read at all. */
-let topLines: TopRow[] = []
-let topLive = true
 let trayReady = false
 let trayHeight = 600
 /** The last word fixed by itself, as typed and as fixed, for the tray's "Keep a word as typed…"; kept in memory only. */
@@ -384,28 +317,7 @@ let maximizedFrom: Rectangle | undefined
 let pinnedBefore = false
 /** The tab the app window opens on, once its page is ready. */
 let pendingTab: AppTab | undefined
-/** The Talk key was pressed before the talk window's page was ready: it listens once it is. */
-let pendingTalk = false
-/** The talk with the duck (talk.ts), the duck's answers (duck.ts), and the talks kept on disk (talks.ts). */
-let talk: Talk
-let duck: Duck
-let talks: TalkStore
-/** The talk window (media/talk.html), made when first opened and hidden between uses. */
-let talkWin: BrowserWindow | undefined
-let talkReady = false
-/**
- * The page that reads aloud now, the card or the talk window: the natural
- * voice's audio and the system voice's progress go to it. The page that asked
- * for a word's meanings last gets them.
- */
-let voiceSink: VoicePage = 'card'
-let glossSink: VoicePage = 'card'
-type VoicePage = 'card' | 'talk'
-let words: WordStore
 let dictationLog: DictationLog
-/** The most common English words, for the card's dotted lines; read once. */
-let common: string[] | undefined
-
 // ---------------------------------------------------------------- settings
 
 function systemNative(): string {
@@ -432,19 +344,19 @@ function saveSettings(patch: Partial<Settings>): void {
   }
   if ('startWithWindows' in patch) applyLoginItem()
   // A key may be Electron's or the keyboard thread's (hotkey.ts isAccelerator): both learn of any change.
-  if ([...ACTION_KEYS, ...DICTATION_KEYS, 'paused', 'dictateHold', 'clipboardHistory'].some(k => k in patch)) registerShortcuts()
-  if ([...ACTION_KEYS, ...DICTATION_KEYS, ...KEYBOARD_SETTINGS, 'dictateHold', 'clipboardHistory'].some(k => k in patch)) applyKeyboard()
+  if ([...ACTION_KEYS, ...DICTATION_KEYS, 'paused', 'dictateHold'].some(k => k in patch)) registerShortcuts()
+  if ([...ACTION_KEYS, ...DICTATION_KEYS, ...KEYBOARD_SETTINGS, 'dictateHold'].some(k => k in patch)) applyKeyboard()
   if ('trayLayout' in patch && !settings.trayLayout) frontLayout = undefined
+  // The tray's keycap is drawn in the tray panel's page (layoutIcon): made now if it was never opened.
+  if (patch.trayLayout && tray && (!trayPanel || trayPanel.isDestroyed())) trayPanel = createTrayPanel()
   // Paused while a phrase is recorded: the phrase is dropped, as Esc would.
   if (patch.paused && settings.paused) dictation?.cancel()
   if ('theme' in patch) applyTheme()
   if (settings.uiLanguage !== wasLanguage) applyUiLanguage()
   // The speech models are chosen from these (speechplan.ts), and the words to spell go with the plan: sent to the engine again.
-  if (speech && (['native', 'speechPrefer', 'dictationModel', 'transcriptsModel', 'speechTestAgreed', 'vocabulary', 'corrections'] as const).some(k => k in patch)) speech.replan()
-  if ('talkOnTop' in patch) talkWin?.setAlwaysOnTop(settings.talkOnTop)
+  if (speech && (['native', 'speechPrefer', 'dictationModel', 'transcriptsModel', 'speechTestAgreed', 'vocabulary', 'corrections', 'callSpeakers', 'callVoices'] as const).some(k => k in patch)) speech.replan()
   if ('callAuto' in patch) void callAutoChanged()
-  if ('edgePanel' in patch) applyEdge()
-  if ('edgeStyle' in patch) postEdge()
+  if ('paused' in patch) applyCallAuto()
   if (('selectionBar' in patch || 'paused' in patch) && (!settings.selectionBar || settings.paused)) selectionBar?.gone()
   refreshTray()
   if (shown) postCard()
@@ -470,10 +382,6 @@ function rememberUiLanguage(): void {
   execFile(system32('reg.exe'), ['add', 'HKCU\\Software\\Tyts', '/v', 'UiLanguage', '/d', settings.uiLanguage, '/f'], { windowsHide: true, timeout: 5000 }, () => undefined)
 }
 
-function config(): ViewConfig {
-  return { voice: settings.voice, rate: settings.rate, wordHint: settings.wordHint, rareWords: settings.rareWords, oneAtATime: settings.oneAtATime }
-}
-
 /** What a window shows before its page paints: the card's and the badge's surface, the app window's and the tray's ground (theme.css). */
 const cardColor = () => (nativeTheme.shouldUseDarkColors ? '#242120' : '#fbfaf9')
 const appColor = () => (nativeTheme.shouldUseDarkColors ? '#1a1817' : '#f4f2f1')
@@ -487,7 +395,7 @@ const pageOptions = () => ({ query: pageQuery() })
 /**
  * The interface's language picked: main's own phrases follow, and every open
  * window loads again in it; the app window comes back on Settings (or the
- * setup, which draws itself), the card is put away, the talk keeps its lines.
+ * setup, which draws itself), the card is put away.
  */
 function applyUiLanguage(): void {
   setUiLanguage(settings.uiLanguage)
@@ -503,10 +411,6 @@ function applyUiLanguage(): void {
     cardReady = false
     void card.loadFile(media('card.html'), pageOptions())
   }
-  if (talkWin && !talkWin.isDestroyed()) {
-    talkReady = false
-    void talkWin.loadFile(media('talk.html'), pageOptions())
-  }
   if (callsWin && !callsWin.isDestroyed()) {
     callsReady = false
     void callsWin.loadFile(media('calls.html'), pageOptions())
@@ -514,14 +418,6 @@ function applyUiLanguage(): void {
   if (trayPanel && !trayPanel.isDestroyed()) {
     trayReady = false
     void trayPanel.loadFile(media('tray.html'), pageOptions())
-  }
-  if (edgeWin && !edgeWin.isDestroyed()) {
-    edgeReady = false
-    void edgeWin.loadFile(media('edge.html'), pageOptions())
-  }
-  if (topWin && !topWin.isDestroyed()) {
-    topReady = false
-    void topWin.loadFile(media('top.html'), pageOptions())
   }
   dictation?.languageChanged()
   oneKeyMenu?.languageChanged()
@@ -544,137 +440,12 @@ function applyColors(): void {
     win.setBackgroundColor(appColor())
     frameWindow(win, { corner: 'default', border: borderColor() })
   }
-  for (const panel of [trayPanel, edgeWin]) {
-    if (!panel || panel.isDestroyed()) continue
-    panel.setBackgroundColor(appColor())
-    frameWindow(panel, { corner: 'round', border: borderColor() })
-  }
-  if (talkWin && !talkWin.isDestroyed()) {
-    talkWin.setBackgroundColor(cardColor())
-    frameWindow(talkWin, { corner: 'round', border: borderColor() })
+  if (trayPanel && !trayPanel.isDestroyed()) {
+    trayPanel.setBackgroundColor(appColor())
+    frameWindow(trayPanel, { corner: 'round', border: borderColor() })
   }
   oneKeyMenu?.repaint()
   // The dictation badge needs nothing: its page draws its ground and edge, and follows the theme itself.
-}
-
-// ---------------------------------------------------------------- speech and words
-
-let speaker: Speaker
-let natural: NaturalSpeaker
-let voiceStore: VoiceStore
-let dictionaries: DictionaryStore
-
-/** A message for the card or the talk window, whichever is meant. */
-function toPage(page: VoicePage, message: ToView): void {
-  if (page === 'card') post(message)
-  else postTalkWindow(message)
-}
-
-/** Reading moves to `page`: the other page's reading was cut, and its player is told so. */
-function voiceTo(page: VoicePage): void {
-  if (voiceSink !== page) toPage(voiceSink, { type: 'stop' })
-  voiceSink = page
-}
-
-function setUpSpeech(): void {
-  speaker = new Speaker({
-    progress: (id, pos, len) => toPage(voiceSink, { type: 'progress', id, pos, len }),
-    done: id => toPage(voiceSink, { type: 'speakDone', id }),
-  })
-  voiceStore = new VoiceStore({
-    manifest: manifest as VoiceManifest,
-    root: downloads('voice'),
-    platform: process.platform,
-    arch: process.arch,
-    open: url => openStream(url),
-    onChange: () => {
-      post({ type: 'natural', state: naturalState() })
-      refreshTray()
-      postApp()
-    },
-  })
-  voiceSpeed = loadVoiceSpeed(deviceFile())
-  natural = new NaturalSpeaker(
-    unpacked('dist', 'voice-worker.js'),
-    () => voiceStore.paths,
-    {
-      audio: (id, index, samples, words) => toPage(voiceSink, { type: 'naturalAudio', id, index, samples, words }),
-      failed: (id, message) => toPage(voiceSink, { type: 'naturalFailed', id, message }),
-      phonemes: (text, ipa) => {
-        if (ipa) toPage(glossSink, { type: 'ipa', word: text, ipa })
-      },
-      made: (took, seconds) => voiceMade(took, seconds),
-    },
-    // The physical cores, once Windows has said them (speech.probe); half the threads until then.
-    { threads: () => (speech?.profile.at ? speech.profile.cpu.cores : undefined) },
-  )
-  dictionaries = new DictionaryStore({
-    bundledDir: path.join(app.getAppPath(), 'media', 'dict'),
-    cacheDir: downloads('dict'),
-    fetchGz: async url => {
-      const res = await fetch(url, { signal: AbortSignal.timeout(60_000) })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      return new Uint8Array(await res.arrayBuffer())
-    },
-    onReady: () => (post({ type: 'dictReady' }), toPage('talk', { type: 'dictReady' })),
-    // The setup page follows the download: started, here or failed. A word's card asks its word again, so a failure shows there too.
-    onChange: code => {
-      postApp()
-      if (code && dictionaries.status(code) === 'failed') (post({ type: 'dictReady' }), toPage('talk', { type: 'dictReady' }))
-    },
-  })
-}
-
-const deviceFile = () => path.join(userDir(), 'device.json')
-/** How fast the natural voice makes speech on this computer, measured while it reads. */
-let voiceSpeed: VoiceSpeed | undefined
-/** Shown once a few sentences were made, so one slow start does not decide. */
-const VOICE_SURE_AFTER = 3
-
-function voiceMade(took: number, seconds: number): void {
-  const before = naturalState().rtf
-  voiceSpeed = nextVoiceSpeed(voiceSpeed, took, seconds)
-  if (voiceSpeed && voiceSpeed.n % 5 === 0) saveVoiceSpeed(deviceFile(), voiceSpeed)
-  const after = naturalState().rtf
-  // The window learns of it when it first shows, and when the voice crosses being slower than it plays.
-  if (before === undefined ? after !== undefined : (before > 1) !== ((after ?? 0) > 1)) postApp()
-}
-
-/** How fast each local model translates and checks on this computer, measured on real use. */
-let modelSpeeds: ModelSpeeds = {}
-/** Shown once a few were timed. */
-const LEVEL_SURE_AFTER = 3
-
-function modelTimed(model: LlmModel, timed: { sentence?: number; text?: number; reply?: number; start?: number }): void {
-  modelSpeeds = { ...modelSpeeds, [model]: nextModelSpeed(modelSpeeds[model], timed) }
-  saveModelSpeeds(deviceFile(), modelSpeeds)
-  postApp()
-}
-
-/** Each model's measured seconds (a sentence, a text checked, loading it), each once timed a few times. */
-function modelSpeedView(): AppView['modelSpeed'] {
-  const sure = (list: number[] | undefined) => (list && list.length >= LEVEL_SURE_AFTER ? median(list) : undefined)
-  const out: AppView['modelSpeed'] = {}
-  for (const model of ['accurate', 'most'] as const) {
-    const s = modelSpeeds[model]
-    const view = { sentence: sure(s?.sentence), text: sure(s?.text), reply: sure(s?.reply), start: sure(s?.start), card: s?.card }
-    const known = Object.fromEntries(Object.entries(view).filter(([, n]) => n !== undefined))
-    if (Object.keys(known).length) out[model] = known
-  }
-  return out
-}
-
-function naturalState(): NaturalState {
-  const rtf = voiceSpeed && voiceSpeed.n >= VOICE_SURE_AFTER ? Math.round(voiceSpeed.rtf * 100) / 100 : undefined
-  return { ...voiceStore.state, dismissed: settings.naturalDismissed, ...(rtf !== undefined ? { rtf } : {}) }
-}
-
-/** The word dictionary for the person's language as the window shows it; "absent" is one that can be downloaded. */
-function dictionaryStatus(): DictionaryStatus {
-  const code = langCode(settings.native)
-  const status = dictionaries.status(code)
-  if (status === 'off') return DOWNLOADABLE.has(code) ? 'absent' : 'none'
-  return status
 }
 
 /** A translator's models for the person's language downloaded ahead of their first use; the window follows it at most four times a second. */
@@ -690,63 +461,6 @@ function prepareTranslator(t: Translator): void {
     .finally(() => postApp())
 }
 
-function stopSpeaking(): void {
-  speaker.stop()
-  natural.stop()
-}
-
-/** The dictionary for the person's language, if it is here. */
-function dictionary(): Dictionary | undefined {
-  const state = dictionaries.get(langCode(settings.native), false)
-  return state.status === 'ready' ? state.dict : undefined
-}
-
-function lookupWord(word: string, page: VoicePage = 'card'): void {
-  glossSink = page
-  const post = (message: ToView) => toPage(page, message)
-  // The natural voice's phonemizer says how the word sounds; it answers as `ipa`.
-  if (voiceStore.state.status === 'ready') natural.phonemes(word)
-  const miss = (missing: GlossMissing) => post({ type: 'gloss', word, missing, saved: words.has(word) })
-  // Nothing downloads unasked: a dictionary not here yet is offered on the word's card (Download there asks for it).
-  const state = dictionaries.get(langCode(settings.native), false)
-  if (state.status === 'none') return miss('no-dictionary')
-  if (state.status === 'downloading') return miss('downloading')
-  if (state.status === 'failed') return miss('download-failed')
-  if (state.status === 'off') return miss('download-off')
-  const gloss = lookup(state.dict, word)
-  const saved = words.has(gloss?.base ?? word)
-  post(gloss ? { type: 'gloss', word, gloss, saved } : { type: 'gloss', word, missing: 'not-found', saved })
-}
-
-// ---------------------------------------------------------------- the notebook
-
-function saveWord(word: string, sentence: string): void {
-  const dict = dictionary()
-  const gloss = dict ? lookup(dict, word) : undefined
-  words.add({ word, base: gloss?.base ?? word.toLowerCase(), senses: gloss?.entries.flatMap(e => e.senses) ?? [], sentence })
-  // Both pages with a word card hear of it: the star follows wherever the word shows.
-  post({ type: 'saved', word, saved: true })
-  toPage('talk', { type: 'saved', word, saved: true })
-  postApp()
-}
-
-function unsaveWord(word: string): void {
-  const dict = dictionary()
-  words.removeBase((dict && lookup(dict, word)?.base) ?? word)
-  post({ type: 'saved', word, saved: false })
-  toPage('talk', { type: 'saved', word, saved: false })
-  postApp()
-}
-
-async function exportWords(): Promise<void> {
-  const { filePath } = await dialog.showSaveDialog(appWin ?? ({} as BrowserWindow), {
-    title: t('main.saveWords'),
-    defaultPath: path.join(app.getPath('documents'), 'Tyts words.txt'),
-    filters: [{ name: t('main.ankiText'), extensions: ['txt'] }],
-  })
-  if (filePath) fs.writeFileSync(filePath, ankiTsv(words.list()) + '\n', 'utf8')
-}
-
 /** A backup (backup.ts): the settings and everything the person made here, one file to keep or to take to another computer. */
 async function exportBackup(): Promise<void> {
   const day = new Date().toISOString().slice(0, 10)
@@ -759,12 +473,9 @@ async function exportBackup(): Promise<void> {
   if (!filePath) return
   learned.flush()
   const backup = makeBackup(app.getVersion(), new Date(), settings, {
-    words: words.list().reverse(),
-    mistakes: mistakes.list(),
     learned: learned.lists(),
     translations: translationLog.list(),
     dictation: dictationLog.list(),
-    talks: talks.list(),
   })
   fs.writeFileSync(filePath, JSON.stringify(backup, null, 2) + '\n', 'utf8')
 }
@@ -781,13 +492,12 @@ function reportFacts(): ReportFacts {
   return { version: app.getVersion(), build: app.isPackaged ? '' : buildText(), electron: process.versions.electron, windows: process.getSystemVersion(), arch: process.arch, ...(process.platform === 'darwin' ? { os: 'macOS' } : {}) }
 }
 
-/** The parts' state at the moment of a report: the speech engine, the translation level and the model loaded. */
+/** The parts' state at the moment of a report: the speech engine. */
 function reportStatus(): string[] {
   const service = speech?.service
   return [
     `Speech engine: ${service ? `${service.state}${service.trouble ? ` (${service.trouble})` : ''}` : 'not set up'}`,
     service?.health ? `Speech engine's health: ${JSON.stringify(service.health)}` : '',
-    `Translation: ${LEVEL_NAMES[settings.translationLevel]}; the model ${LEVEL_NAMES[settings.model]} is ${llmFiles.state(settings.model).status}, ${llmFiles.server.model ? `loaded (${path.basename(llmFiles.server.model)})` : 'not loaded'}`,
   ].filter(Boolean)
 }
 
@@ -810,7 +520,7 @@ async function reportProblem(via: 'email' | 'github', text: string): Promise<voi
 /**
  * A backup the person picks, after a question that says what it holds: its
  * settings replace these (this computer's place for the dictation badge
- * stays), its words, mistakes, learned words and history are added to what is
+ * stays), its learned words and history are added to what is
  * here. A settings file from an older Tyts is its settings alone.
  */
 async function importBackup(): Promise<void> {
@@ -836,15 +546,11 @@ async function importBackup(): Promise<void> {
   }
   const { response } = appWin ? await dialog.showMessageBox(appWin, ask) : await dialog.showMessageBox(ask)
   if (response !== 0) return
-  words.merge(read.words)
-  mistakes.merge(read.mistakes)
   learned.merge(read.learned)
   translationLog.merge(read.translations)
   dictationLog.merge(read.dictation)
-  talks.merge(read.talks)
   // All of the settings saved: the keys and the keyboard are applied again, the learned words with them; this computer's window places stay.
-  // A backup from before Ctrl+C twice was a key (no keysVersion) moves its switch as an old settings file does (settings.ts).
-  saveSettings(normalize({ ...settings, keysVersion: undefined, ...read.settings, dictationBadge: settings.dictationBadge, talkBounds: settings.talkBounds, setupDone: true }, settings.native))
+  saveSettings(normalize({ ...settings, ...read.settings, dictationBadge: settings.dictationBadge, setupDone: true }, settings.native))
   postApp()
 }
 
@@ -991,8 +697,8 @@ function post(message: ToView): void {
   if (card && cardReady && !card.isDestroyed()) card.webContents.send('to-view', message)
 }
 
-/** What a text is picked for: the card that reads its English aloud, the translator, its translation pasted over it, or its English checked. */
-type Purpose = 'listen' | 'translate' | 'inPlace' | 'check' | 'rewrite'
+/** What a text is picked for: the card that reads its English aloud, the translator, or its translation pasted over it. */
+type Purpose = 'translate' | 'inPlace'
 
 let languageWordsRead: LanguageWords | undefined
 /** The words that tell a text's language, read once. */
@@ -1036,17 +742,6 @@ function ocrKnown(): (word: string) => boolean {
   return word => lists.some(list => list.has(word))
 }
 
-function commonWords(): string[] {
-  if (!common) {
-    try {
-      common = fs.readFileSync(path.join(app.getAppPath(), 'media', 'common-en.txt'), 'utf8').split(/\r?\n/).filter(Boolean)
-    } catch {
-      common = []
-    }
-  }
-  return common
-}
-
 // ---------------------------------------------------------------- the app window
 
 /** esbuild.mjs: when this copy was built, and from which commit. */
@@ -1075,11 +770,7 @@ function namesIn(dir: string): string[] {
 }
 
 function storagePlaces(): Place[] {
-  const translate = localPart('translate')
-  const models = llmPaths(translate)
-  const builds = path.join(translate, 'engine')
   const fast = downloads('models')
-  const dict = downloads('dict')
   const speechDir = localPart('speech')
   const site = onMac ? path.join(speechDir, 'env', 'lib', 'python3.12', 'site-packages') : path.join(speechDir, 'env', 'Lib', 'site-packages')
   const packages = partPackages(namesIn(site))
@@ -1091,16 +782,6 @@ function storagePlaces(): Place[] {
   const transcripts = speech?.service.health?.dataDir
   return [
     ...namesIn(fast).map((code): Place => ({ id: 'fast', item: code, path: path.join(fast, code) })),
-    ...namesIn(dict).flatMap((name): Place[] => {
-      const code = /^en-([a-z]+)\.json$/.exec(name)?.[1]
-      return code ? [{ id: 'dict', item: code, path: path.join(dict, name) }] : []
-    }),
-    { id: 'voice', path: downloads('voice') },
-    { id: 'accurate', path: models.model('accurate') },
-    { id: 'most', path: models.model('most') },
-    { id: 'unused', path: path.join(translate, 'models'), only: llmFiles.unused() },
-    // Each build with what is left of an older one of its kind, or of one half unpacked.
-    ...(['vulkan', 'cuda'] as const).map((kind): Place => ({ id: 'llama', item: kind, path: builds, only: namesIn(builds).filter(name => name.startsWith(`${kind}-`)).map(name => path.join(builds, name)) })),
     ...SPEECH_MODELS.map((m): Place => ({ id: 'speechModel', item: m.name, path: speechModelDir(path.join(speechDir, 'models'), m) })),
     // The engine but its speech models; its two parts are measured on their own and taken out of it (splitSpeech).
     ...(onMac
@@ -1149,18 +830,12 @@ function measureStorage(): void {
 /** Measured again after a removal, when the page has been opened. */
 const remeasure = () => (storage ? measureStorage() : postApp())
 
-/** What the parts serve now (storage.ts withUse): the settings, the build the model runs on here, the speech plan with its reserve on the other device. */
+/** What the parts serve now (storage.ts withUse): the settings, the speech plan with its reserve on the other device. */
 function useContext(): UseContext {
   const plan = speech.plan
   const other = plan.device === 'cuda' ? plan.engine.cpu : plan.engine.cuda
   return {
-    level: settings.translationLevel,
-    model: settings.model,
-    edit: settings.dictateEdit,
     languages: myLanguages(settings),
-    native: langCode(settings.native),
-    naturalVoice: settings.voice === '' || settings.voice.startsWith(NATURAL_PREFIX),
-    build: translationAdvice(speech.profile)[settings.model].cuda ? 'cuda' : 'vulkan',
     speech: { dictation: plan.dictation.chosen.model, transcripts: plan.transcripts.chosen.model, reserve: { dictation: other?.dictation.model, transcripts: other?.transcripts.model } },
   }
 }
@@ -1188,25 +863,6 @@ async function removeStored(id: StorageId, item?: string): Promise<void> {
       for (const code of codes) fs.rmSync(path.join(downloads('models'), code), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
       return
     }
-    case 'dict':
-      if (item) dictionaries.remove(item)
-      else dictionaries.clear()
-      return
-    case 'voice':
-      natural.dispose()
-      voiceStore.remove()
-      return
-    case 'accurate':
-    case 'most':
-      // Fast translates in its place.
-      if (settings.translationLevel === id) saveSettings({ translationLevel: 'fast' })
-      return llmFiles.remove(id)
-    case 'unused':
-      llmFiles.removeUnused()
-      return
-    case 'llama':
-      if (item === 'vulkan' || item === 'cuda') await llmFiles.removeEngine(item)
-      return
     case 'speechModel': {
       if (!item) return
       const r = await speech.removeModel(item)
@@ -1248,9 +904,6 @@ async function cleanUp(): Promise<void> {
 function useRecommended(): void {
   const advice = recommendedModels(appView())
   if (Object.keys(advice.patch).length) saveSettings(advice.patch)
-  if ('translationLevel' in advice.patch) prepareTranslator(activeTranslator())
-  if (advice.model && settings.translationLevel === 'fast') prepareModel()
-  if (advice.natural) voiceStore.download().catch(error => console.warn('Tyts: the natural voice did not download', error))
   if (advice.parts.length)
     speech.install(advice.parts).then(
       () => (registerShortcuts(), applyKeyboard()),
@@ -1266,26 +919,12 @@ function appView(): AppView {
     version: app.getVersion(),
     build: buildText(),
     dev: !app.isPackaged,
-    natural: naturalState(),
-    hostVoices: hostVoices ?? [],
     languages: NATIVES.map(code => findLanguage(code))
       .filter(l => l !== undefined)
       .map(l => ({ name: l.name, native: l.native })),
-    words: words.list(),
     keysOk,
-    translator: activeTranslator().state(langCode(settings.native)).status,
+    translator: translator.state(langCode(settings.native)).status,
     translatorState: translator.state(langCode(settings.native)),
-    translation: {
-      fast: translator.state(langCode(settings.native)),
-      accurate: llm.accurate.state(langCode(settings.native)),
-      most: llm.most.state(langCode(settings.native)),
-    },
-    models: { accurate: llmFiles.state('accurate'), most: llmFiles.state('most') },
-    modelSpeed: modelSpeedView(),
-    ...llmLoadedView(),
-    dictionary: { status: dictionaryStatus() },
-    mistakes: mistakes.list(),
-    ...(talks.current() ? { talk: summaryOf(talks.current()!) } : {}),
     ...(storage ? { storage: storageView(storage) } : {}),
     layouts: keyboardLayouts(),
     ...(keyboardTrouble ? { keyboardTrouble } : {}),
@@ -1293,13 +932,11 @@ function appView(): AppView {
     ...(elevatedApp ? { elevatedApp } : {}),
     learned: { alwaysFix: [...learned.alwaysFix], myWords: [...learned.myWords] },
     translations: translationLog.list(10),
-    clips: clips.list(),
     rivals,
     keyboardApps,
     foreignKeys,
     speech: speech.view(speechKeysOk),
     call: { state: capture?.state ?? 'idle', seconds: capture?.seconds ?? 0 },
-    summaries: Object.fromEntries(summaries),
     dictation: { recent: dictationLog.list(10) },
   }
 }
@@ -1346,7 +983,6 @@ function postApp(): void {
     if (appOpen) appWin!.webContents.send('to-view', message)
     if (callsOpen) callsWin!.webContents.send('to-view', message)
   }
-  postTalk()
 }
 
 function createAppWindow(): BrowserWindow {
@@ -1382,11 +1018,11 @@ function createAppWindow(): BrowserWindow {
     win.webContents.on('console-message', m => m.level !== 'error' && console.warn(`Tyts app window: ${m.message} (${m.sourceId}:${m.lineNumber})`))
     win.webContents.on('did-fail-load', (_event, code, description) => console.warn(`Tyts app window did not load: ${code} ${description}`))
   }
-  // Closing hides: Tyts lives in the tray.
+  // Closing lets the window and its page go (Tyts lives in the tray; opening makes it anew), but for a page recording the microphone: that one hides.
   win.on('close', event => {
     if (quitting) return
     event.preventDefault()
-    win.hide()
+    hideThenClose(win)
   })
   // Back from the system's settings: the Permissions page shows what was turned on.
   win.on('focus', postApp)
@@ -1405,9 +1041,23 @@ function postAppWindow(): void {
   if (appWin && appReady && !appWin.isDestroyed()) appWin.webContents.send('to-view', { type: 'appWindow', maximized: appWin.isMaximized() } satisfies ToView)
 }
 
+/**
+ * A window closed by the person hides at once and goes for good 10 s later, unless it was opened again or records
+ * the microphone: its page gets the time to save the notes being typed and to finish a recording just stopped.
+ */
+function hideThenClose(win: BrowserWindow): void {
+  win.hide()
+  setTimeout(() => {
+    if (!win.isDestroyed() && !win.isVisible() && !micRecording) win.destroy()
+  }, 10_000)
+}
+
 /** Shows the app window, on `tab` if one is named; a window that was closed opens on Home. */
 function openApp(tab?: AppTab): void {
   if (!appWin || appWin.isDestroyed()) appWin = createAppWindow()
+  // Its pages show the engine: one put to rest starts again, and the computer is looked at afresh (an hour-old look will do).
+  if (speech?.installed) speech.wake()
+  if (speech) probeSpeech(3600_000)
   findRivals()
   if (!tab && !appWin.isVisible()) tab = 'home'
   if (tab) {
@@ -1419,15 +1069,10 @@ function openApp(tab?: AppTab): void {
   appWin.focus()
 }
 
-/** The calls window on one transcript. */
-function openTranscript(id: string): void {
-  openCalls(id)
-}
-
 // ---------------------------------------------------------------- the calls window
 // The Transcripts page in a window of its own (media/calls.html, webview/calls.ts):
-// every recording on the left, one on the right with its transcript, notes and
-// summary. It sends what the app window sends (bridge.ts `full`). Closing hides it.
+// every recording on the left, one on the right with its transcript and notes.
+// It sends what the app window sends (bridge.ts `full`). Closing lets it go, as the app window.
 
 function createCallsWindow(): BrowserWindow {
   const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
@@ -1462,7 +1107,7 @@ function createCallsWindow(): BrowserWindow {
   win.on('close', event => {
     if (quitting) return
     event.preventDefault()
-    win.hide()
+    hideThenClose(win)
   })
   win.on('show', postApp)
   win.on('restore', postApp)
@@ -1477,6 +1122,7 @@ function createCallsWindow(): BrowserWindow {
 /** Shows the calls window, on one recording when `id` is given. */
 function openCalls(id?: string): void {
   if (!callsWin || callsWin.isDestroyed()) callsWin = createCallsWindow()
+  speech?.wake()
   if (id) {
     if (callsReady) callsWin.webContents.send('to-view', { type: 'openTranscript', id } satisfies ToView)
     else pendingCall = id
@@ -1493,8 +1139,7 @@ function postCard(): void {
   if (!shown) return
   post({
     type: 'card',
-    card: { ...shown, target: TARGET, native: settings.native, level: settings.translationLevel, ...busySpell(), autoRead: settings.autoRead },
-    config: config(),
+    card: { ...shown, target: TARGET, native: settings.native },
     pinned,
     maximized: !!maximizedFrom,
   })
@@ -1504,9 +1149,6 @@ function postCard(): void {
 function openCard(kind: CardKind, state: CardState, at: Point, via?: string): number {
   const id = ++seq
   shown = { id, kind, state, ...(via ? { via } : {}) }
-  stopSpeaking()
-  // A new card reads its own text: the duck, if it spoke, goes quiet.
-  voiceTo('card')
   postCard()
   const win = card
   if (!win) return id
@@ -1534,13 +1176,7 @@ function setState(id: number, state: CardState): void {
 function hideCard(): void {
   // A translation the translator holds as it closes is kept for the Translate page.
   const state = shown?.state
-  if (state?.status === 'text' && state.result.status === 'ready' && !state.result.drafts && card?.isVisible()) logTranslation(state.text, state.result.text, state.result.from, state.result.to)
-  // A checked text with a mistake goes into Mistakes once, as the card closes.
-  if (state?.status === 'check' && state.result.status === 'ready' && card?.isVisible()) logMistake(state.result)
-  // The voice is the card's to stop only while it reads for the card: the duck in the app window goes on.
-  if (voiceSink === 'card') stopSpeaking()
-  // The card plays the natural voice's audio, and its own voices, itself: they stop there.
-  post({ type: 'stop' })
+  if (state?.status === 'text' && state.result.status === 'ready' && card?.isVisible()) logTranslation(state.text, state.result.text, state.result.from, state.result.to)
   pinned = false
   card?.hide()
   // The next card opens at its usual size.
@@ -1625,7 +1261,6 @@ function onMessage(message: ToHost, page: Page): void {
   if (dictation?.onMessage(message)) return
   if (oneKeyMenu?.onMessage(message)) return
   if (selectionBar?.onMessage(message)) return
-  const asker: VoicePage = page === 'talk' ? 'talk' : 'card'
   switch (message.type) {
     case 'clearDictation':
       dictation.clearLog()
@@ -1651,16 +1286,6 @@ function onMessage(message: ToHost, page: Page): void {
       applyKeyboard()
       postApp()
       return
-    case 'clipPin':
-      if (!clips.pin(message.at, message.on)) balloon(t('app.name'), t('clips.pinsFull', { n: PINS_MOST }))
-      postApp()
-      return
-    case 'clipForget':
-      clips.remove(message.at)
-      postApp()
-      return
-    case 'clipsClear':
-      clips.clear()
       postApp()
       return
     case 'forgetLearned':
@@ -1688,26 +1313,6 @@ function onMessage(message: ToHost, page: Page): void {
       return
     case 'prepareTranslator':
       prepareTranslator(translator)
-      return
-    case 'translationLevel':
-      // A model picked here is the one model: Check uses it too.
-      saveSettings(message.level === 'fast' ? { translationLevel: 'fast' } : { translationLevel: message.level, model: message.level })
-      prepareTranslator(activeTranslator())
-      return
-    case 'useModel':
-      saveSettings({ model: message.model })
-      prepareModel()
-      return
-    case 'forgetMistake':
-      mistakes.remove(message.at)
-      postApp()
-      return
-    case 'clearMistakes':
-      mistakes.clear()
-      postApp()
-      return
-    case 'prepareDictionary':
-      dictionaries.ask(langCode(settings.native))
       return
     case 'testSpeech':
       saveSettings({ speechTestAgreed: true })
@@ -1750,36 +1355,6 @@ function onMessage(message: ToHost, page: Page): void {
     case 'ready':
       cardReady = true
       postCard()
-      post({ type: 'natural', state: naturalState() })
-      post({ type: 'common', words: commonWords() })
-      void sendHostVoices()
-      return
-    case 'speak':
-      voiceTo(asker)
-      natural.stop()
-      speaker.speak(message.id, message.items.join(message.separator), message.lang, systemVoiceName(settings.voice), settings.rate)
-      return
-    case 'speakNatural':
-      voiceTo(asker)
-      speaker.stop()
-      natural.speak(message.id, message.items, message.voice, message.rate, message.ahead)
-      return
-    case 'naturalAt':
-      natural.at(message.id, message.index)
-      return
-    case 'downloadNatural':
-      voiceStore.download().catch(error => console.warn('Tyts: the natural voice did not download', error))
-      return
-    case 'dismissNatural':
-      saveSettings({ naturalDismissed: true })
-      post({ type: 'natural', state: naturalState() })
-      return
-    case 'stop':
-      // A page stops its own reading, never the other's.
-      if (asker === voiceSink) stopSpeaking()
-      return
-    case 'openSpeechSettings':
-      void shell.openExternal('ms-settings:speech')
       return
     case 'openLanguageSettings':
       void shell.openExternal('ms-settings:regionlanguage')
@@ -1796,34 +1371,14 @@ function onMessage(message: ToHost, page: Page): void {
     case 'close':
       closeCard().catch(error => console.warn('Tyts: could not give the keyboard back', error))
       return
-    case 'retry':
-      if (last && shown?.id === last.id) void translateInto(last.id, last.text, last.kind, last.note)
-      return
-    case 'waitForModel':
-      if (shown?.id !== message.id) return
-      if (shown.state.status === 'text') void translateTextCard(message.id, shown.state.text, shown.state.from, shown.state.to, true)
-      else if (last?.id === message.id) void translateInto(last.id, last.text, last.kind, last.note, true)
-      return
     case 'translateText':
       void translateTextCard(message.id, message.text, message.from, message.to)
-      return
-    case 'checkText':
-      void checkCard(message.id, message.text)
       return
     case 'copyText':
       clipboard.writeText(message.text).catch(error => console.warn('Tyts: could not copy', error))
       return
     case 'pasteText':
       pasteTranslation(message.id, message.text).catch(error => console.warn('Tyts: could not paste the translation', error))
-      return
-    case 'lookup':
-      lookupWord(message.word, asker)
-      return
-    case 'saveWord':
-      saveWord(message.word, message.sentence)
-      return
-    case 'unsaveWord':
-      unsaveWord(message.word)
       return
     case 'appReady':
       if (page === 'calls') {
@@ -1847,16 +1402,6 @@ function onMessage(message: ToHost, page: Page): void {
       return
     case 'saveSettings':
       saveSettings(message.patch)
-      return
-    case 'removeWord':
-      words.remove(message.id)
-      postApp()
-      return
-    case 'exportWords':
-      exportWords().catch(error => console.warn('Tyts: could not save the words', error))
-      return
-    case 'copyWords':
-      clipboard.writeText(wordsText(words.list())).catch(error => console.warn('Tyts: could not copy the words', error))
       return
     case 'openLink':
       if (LINKS.has(message.url)) void shell.openExternal(message.url)
@@ -1886,7 +1431,7 @@ function onMessage(message: ToHost, page: Page): void {
       else if (message.action === 'maximize') {
         if (win?.isMaximized()) win.unmaximize()
         else win?.maximize()
-      } else win?.hide()
+      } else win?.close()
       return
     }
     case 'micRecording':
@@ -1894,15 +1439,12 @@ function onMessage(message: ToHost, page: Page): void {
       if (micRecording) selectionBar?.gone()
       refreshTray()
       return
-    case 'captureShot':
-      shotDone(message.ok)
       return
     case 'captureState':
     case 'captureDone':
     case 'captureHide':
     case 'captureOpenSettings':
     case 'captureAnswer':
-    case 'captureExpand':
       capture?.message(message)
       return
     case 'captureCopyPhrase':
@@ -1915,102 +1457,9 @@ function onMessage(message: ToHost, page: Page): void {
     case 'toggleCall':
       toggleCall()
       return
-    case 'summarize':
-      void makeSummary(message.id, { template: message.template, own: message.own, mine: message.mine, ...(message.length === 'brief' || message.length === 'full' ? { length: message.length } : {}) })
-      return
-    case 'cancelSummary':
-      summaryAborts.get(message.id)?.abort()
-      return
-    case 'talkStart':
-      // A topic starts a new talk: the one going on, if any, is put away first.
-      talks.archive()
-      talk.start(String(message.topic))
-      return
-    case 'talkSay':
-      talk.say(String(message.text ?? ''))
-      return
-    case 'talkInterrupt':
-      talk.interrupt()
-      return
-    case 'talkClear':
-      // New talk: the talk goes into the history.
-      talks.archive()
-      talk.clear()
-      return
-    case 'talkListen':
-      // The model loads while the person speaks: its 3 s start would else come after the line.
-      warmModel('check')
-      return
-    case 'talkReady':
-      talkReady = true
-      postTalk()
-      // The duck's words are dotted and read as the card's are.
-      postTalkWindow({ type: 'common', words: commonWords() })
-      if (hostVoices) postTalkWindow({ type: 'hostVoices', voices: hostVoices, canSpeak: Speaker.canSpeak(), platform: process.platform })
-      if (pendingTalk) postTalkWindow({ type: 'talk', command: 'toggle' })
-      pendingTalk = false
-      return
-    case 'talkPin':
-      saveSettings({ talkOnTop: message.on === true })
-      return
-    case 'talkWindow':
-      if (message.action === 'settings') openApp('english')
-      else if (message.action === 'model') openApp('checkModel')
-      else if (message.action === 'maximize') {
-        if (talkWin?.isMaximized()) talkWin.unmaximize()
-        else talkWin?.maximize()
-      } else talkWin?.hide()
-      return
-    case 'talkOpen':
-      openTalk()
-      return
-    case 'talkContinue': {
-      // The talk going on is put away, this one goes on in the talk window.
-      const going = talks.continue(String(message.id))
-      if (!going) return
-      talk.restore(going)
-      openTalk()
-      return
-    }
-    case 'talkDelete':
-      talks.remove(String(message.id))
-      postTalk()
-      return
-    case 'talksClear':
-      talks.clear()
-      postTalk()
-      return
     case 'trayReady':
       trayReady = true
       refreshTray()
-      return
-    case 'edgeReady':
-      edgeReady = true
-      postEdge(true)
-      return
-    case 'topReady':
-      topReady = true
-      applyTop()
-      return
-    case 'edgeHeight':
-      edgeHeight = Math.ceil(message.px)
-      if (edgeWin?.isVisible()) edgeWin.setBounds({ ...edgeWin.getBounds(), height: edgeHeight })
-      return
-    case 'edgeAct':
-      // A screenshot leaves the panel where it is (it is not in the picture: content protection), and says what became of it.
-      if (message.act === 'shot') {
-        if (!capture?.shot()) shotDone(false)
-        return
-      }
-      hideEdge()
-      if (message.act === 'dictate') dictation.press('type', settings.dictateKey)
-      else if (message.act === 'again') dictation.typeAgain()
-      else if (message.act === 'openCall') openCalls(message.id)
-      else if (message.act === 'setup') openApp('recordings')
-      else {
-        const entry = dictationLog.list().find(e => e.at === message.at)
-        if (entry) void typeText(`${entry.text} `).catch(error => console.warn('Tyts: could not type the phrase', error))
-      }
       return
     case 'trayHeight':
       trayHeight = Math.ceil(message.px)
@@ -2028,7 +1477,6 @@ function onMessage(message: ToHost, page: Page): void {
       return
     }
     case 'tray':
-      hideEdge()
       // Keeping awake is a switch: the panel stays, as for Pause.
       if (message.command !== 'awake') hideTrayPanel()
       runTrayCommand(message.command)
@@ -2036,231 +1484,13 @@ function onMessage(message: ToHost, page: Page): void {
   }
 }
 
-async function sendHostVoices(): Promise<void> {
-  if (!hostVoices) {
-    hostVoices = await listHostVoices()
-    refreshTray()
-    postApp()
-  }
-  const message: ToView = { type: 'hostVoices', voices: hostVoices, canSpeak: Speaker.canSpeak(), platform: process.platform }
-  post(message)
-  toPage('talk', message)
-}
-
 // ---------------------------------------------------------------- translating
 
-/** Firefox's models (Fast), and the local models' two levels. */
+/** Firefox's models, on the processor. */
 let translator: Translator
-let llm: LlmTranslators
-
-/** The translator of the level picked in Settings; a card waits for it, never another. */
-function activeTranslator(): Translator {
-  return settings.translationLevel === 'fast' ? translator : llm[settings.translationLevel]
-}
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-/** A translation's translator, its Translate, and whether Fast did it for the model, too slow just now (`busy`: where). */
-type TranslationJob = { t: Translator; translate: Translate; busy(): BusyPart | undefined }
-
-/**
- * The level's translator with Fast's before it as a draft (2026-10-31): with
- * Accurate or Most accurate, Firefox's models (on the processor, quick, no
- * model to load) show a translation at once and the model's sentences
- * replace it one by one. Fast's models for the pair (`codes`, besides
- * English) download once by themselves when missing; until then there is
- * no draft. Paste and Translate in place take the model's translation only.
- * A model far slower than usual here (another program on the graphics card
- * or the processor, modelbusy.ts) gives the job up and Fast's translation
- * stands; Fast then translates by itself until the model is tried again.
- * Without Fast's models nothing is given up: the model is all there is.
- * `wait`: the person asked for the model on this text (Use Accurate anyway):
- * Fast's draft first, then the model, however long it takes.
- */
-function translationJob(codes: readonly string[], wait = false): TranslationJob {
-  const level = settings.translationLevel
-  const fast = { t: translator, translate: translator.translate, busy: () => undefined }
-  if (level === 'fast') return fast
-  const t = llm[level]
-  const missing = codes.filter(code => code !== 'en' && translator.state(code).status !== 'ready')
-  if (missing.length) {
-    for (const code of missing) {
-      if (translator.state(code).status !== 'absent') continue
-      translator
-        .prepare(code, () => undefined)
-        .catch(error => console.warn('Tyts: the draft translator did not download', error))
-        .finally(() => postApp())
-    }
-    return { t, translate: t.translate, busy: () => undefined }
-  }
-  if (wait) return { t, translate: drafted(t.translate, throughEnglish(translator.translate)), busy: () => undefined }
-  const busy = busyFor(level)
-  if (busy) return { ...fast, busy: () => busy }
-  let fell: BusyPart | undefined
-  const gaveUp = (error: unknown) => error instanceof ModelSlow && ((fell = modelSlow(error)), true)
-  return { t, translate: drafted(roomFirst(level, t.hurried(slowAfter(modelSpeeds[level]?.sentence ?? [], LEVEL_SURE_AFTER))), throughEnglish(translator.translate), gaveUp), busy: () => fell }
-}
-
-/** The graphics card's free memory, one nvidia-smi reading shared by a key press and the job after it. */
-const cardFree = sharedReading(cardMemoryFree, 5000)
-
-/**
- * The card too full to hold the level's model whole (resources.ts): the free
- * memory and what the model needs, else nothing. Only an NVIDIA card says how
- * full it is; a model already running holds its memory, so there is nothing
- * to look at then; and one advised partly on the card or on the processor here
- * runs so anyway.
- */
-async function cardFull(model: LlmModel): Promise<{ free: number; need: number } | undefined> {
-  if (llmFiles.server.model !== undefined || translationAdvice(speech?.profile)[model].where !== 'card') return undefined
-  const need = modelSpeeds[model]?.card ?? LEVEL_VRAM_MB[model]
-  const free = await cardFree()
-  return free !== undefined && !cardRoom(free, need) ? { free, need } : undefined
-}
-
-/** A job that starts the model only when the card holds it whole; else it is given up at once, and Fast's translation stands (modelSlow). */
-function roomFirst(model: LlmModel, translate: Translate): Translate {
-  return async (sentences, from, to, progress) => {
-    const full = await cardFull(model)
-    if (full) throw new ModelSlow(model, 0, full)
-    return translate(sentences, from, to, progress)
-  }
-}
-
-/** A job's `busy`, for its result. */
-function busyOf(job: TranslationJob): { busy?: BusyPart } {
-  const busy = job.busy()
-  return busy ? { busy } : {}
-}
-
-/** How long the badge by the cursor says that Fast translated in place. */
-const BUSY_SAY_MS = 2500
-
-/** The local model found too slow here just now: Fast translates until it is tried again (modelbusy.ts). */
-let modelBusy: ModelBusy | undefined
-let recheckingBusy = false
-
-/** Where the level's model is kept busy now, if it is. */
-function busyFor(level: TranslationLevel): BusyPart | undefined {
-  return level !== 'fast' && modelBusy?.model === level ? modelBusy.where : undefined
-}
-
-/** The card's `busy`: the picked level's model kept busy now. */
-function busySpell(): { busy?: BusyPart } {
-  const busy = busyFor(settings.translationLevel)
-  return busy ? { busy } : {}
-}
-
-/**
- * A job given up: Fast translates for a while, and the model's server goes,
- * so that, started again, llama.cpp fits the model on the card as it is then
- * (and the other program gets its memory meanwhile).
- */
-function modelSlow(slow: ModelSlow): BusyPart {
-  const server = llmFiles.server
-  const where: BusyPart = !slow.full && (server.onProcessor || translationAdvice(speech?.profile)[slow.model].where === 'processor') ? 'processor' : 'card'
-  if (modelBusy?.model !== slow.model)
-    log(
-      slow.full
-        ? `model: ${slow.model} not started: the graphics card has ${slow.full.free} MB free, it needs ${slow.full.need} and room for the programs around it; Fast translates`
-        : `model: ${slow.model} too slow just now (a sentence over ${slow.limit.toFixed(1)} s): Fast translates, the ${busyName(where)} busy`,
-    )
-  modelBusy = { model: slow.model, where, until: Date.now() + BUSY_MS }
-  if (server.restingFor !== undefined) void server.stop()
-  return where
-}
-
-/** On the model clock: the model tried again once its time is out, on an NVIDIA card once its memory is free for it. */
-async function recheckBusy(): Promise<void> {
-  const busy = modelBusy
-  if (!busy || recheckingBusy || Date.now() < busy.until) return
-  const need = modelSpeeds[busy.model]?.card ?? LEVEL_VRAM_MB[busy.model]
-  let free: number | undefined
-  // A server running now holds its memory, and its model loaded: nothing to look at.
-  if (busy.where === 'card' && llmFiles.server.model === undefined) {
-    recheckingBusy = true
-    free = await cardFree().finally(() => (recheckingBusy = false))
-  }
-  if (modelBusy !== busy) return
-  if (tryAgain(busy, Date.now(), free, need)) {
-    modelBusy = undefined
-    log(`model: ${busy.model} tried again`)
-    return
-  }
-  modelBusy = { ...busy, until: Date.now() + BUSY_MS }
-  log(`model: the graphics card has ${free} MB free, ${busy.model} needs ${need}: Fast a while longer`)
-}
-
-/** A card's translation as it comes in, sentence by sentence: at most ten updates a second, the latest always sent; `cancel` before the last. */
-const UPDATE_MS = 100
-
-function every(ms: number, send: () => void): { ask(): void; cancel(): void } {
-  let timer: NodeJS.Timeout | undefined
-  let sent = 0
-  return {
-    ask() {
-      if (timer) return
-      timer = setTimeout(
-        () => {
-          timer = undefined
-          sent = Date.now()
-          send()
-        },
-        Math.max(0, sent + ms - Date.now()),
-      )
-    },
-    cancel() {
-      clearTimeout(timer)
-      timer = undefined
-    },
-  }
-}
-
-/**
- * Translates `text` into card `id`: the translator's download first, the
- * first time. An English text is shown, and read, at once, its translation
- * coming in under it; a text in the person's language waits for its English.
- */
-async function translateInto(id: number, text: string, kind: CardKind, note?: string, wait = false): Promise<void> {
-  last = { id, text, kind, ...(note ? { note } : {}) }
-  const native = langCode(settings.native)
-  const long = cutLong(text, MAX_TEXT_CHARS)
-  const split = splitText(long.head, settings.native)
-  const notes = [note, long.rest ? longTextNote() : undefined].filter(Boolean)
-  const noted = notes.length ? { note: notes.join(' ') } : {}
-  const early = englishReady(split) ? englishHtml(split.lines) : undefined
-  const pending = (translation: Exclude<TranslationState, { status: 'ready' }>) =>
-    setState(id, early ? { status: 'done', html: early, translation, ...noted } : translation)
-  const job = translationJob([native], wait)
-  const { t } = job
-  try {
-    pending({ status: 'translating' })
-    if (t.state(native).status !== 'ready') {
-      await t.prepare(native, s => {
-        if (s.status === 'downloading') pending({ status: 'downloading', progress: s.progress, size: s.size })
-      })
-      pending({ status: 'translating' })
-    }
-    let now: Line[] = []
-    const ready = (lines: Line[]): CardState => ({ status: 'done', html: englishHtml(lines), translation: { status: 'ready', html: translationHtml(lines), drafts: draftsIn(lines), ...busyOf(job) }, ...noted })
-    const update = every(UPDATE_MS, () => setState(id, ready(now)))
-    try {
-      const lines = await translateLines(split, settings.native, job.translate, lines => ((now = lines), update.ask()))
-      update.cancel()
-      setState(id, ready(lines))
-    } finally {
-      update.cancel()
-    }
-  } catch (error) {
-    pending({ status: 'failed', message: messageOf(error) })
-  }
-}
-
-function translateText(text: string, kind: CardKind, at: Point, via?: string): void {
-  const id = openCard(kind, { status: 'translating' }, at, via)
-  void translateInto(id, text, kind)
 }
 
 /**
@@ -2291,21 +1521,6 @@ function ocrRead(file: string): ReturnType<typeof recognize> {
   return process.platform === 'darwin'
     ? recognizeMac(unpacked('vendor', 'ocr-mac'), file, native)
     : recognize(file, [...new Set([native, ...settings.languages, 'en'].filter(Boolean))])
-}
-
-/** Reads a snipped picture with Windows OCR, then translates what it says. */
-async function readScreenshot(png: Buffer, via?: string): Promise<void> {
-  const id = openCard('screenshot', { status: 'reading' }, screen.getCursorScreenPoint(), via)
-  try {
-    const read = await recognizeSnip(id, png)
-    if (!read) return
-    const note = read.misread
-      ? `Windows has no text recognition for ${settings.native}, so ${settings.native} words may come out wrong. Add it in Settings → Language.`
-      : undefined
-    await translateInto(id, read.text, 'screenshot', note)
-  } catch (error) {
-    setState(id, { status: 'failed', message: messageOf(error) })
-  }
 }
 
 /** The translator's state of a text: from the language it seems to be in, into the person's own (from theirs, into English). */
@@ -2426,26 +1641,25 @@ async function pasteText(text: string): Promise<void> {
  * for the pair not downloaded yet, or the window left meanwhile: the card
  * opens instead, so nothing is lost.
  */
+/** How long the badge by the cursor says that a long text's end was left as it was. */
+const LONG_SAY_MS = 2500
+
 async function translateInPlace(text: string, at: Point, window: bigint, via?: string): Promise<void> {
   const { from, to } = textState(text)
-  const job = translationJob([from, to])
-  const missing = [from, to].some(code => code !== 'en' && job.t.state(code).status !== 'ready')
+  const missing = [from, to].some(code => code !== 'en' && translator.state(code).status !== 'ready')
   if (missing) return translateWindow(text, at, window, via)
   keyboard.say('…')
   try {
     // A text too long to translate at once: its end goes back as it was, after the translation, and the badge says so.
     const long = cutLong(text, MAX_TEXT_CHARS)
-    const out = await translatePlain(long.head, from, to, job.translate, job.t.direct)
+    const out = await translatePlain(long.head, from, to, translator.translate)
     keyboard.say('')
     if (!out.trim()) return
     logTranslation(long.head, out, from, to)
     if (foreground().hwnd !== window) return translateWindow(text, at, window, via)
     await keysLetGo()
     await pasteInto(window, undefined, out + long.rest)
-    // Fast did it: said by the cursor, as no card shows.
-    const busy = job.busy()
-    if (long.rest) keyboard.say(t('badge.longText'), BUSY_SAY_MS)
-    else if (busy) keyboard.say(t(busy === 'card' ? 'badge.fastCard' : 'badge.fastProcessor'), BUSY_SAY_MS)
+    if (long.rest) keyboard.say(t('badge.longText'), LONG_SAY_MS)
   } catch (error) {
     keyboard.say('')
     tray?.displayBalloon({ title: t('app.name'), content: t('main.notTranslated', { why: messageOf(error) }) })
@@ -2476,292 +1690,51 @@ async function readScreenText(png: Buffer, via?: string): Promise<void> {
 let textAsked = 0
 
 /** Translates the translator's text, as it stands, from one language into another. */
-async function translateTextCard(id: number, text: string, from: string, to: string, wait = false): Promise<void> {
+async function translateTextCard(id: number, text: string, from: string, to: string): Promise<void> {
   const set = (result: TextResult) => {
     if (shown?.id === id && shown.state.status === 'text') setState(id, { ...shown.state, text, from, to, result })
   }
   const asked = ++textAsked
   const current = () => asked === textAsked
-  const job = translationJob([from, to], wait)
-  const { t } = job
   const long = cutLong(text, MAX_TEXT_CHARS)
   try {
     set({ status: 'translating' })
     for (const code of [from, to]) {
-      if (code === 'en' || t.state(code).status === 'ready') continue
-      await t.prepare(code, state => {
+      if (code === 'en' || translator.state(code).status === 'ready') continue
+      await translator.prepare(code, state => {
         if (current() && state.status === 'downloading') set({ status: 'downloading', language: code, progress: state.progress, size: state.size })
       })
       if (current()) set({ status: 'translating' })
     }
-    const ready = (lines: TextLine[]): TextResult => ({
-      status: 'ready',
-      text: plainText(lines),
-      from,
-      to,
-      html: textOutHtml(lines),
-      sentences: lines.flatMap(line => line.pairs.map(p => p.src)),
-      drafts: draftsIn(lines),
-      ...busyOf(job),
-      ...(long.rest ? { rest: long.rest } : {}),
-    })
-    let now: TextLine[] = []
-    const update = every(UPDATE_MS, () => current() && set(ready(now)))
-    try {
-      const lines = await translatePairs(long.head, from, to, job.translate, t.direct, lines => ((now = lines), update.ask()))
-      update.cancel()
-      if (current()) set(ready(lines))
-    } finally {
-      update.cancel()
-    }
-  } catch (error) {
-    if (current()) set({ status: 'failed', message: messageOf(error) })
-  }
-}
-
-// ---------------------------------------------------------------- checking English
-
-/** Check my English (the one local model, which translates too, on llama.cpp's server), and the mistakes it found. */
-let llmFiles: LlmFiles
-let checker: Checker
-let summarizer: ReturnType<typeof createSummarizer>
-let asker: ReturnType<typeof createAsker>
-/** The model a question to the notes and the recordings is answered by: the one picked on the Notes page, else Check's. */
-const askModel = () => settings.notesModel || settings.model
-
-/** The answer to a question to the notes being written now: Stop on the Notes page ends it. */
-let answering: AbortController | undefined
-
-/** The knowledge base folder's notes, without the files Tyts wrote from a transcript the library still has (the same note twice). */
-async function kbNotes(): Promise<{ dir: string; notes: KbNote[] }> {
-  const dir = speech?.service.health?.kbDir ?? ''
-  if (!dir) return { dir: '', notes: [] }
-  const notes = await readKb(dir)
-  if (!notes.some(n => n.made)) return { dir, notes }
-  const rows = await speech.call<{ created: string }[]>('GET', '/transcripts')
-  const kept = new Set(rows.ok ? rows.data.map(r => r.created.slice(0, 16)) : [])
-  return { dir, notes: notes.filter(n => !n.made || !kept.has(n.made)) }
-}
-
-/** A path the Notes page names, as a Markdown file inside the knowledge base folder; anything else is refused. */
-async function kbFile(p: unknown): Promise<string> {
-  const dir = speech?.service.health?.kbDir ?? ''
-  if (typeof p !== 'string' || !dir) throw new Error('Not a note of the knowledge base')
-  const [base, full] = await Promise.all([fs.promises.realpath(dir), fs.promises.realpath(p)])
-  if (!inside(base, full)) throw new Error('Not a note of the knowledge base')
-  return full
-}
-let editor: Editor
-let rewriter: Rewriter
-let mistakes: MistakeStore
-
-/** The latest check asked of a check card: an older one, still running, is not shown. */
-let checkAsked = 0
-
-/**
- * Opens Check my English by the pointer with a text (empty: one to type),
- * checked at once; `window` (and its `field`): where it was selected or
- * dictated, to paste the text set right back into, `after` it.
- */
-function checkWindow(text: string, at: Point, window?: bigint, via?: string, field?: unknown, after?: string): void {
-  const id = openCard('check', { status: 'check', text, result: { status: 'none' }, model: levelName(settings.model), canPaste: !!window }, at, via)
-  releaseField(pasteTarget?.field)
-  pasteTarget = window ? { id, window, field, ...(after ? { after } : {}) } : undefined
-  if (!window) releaseField(field)
-  if (text.trim()) void checkCard(id, text)
-}
-
-/** Practice: a phrase spoken in English, checked by the pointer; Paste types it set right where the cursor was, a space after it. */
-function practice(text: string): void {
-  checkWindow(text, screen.getCursorScreenPoint(), foreground().hwnd, settings.practiceKey, focusedField(), ' ')
-}
-
-/**
- * The Talk key, from anywhere: the window on Talk, and the page listens (or,
- * listening, sends what was said; while the duck speaks, stops it and listens).
- */
-function talkPressed(): void {
-  openTalk()
-  if (talkReady) postTalkWindow({ type: 'talk', command: 'toggle' })
-  else pendingTalk = true
-}
-
-// ---------------------------------------------------------------- the talk window
-// A window of its own for the talk (media/talk.html, webview/talk.ts), opened
-// by the Talk key, the tray and the Talk page; the app window's Talk page holds
-// its settings. Closing hides it; the talk itself is talk.ts's, here in main.
-
-/** The talk window's size when it first opens, and the least it may be. */
-const TALK_SIZE = { width: 440, height: 640 }
-const TALK_MIN = { width: 360, height: 420 }
-
-function createTalkWindow(): BrowserWindow {
-  const win = new BrowserWindow({
-    ...talkPlace(),
-    minWidth: TALK_MIN.width,
-    minHeight: TALK_MIN.height,
-    show: false,
-    // The page draws its own bar (the duck, the history, the pin, the settings, maximize, close); the edges still resize, and a double click on the bar maximizes.
-    frame: false,
-    resizable: true,
-    maximizable: true,
-    fullscreenable: false,
-    alwaysOnTop: settings.talkOnTop,
-    title: t('menu.talk'),
-    icon: path.join(app.getAppPath(), 'media', 'icon.png'),
-    backgroundColor: cardColor(),
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      spellcheck: false,
-      // The duck's voice and the microphone go on while another window is in front.
-      backgroundThrottling: false,
-    },
-  })
-  frameWindow(win, { corner: 'round', border: borderColor() })
-  win.removeMenu()
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  win.webContents.on('will-navigate', event => event.preventDefault())
-  // Moved or sized by the person: it opens there next time (filling the screen is not a size to keep).
-  const keep = () => {
-    if (!win.isDestroyed() && !win.isMinimized() && !win.isMaximized()) saveSettings({ talkBounds: win.getBounds() })
-  }
-  win.on('moved', keep)
-  win.on('resized', keep)
-  // Its maximize button shows Maximize or Restore, whichever way the window got there.
-  win.on('maximize', () => postTalk())
-  win.on('unmaximize', () => postTalk())
-  logPageErrors(win, 'talk window')
-  // Its page keeps its timers behind other windows (the voice, the microphone), so it is told when it goes out of sight.
-  win.on('hide', () => postTalkWindow({ type: 'talk', command: 'hidden' }))
-  win.on('minimize', () => postTalkWindow({ type: 'talk', command: 'hidden' }))
-  win.on('close', event => {
-    if (quitting) return
-    event.preventDefault()
-    win.hide()
-  })
-  win.on('closed', () => {
-    talkWin = undefined
-    talkReady = false
-  })
-  void win.loadFile(path.join(app.getAppPath(), 'media', 'talk.html'), pageOptions())
-  return win
-}
-
-/** Where the talk window opens: where it was left, while that is still on a screen; else by the bottom right of the work area of the pointer's screen. */
-function talkPlace(): Rectangle {
-  const kept = settings.talkBounds
-  if (kept) {
-    const area = screen.getDisplayMatching(kept).workArea
-    const seen = Math.min(kept.x + kept.width, area.x + area.width) - Math.max(kept.x, area.x) >= 120 && Math.min(kept.y + kept.height, area.y + area.height) - Math.max(kept.y, area.y) >= 60
-    if (seen) return kept
-  }
-  const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
-  const width = Math.min(TALK_SIZE.width, area.width)
-  const height = Math.min(TALK_SIZE.height, area.height)
-  return { x: area.x + area.width - width - 16, y: area.y + area.height - height - 16, width, height }
-}
-
-/** Shows the talk window, made the first time. */
-function openTalk(): void {
-  if (!talkWin || talkWin.isDestroyed()) talkWin = createTalkWindow()
-  if (talkWin.isMinimized()) talkWin.restore()
-  talkWin.show()
-  talkWin.focus()
-}
-
-function postTalkWindow(message: ToView): void {
-  if (talkWin && talkReady && !talkWin.isDestroyed()) talkWin.webContents.send('to-view', message)
-}
-
-function postTalk(): void {
-  if (talkWin && talkReady && talk) postTalkWindow({ type: 'talkView', view: talkWindowView() })
-}
-
-/** What the talk window draws: the talk, the settings it reads, and what stands in its way here. */
-function talkWindowView(): TalkWindowView {
-  const s = settings
-  const view = speech?.view(speechKeysOk)
-  const installed = !!view?.pack.parts.includes('core')
-  const fit = translationAdvice(speech?.profile)
-  const probed = !!speech?.profile?.at
-  const busy = busyFor(s.model)
-  const current = talks.current()
-  return {
-    talk: talk.state(),
-    talks: { ...(current ? { current: summaryOf(current) } : {}), past: talks.list().map(summaryOf) },
-    maximized: !!talkWin?.isMaximized(),
-    talkKey: s.talkKey,
-    talkAloud: s.talkAloud,
-    onTop: s.talkOnTop,
-    voice: s.voice,
-    rate: s.rate,
-    wordHint: s.wordHint,
-    rareWords: s.rareWords,
-    native: s.native,
-    natural: naturalState().status,
-    engine: !installed ? 'absent' : view?.service === 'ready' ? 'ready' : 'starting',
-    model: { name: levelName(s.model), full: LLM_MODELS[s.model].name, ...llmFiles.state(s.model) },
-    needsCard: probed && fit.accurate.where !== 'card',
-    slow: probed && fit[s.model].where !== 'card',
-    ...(busy ? { busy } : {}),
-    keyTaken: !speechKeysOk.talk,
-  }
-}
-
-/** Checks the card's text, as it stands; its model downloaded first, the first time. */
-async function checkCard(id: number, text: string): Promise<void> {
-  const set = (result: CheckResult) => {
-    if (shown?.id === id && shown.state.status === 'check') setState(id, { ...shown.state, text, result })
-  }
-  const asked = ++checkAsked
-  const current = () => asked === checkAsked
-  try {
-    set({ status: 'checking' })
-    if (checker.state().status !== 'ready') {
-      await checker.prepare(state => {
-        if (current() && state.status === 'downloading') set({ status: 'downloading', progress: state.progress, size: state.size })
-        postApp()
+    const lines = await translatePairs(long.head, from, to, translator.translate)
+    if (current())
+      set({
+        status: 'ready',
+        text: plainText(lines),
+        from,
+        to,
+        html: textOutHtml(lines),
+        sentences: lines.flatMap(line => line.pairs.map(p => p.src)),
+        ...(long.rest ? { rest: long.rest } : {}),
       })
-      if (current()) set({ status: 'checking' })
-    }
-    const out = await checker.check(text, langCode(settings.native))
-    if (current()) set({ status: 'ready', text, corrected: out.corrected, parts: wordDiff(text, out.corrected), note: out.note })
   } catch (error) {
     if (current()) set({ status: 'failed', message: messageOf(error) })
   }
 }
 
-/** The model in use downloaded ahead (the Check page's Use). */
-function prepareModel(): void {
-  checker
-    .prepare(() => postApp())
-    .catch(error => console.warn('Tyts: the model did not download', error))
-    .finally(() => (postApp(), remeasure()))
-}
-
-/** A checked text with a mistake, kept for Library › Mistakes. */
-function logMistake(result: Extract<CheckResult, { status: 'ready' }>): void {
-  if (mistakes.add({ text: result.text, corrected: result.corrected, note: result.note })) postApp()
-}
-
-/** Opens Windows' snipping overlay; the text of the picture it puts on the clipboard is shown to listen to, or translated. */
-function snip(purpose: Purpose = 'listen', via?: string): void {
+/** Opens Windows' snipping overlay; the text of the picture it puts on the clipboard is translated. */
+function snip(via?: string): void {
   hideCard()
-  warmModel(purpose)
-  snipFor = purpose
   snipVia = via
   snipSince = Date.now()
-  if (process.platform === 'darwin') return snipMac(purpose, via)
+  if (process.platform === 'darwin') return snipMac(via)
   // The snip lands on the clipboard: what the person had there goes back once it is read.
   clipGuard.hold()
   void shell.openExternal('ms-screenclip:')
 }
 
 /** On a Mac: macOS' own selection (as Cmd+Shift+4) into a file, then read as a Windows snip is. Esc leaves no file. */
-function snipMac(purpose: Purpose, via?: string): void {
+function snipMac(via?: string): void {
   const file = path.join(app.getPath('temp'), `tyts-snip-${process.pid}.png`)
   fs.rmSync(file, { force: true })
   execFile('screencapture', ['-i', '-x', file], () => {
@@ -2769,7 +1742,7 @@ function snipMac(purpose: Purpose, via?: string): void {
     if (!fs.existsSync(file)) return
     const png = fs.readFileSync(file)
     fs.rmSync(file, { force: true })
-    void (purpose === 'translate' ? readScreenText(png, via) : readScreenshot(png, via))
+    void readScreenText(png, via)
   })
 }
 
@@ -2779,14 +1752,12 @@ function endSnip(): void {
   clipGuard.drop()
 }
 
-/** Shows a picked text by the pointer: the card to listen to, or the translator; `window`: where it was selected (`field`, the field in it), or pastes its translation over it. */
+/** Shows a picked text by the pointer in the translator; `window`: where it was selected (`field`, the field in it), or pastes its translation over it. */
 function showText(text: string, purpose: Purpose, at: Point, window?: bigint, via?: string, field?: unknown): void {
   if (purpose === 'translate') return translateWindow(text, at, window, via, field)
-  if (purpose === 'check') return checkWindow(text, at, window, via, field)
   releaseField(field)
-  if (purpose === 'rewrite') return void rewriteSelection(text, rewriteStyle, at, window, via)
   if (purpose === 'inPlace' && window) void translateInPlace(text, at, window, via)
-  else translateText(text, 'selection', at, via)
+  else translateWindow(text, at, window, via)
 }
 
 async function useClipboard(purpose: Purpose): Promise<void> {
@@ -2795,200 +1766,16 @@ async function useClipboard(purpose: Purpose): Promise<void> {
   else tray?.displayBalloon({ title: t('app.name'), content: t('main.noClipText') })
 }
 
-/** How often a running model looks for a program on the full screen, and how long it rests before it gives the card to one. */
-const FULL_SCREEN_LOOK_MS = 5000
-const FULL_SCREEN_REST_MS = 15_000
-
-/**
- * A game, a video or a presentation on the full screen wants the graphics
- * card: a model resting on it is stopped (2026-10-31) and loads again with
- * the next translation or check. One that has just answered rests a moment
- * first, so texts translated over a full-screen reader are not reloaded each time.
- */
-function stopForFullScreen(): void {
-  const resting = llmFiles.server.restingFor
-  if (resting === undefined || resting < FULL_SCREEN_REST_MS || !fullScreenNow()) return
-  log(`model: stopped for a program on the full screen (${path.basename(llmFiles.server.model ?? '')})`)
-  void llmFiles.server.stop()
-}
-
-/** The card's memory used while a model was loaded, to learn what it held once it is let go. */
-let cardSample: { model: LlmModel; file: string; used: number } | undefined
-let sampling = false
-
-/**
- * What a model holds of the graphics card, measured once per computer on an
- * NVIDIA card (the Models page says it): nvidia-smi's memory used while the
- * model is loaded, and again once it is let go and nothing else is loaded;
- * the difference, when it is more than a little (a model on the processor holds none).
- */
-async function measureCard(): Promise<void> {
-  if (sampling) return
-  const server = llmFiles.server
-  const loaded = server.loaded
-  if (!cardSample) {
-    const model = loadedModel(llmFiles, loaded)
-    if (!model || !loaded || modelSpeeds[model]?.card !== undefined) return
-    sampling = true
-    const used = await cardMemoryUsed().finally(() => (sampling = false))
-    if (used !== undefined && server.loaded === loaded) cardSample = { model, file: loaded, used }
-    return
-  }
-  if (loaded === cardSample.file) return
-  const sample = cardSample
-  cardSample = undefined
-  // Another model loading meanwhile would spoil the difference.
-  if (server.model !== undefined) return
-  sampling = true
-  const after = await cardMemoryUsed().finally(() => (sampling = false))
-  const held = after === undefined ? 0 : sample.used - after
-  if (held < CARD_HELD_MIN_MB) return
-  log(`model: ${sample.model} held ${held} MB of the graphics card`)
-  modelSpeeds = { ...modelSpeeds, [sample.model]: { ...nextModelSpeed(modelSpeeds[sample.model], {}), card: held } }
-  saveModelSpeeds(deviceFile(), modelSpeeds)
-  postApp()
-}
-
-/** Less than this is no model on the card (one on the processor), or the noise of other programs. */
-const CARD_HELD_MIN_MB = 300
-
-/** The local model loaded now, for the Models page's "Right now". */
-function llmLoadedView(): { llmLoaded?: { model: LlmModel; onCard: boolean } } {
-  const server = llmFiles.server
-  const model = loadedModel(llmFiles, server.loaded)
-  return model ? { llmLoaded: { model, onCard: !server.onProcessor } } : {}
-}
-
-/** What the window last heard of the loaded model: a change is sent to it. */
-let loadedShown = ''
-
-/** Every few seconds while Tyts runs: a model on a full screen's card let go, and what one holds measured. */
-function watchModel(): void {
-  const loaded = JSON.stringify(llmLoadedView())
-  if (loaded !== loadedShown) {
-    loadedShown = loaded
-    postApp()
-  }
-  stopForFullScreen()
-  recheckBusy().catch(error => console.warn('Tyts: could not look at the graphics card', error))
-  measureCard().catch(error => console.warn('Tyts: could not measure the graphics card', error))
-}
-
-/**
- * The local model starts loading the moment a key asks for it (2026-10-31),
- * while the text is still being copied, snipped or typed: its 3 s start after
- * an idle stop would else come after them. Only for a purpose that uses it
- * (the level's model, Check's always) and once its files are here.
- */
-function warmModel(purpose: Purpose): void {
-  const own = purpose === 'check' || purpose === 'rewrite'
-  const model = own ? settings.model : settings.translationLevel
-  if (model === 'fast' || llmFiles.state(model).status !== 'ready') return
-  // Check my English and Rewrite always use the model.
-  if (own) return llmFiles.server.warm(llmFiles.target(model))
-  warmWhole(model)
-}
-
-/** The model started ahead, unless it is too slow just now or the card cannot hold it whole: the job finds that out itself. */
-function warmWhole(model: LlmModel): void {
-  if (busyFor(model)) return
-  cardFull(model).then(
-    full => full || busyFor(model) || llmFiles.server.warm(llmFiles.target(model)),
-    () => llmFiles.server.warm(llmFiles.target(model)),
-  )
-}
-
-/** How long a phrase waits for its edit, the model's load included: then it is typed as said. */
-const EDIT_WAIT_MS = { card: 8000, processor: 20_000 }
-
-/**
- * Text editing: the phrase as the local model leaves it (dictedit.ts). Dictation
- * never waits for a model that cannot work now: the phrase is typed as it was
- * said and the badge says why. Never a word of the phrase in the log.
- */
-async function editPhrase(text: string, stop: AbortSignal): Promise<{ text: string; note?: string }> {
-  const model = settings.model
-  if (llmFiles.state(model).status !== 'ready') return { text, note: t('dict.editNoModel') }
-  const busy = busyFor(model)
-  if (busy) return { text, note: t(busy === 'card' ? 'dict.editCard' : 'dict.editProcessor') }
-  if (await cardFull(model).catch(() => undefined)) return { text, note: t('dict.editCard') }
-  const wait = EDIT_WAIT_MS[translationAdvice(speech?.profile)[model].where === 'card' ? 'card' : 'processor']
-  const style = settings.dictateEditStyle
-  const began = Date.now()
-  try {
-    const terms = vocabularyFor(settings).map(entry => entry.word)
-    const out = await editor.edit(text, style, settings.dictateEditOwn, terms, AbortSignal.any([stop, AbortSignal.timeout(wait)]))
-    log(`edit: ${style}, ${((Date.now() - began) / 1000).toFixed(1)} s${out.doubt ? `, typed as said (${out.doubt})` : ''}`)
-    return out.doubt ? { text, note: t('dict.editDoubt') } : { text: out.text }
-  } catch (error) {
-    if (stop.aborted) return { text }
-    log(`edit: ${style}, gave up after ${((Date.now() - began) / 1000).toFixed(1)} s: ${error instanceof Error ? error.name : 'failed'}`)
-    return { text, note: t('dict.editSlow') }
-  }
-}
-
-/** What the menu's Rewrite… item was asked to do with the selection being copied. */
-let rewriteStyle: RewriteStyle = 'shorten'
-
-/** How long a selection waits for its rewrite, the model's load included: then it stays as it was. A selection may be a paragraph, so longer than a phrase's. */
-const REWRITE_WAIT_MS = { card: 15_000, processor: 45_000 }
-
-/** How long the badge says what a rewrite did, or why it did not. */
-const REWRITE_SAY_MS = 3500
-
-/**
- * Rewrite… (rewrite.ts): the selection shortened, made more polite, formal or
- * natural English and pasted over it, or explained in the card. The selection
- * is never lost: no model, a busy model, a slow or odd answer leave it as it
- * was and the badge says why; no window to paste into (a Mac, or the person
- * went elsewhere meanwhile) shows the rewrite in the card. Never a word of the
- * text in the log.
- */
-async function rewriteSelection(text: string, style: RewriteStyle, at: Point, window: bigint | undefined, via?: string): Promise<void> {
-  const say = (key: Parameters<typeof t>[0]) => keyboard.say(t(key), REWRITE_SAY_MS)
-  const model = settings.model
-  if (llmFiles.state(model).status !== 'ready') return say('rewrite.noModel')
-  if (text.length > REWRITE_MOST_CHARS) return say('rewrite.tooLong')
-  const busy = busyFor(model) ?? ((await cardFull(model).catch(() => undefined)) ? 'card' : undefined)
-  if (busy) return say(busy === 'card' ? 'rewrite.card' : 'rewrite.processor')
-  const explain = style === 'explain'
-  const id = explain ? openCard('explain', { status: 'explain', text, answer: '' }, at, via) : undefined
-  if (!explain) keyboard.say('…', REWRITE_WAIT_MS.processor)
-  const wait = REWRITE_WAIT_MS[translationAdvice(speech?.profile)[model].where === 'card' ? 'card' : 'processor']
-  const began = Date.now()
-  const secs = () => ((Date.now() - began) / 1000).toFixed(1)
-  let out: { text: string; doubt: string }
-  try {
-    out = await rewriter.rewrite(text, style, settings.uiLanguage, AbortSignal.timeout(wait))
-  } catch (error) {
-    log(`rewrite: ${style}, gave up after ${secs()} s: ${error instanceof Error ? error.name : 'failed'}`)
-    if (id !== undefined) return setState(id, { status: 'explain', text, answer: t('rewrite.explainSlow'), failed: true })
-    return say('rewrite.slow')
-  }
-  log(`rewrite: ${style}, ${secs()} s${out.doubt ? `, left as it was (${out.doubt})` : ''}`)
-  if (id !== undefined) return setState(id, out.doubt ? { status: 'explain', text, answer: t('rewrite.explainDoubt'), failed: true } : { status: 'explain', text, answer: out.text })
-  if (out.doubt) return say(out.doubt === 'same' ? 'rewrite.same' : 'rewrite.doubt')
-  if (!window || foreground().hwnd !== window) {
-    keyboard.say('')
-    openCard('rewrite', { status: 'explain', text, answer: out.text }, at, via)
-    return
-  }
-  await keysLetGo()
-  await pasteInto(window, undefined, out.text)
-  say('rewrite.done')
-}
-
 /**
  * A selection key: Tyts presses Ctrl+C in the program in front and shows what it copies; the clipboard is put back after.
  * `nothing`: what to do when no copy comes in time, in place of saying so (the menu's items).
  */
 async function useSelection(purpose: Purpose, via?: string, nothing?: () => void): Promise<void> {
-  warmModel(purpose)
   const at = screen.getCursorScreenPoint()
   const front = foreground()
   const window = front.hwnd
   const exe = exeOf(front.pid)
-  // The translator's (and the checker's) Paste gives the keyboard back to this field; any purpose reads its selection when no copy comes.
+  // The translator's Paste gives the keyboard back to this field; any purpose reads its selection when no copy comes.
   const field = focusedField()
   snipSince = 0
   clipGuard.hold()
@@ -3053,8 +1840,8 @@ function onClipboardChange(): void {
     const { at, purpose, window, field, via } = copyWanted
     log(`copy: came in ${now - copyWanted.since} ms from ${copyWanted.exe}`)
     copyWanted = undefined
-    // A password manager's copy (marked "do not watch") is neither shown nor read aloud.
-    const secret = privateCopy()
+    // A password manager's copy (marked "do not watch") is not shown.
+    const secret = concealedCopy()
     afterSettling(async () => {
       // The copy Tyts pressed: taken back once read.
       clipGuard.claim()
@@ -3079,18 +1866,16 @@ function onClipboardChange(): void {
       // A copy without a picture is the person's own: the snip is not coming.
       if (!png) {
         endSnip()
-        rememberCopy()
         return doubleCopyChange(now, ctrl)
       }
       snipSince = 0
       // The picture is read; what the person had goes back.
       clipGuard.claim()
       await clipGuard.putBack()
-      await (snipFor === 'translate' ? readScreenText(png, snipVia) : readScreenshot(png, snipVia))
+      await readScreenText(png, snipVia)
     })
     return
   }
-  rememberCopy()
   doubleCopyChange(now, ctrl)
 }
 
@@ -3099,40 +1884,10 @@ function concealedCopy(): boolean {
   return onMac ? macConcealed() : privateCopy()
 }
 
-/** The person copied something: its text kept in the clipboard history when that is on; never a password manager's copy, nor while Tyts borrows the clipboard. */
-function rememberCopy(): void {
-  if (!settings.clipboardHistory || settings.paused || concealedCopy()) return
-  afterSettling(async () => {
-    if (clipboardBusy || concealedCopy()) return
-    if (clips.add(await clipboard.readText())) postApp()
-  })
-}
-
-/** The clips the list by the cursor shows at most: the pinned (10 at most), then the newest. */
-const CLIPS_SHOWN = 15
-
-/** The clipboard history's key, or its item in the menu: the list by the text cursor, pressed again it goes; a clip picked is pasted where the keyboard is, the clipboard put back after. */
-function openClips(): void {
-  if (!settings.clipboardHistory) return
-  if (oneKeyMenu?.isOpen) return oneKeyMenu.close()
-  const list = clips.list().slice(0, CLIPS_SHOWN)
-  if (list.length === 0) return keyboard.say(t('clips.nothing'), NOTHING_SAY_MS)
-  oneKeyMenu?.toggle({
-    groups: clipGroups(list, clipLine),
-    foot: t('clips.foot'),
-    run: index => {
-      const clip = list[index]
-      if (clip) typeText(clip.text).catch(error => console.warn('Tyts: could not paste the clip', error))
-    },
-  })
-}
-
 /** The action on the selection whose key is Ctrl+C twice, if one has it (one at most: the settings keep a key for one use). */
 function copyTwicePurpose(): Purpose | undefined {
-  if (settings.selectKey === DOUBLE_COPY) return 'listen'
   if (settings.translateKey === DOUBLE_COPY) return 'translate'
   if (settings.inPlaceKey === DOUBLE_COPY) return 'inPlace'
-  if (settings.checkKey === DOUBLE_COPY) return 'check'
   return undefined
 }
 
@@ -3141,13 +1896,12 @@ function doubleCopyChange(now: number, ctrl: boolean): void {
   // Copying from the card itself is not a request, nor is any copy while Tyts is paused, nor a password
   // manager's copy (marked "do not watch"): Ctrl+C twice on a password never shows or reads it.
   const purpose = copyTwicePurpose()
-  if (card?.isFocused() || !purpose || settings.paused || privateCopy()) return
+  if (card?.isFocused() || !purpose || settings.paused || concealedCopy()) return
   if (!copies.change(now, ctrl)) return
-  warmModel(purpose)
   const at = screen.getCursorScreenPoint()
-  // Paste and Translate in place go back to the window copied from (and the translator's and the checker's to its field), as the selection keys do.
-  const window = purpose === 'listen' ? undefined : foreground().hwnd
-  const field = purpose === 'translate' || purpose === 'check' ? focusedField() : undefined
+  // Paste and Translate in place go back to the window copied from (and the translator's to its field), as the selection keys do.
+  const window = foreground().hwnd
+  const field = purpose === 'translate' ? focusedField() : undefined
   afterSettling(async () => {
     const text = (await clipboard.readText()).trim()
     if (text) showText(text, purpose, at, window, DOUBLE_COPY, field)
@@ -3176,7 +1930,7 @@ async function macSelection(purpose: Purpose, via?: string, nothing?: () => void
   macOwnWrites(150)
   await new Promise(resolve => setTimeout(resolve, 150))
   const text = (await clipboard.readText()).trim()
-  if (text) return showText(text, purpose === 'inPlace' ? 'listen' : purpose, at, undefined, via)
+  if (text) return showText(text, purpose, at, undefined, via)
   clipboard.writeText(before)
   if (nothing) nothing()
   else tray?.displayBalloon({ title: t('app.name'), content: t('main.nothingCopied') })
@@ -3204,43 +1958,27 @@ const NOTHING_SAY_MS = 2600
  * being finished is left to finish.
  */
 function menuPressed(): void {
-  if (dictation.state === 'recording') return dictation.press(dictation.mode, settings.menuKey)
+  if (dictation.state === 'recording') return dictation.press(settings.menuKey)
   if (dictation.state === 'idle') oneKeyMenu?.toggle()
 }
 
-/** An item of the menu, by the handlers the keys use: with nothing selected, the translator and the checker open empty; reading and replacing say so by the cursor. */
+/** An item of the menu, by the handlers the keys use: with nothing selected, the translator opens empty; reading and replacing say so by the cursor. */
 function runMenu(action: MenuAction): void {
   const via = settings.menuKey
   switch (action) {
     case 'translate':
-      return selection('translate', via, () => typeInto('translate', via))
-    case 'listen':
-      return selection('listen', via, () => keyboard.say(t('menu.nothingToRead'), NOTHING_SAY_MS))
+      return selection('translate', via, () => typeInto(via))
     case 'inPlace':
       return selection('inPlace', via, () => keyboard.say(t('menu.nothingToReplace'), NOTHING_SAY_MS))
     case 'screen':
-      return snip('translate', via)
-    case 'check':
-      return selection('check', via, () => typeInto('check', via))
-    case 'talk':
-      return openTalk()
+      return snip(via)
     case 'dictate':
-      return dictation.press('type', via)
-    case 'english':
-      return dictation.press('english', via)
+      return dictation.press(via)
     case 'fix':
       return keyboard.fixNow()
     case 'awake':
       toggleAwake()
       return keyboard.say(awake.on ? t('menu.awakeOn', { time: awakeLeft() || t('tray.awakeUntilOff') }) : t('menu.awakeOff'), NOTHING_SAY_MS)
-    case 'clipboard':
-      return openClips()
-    case 'rewrite':
-      // Its own list, opened by the menu itself (menuwindow.ts sub).
-      return
-    default:
-      rewriteStyle = action
-      return selection('rewrite', via, () => keyboard.say(t('menu.nothingToRewrite'), NOTHING_SAY_MS))
   }
 }
 
@@ -3310,66 +2048,42 @@ function registerShortcuts(): void {
   }
   // Paused: no key but the pause key, and none is "taken".
   if (settings.paused) {
-    keysOk = { snip: true, select: true, translate: true, text: true, inPlace: true, check: true, type: true, typeCheck: true, pause: register(settings.pauseKey, togglePause), window: true }
-    speechKeysOk = { dictate: true, english: true, note: true, again: true, practice: true, talk: true, meeting: true, shot: true }
+    keysOk = { translate: true, text: true, inPlace: true, type: true, pause: register(settings.pauseKey, togglePause), window: true }
+    speechKeysOk = { dictate: true, again: true, meeting: true }
     return
   }
   keysOk = {
-    snip: register(settings.snipKey, () => snip('listen', settings.snipKey)),
-    select: register(settings.selectKey, () => selection('listen', settings.selectKey)),
     translate: register(settings.translateKey, () => selection('translate', settings.translateKey)),
-    text: register(settings.textKey, () => snip('translate', settings.textKey)),
+    text: register(settings.textKey, () => snip(settings.textKey)),
     inPlace: register(settings.inPlaceKey, () => selection('inPlace', settings.inPlaceKey)),
-    check: register(settings.checkKey, () => selection('check', settings.checkKey)),
-    type: register(settings.typeKey, () => typeInto('translate', settings.typeKey)),
-    typeCheck: register(settings.typeCheckKey, () => typeInto('check', settings.typeCheckKey)),
+    type: register(settings.typeKey, () => typeInto(settings.typeKey)),
     pause: register(settings.pauseKey, togglePause),
     window: register(settings.windowKey, () => openApp()),
   }
-  // ponytail: not counted among the keys "taken" by another program; add it to keysOk if people hit that
-  if (settings.clipboardHistory) register(settings.clipboardKey, openClips)
   if (onMac) {
     // The menu key is the keyboard thread's on Windows; a Mac has none.
     register(settings.menuKey, menuPressed)
-    // ponytail: Cmd+Shift+L and Cmd+Shift+Y stand in for keys left empty, unchecked against the person's other keys
-    if (!settings.selectKey) register('Control+Shift+L', () => selection('listen'))
+    // ponytail: Cmd+Shift+Y stands in for a key left empty, unchecked against the person's other keys
     if (!settings.translateKey) register('Control+Shift+Y', () => selection('translate'))
   }
   // Dictate's keys mean nothing before the engine is there; then each starts and stops a phrase.
-  // Held to talk, the keys but the note's are the keyboard thread's, which sees them go up (keyboard.ts apply);
-  // a thread that sees no key leaves them to Electron, a press to start and a press to stop.
-  const dictate = (mode: DictationMode, key: string) =>
-    speech?.installed ? (settings.dictateHold && !keysUnseen && mode !== 'note') || register(key, () => dictation.press(mode, key)) : true
+  // Held to talk, the key is the keyboard thread's, which sees it go up (keyboard.ts apply);
+  // a thread that sees no key leaves it to Electron, a press to start and a press to stop.
   speechKeysOk = {
-    dictate: dictate('type', settings.dictateKey),
-    english: dictate('english', settings.englishKey),
-    note: dictate('note', settings.noteKey),
+    dictate: speech?.installed ? (settings.dictateHold && !keysUnseen) || register(settings.dictateKey, () => dictation.press(settings.dictateKey)) : true,
     again: speech?.installed ? register(settings.againKey, () => dictation.typeAgain()) : true,
-    practice: dictate('check', settings.practiceKey),
-    talk: speech?.installed ? register(settings.talkKey, talkPressed) : true,
     meeting: speech?.installed ? register(settings.meetingKey, toggleCall) : true,
-    // ponytail: Electron's keys only, the keyboard thread knows no 'shot' action (typist.ts KeyAction); a double tap or a mouse button is refused
-    shot: speech?.installed && settings.shotKey ? isAccelerator(settings.shotKey) && register(settings.shotKey, () => capture?.shot()) : true,
   }
   const taken = [
-    !keysOk.snip && settings.snipKey,
-    !keysOk.select && settings.selectKey,
     !keysOk.translate && settings.translateKey,
     !keysOk.text && settings.textKey,
     !keysOk.inPlace && settings.inPlaceKey,
-    !keysOk.check && settings.checkKey,
     !keysOk.type && settings.typeKey,
-    !keysOk.typeCheck && settings.typeCheckKey,
     !keysOk.pause && settings.pauseKey,
     !keysOk.window && settings.windowKey,
     !speechKeysOk.dictate && settings.dictateKey,
-    !speechKeysOk.english && settings.englishKey,
-    !speechKeysOk.note && settings.noteKey,
     !speechKeysOk.again && settings.againKey,
-    !speechKeysOk.practice && settings.practiceKey,
-    !speechKeysOk.talk && settings.talkKey,
     !speechKeysOk.meeting && settings.meetingKey,
-    !speechKeysOk.shot && settings.shotKey,
   ].filter((k): k is string => !!k)
   // The settings window shows the trouble itself; the balloon is for a start without it.
   if (taken.length > 0 && !(appWin?.isVisible() ?? false)) {
@@ -3387,7 +2101,7 @@ function applyKeyboard(): void {
   keyboardTrouble = keysUnseen ? macTrouble : undefined
   try {
     // Dictate's keys work only once the engine is installed, here as with Electron's shortcuts; paused, the helper keeps the pause key alone.
-    keyboard.apply(speech?.installed ? settings : { ...settings, dictateKey: '', englishKey: '', noteKey: '', againKey: '', practiceKey: '', talkKey: '', meetingKey: '' }, learned.forThread())
+    keyboard.apply(speech?.installed ? settings : { ...settings, dictateKey: '', againKey: '', meetingKey: '' }, learned.forThread())
   } catch (error) {
     keyboardTrouble = messageOf(error)
   }
@@ -3596,12 +2310,14 @@ export async function startCall(auto?: { app: string; title: string | null }): P
   if (!capture || capture.busy) return
   // No engine to record into: its page offers it.
   if (!speech?.installed) return openApp('recordings')
+  // An engine put to rest starts now, while the consent and the system's permissions are asked.
+  speech.wake()
   if (!(await consentOnce())) return
   if (!(await screenAllowed())) return
   // Without the microphone the others are still recorded (the panel says so).
   if (onMac) await systemPreferences.askForMediaAccess('microphone').catch(() => false)
   const known = auto?.app ?? callApp(await runningProcessNames())
-  capture.start(auto?.title ?? callTitle(known, new Date()), known ?? undefined, !!auto, settings.callLive)
+  capture.start(auto?.title ?? callTitle(known, new Date()), known ?? undefined, !!auto)
 }
 
 // ---------------------------------------------------------------- a call that starts by itself
@@ -3617,7 +2333,8 @@ async function callAutoChanged(): Promise<void> {
 }
 
 function applyCallAuto(): void {
-  const want = settings.callAuto !== 'off' && (onMac || process.platform === 'win32')
+  // Nothing to watch for without an engine to record into. Paused, the watch stays: it still stops the call it started.
+  const want = settings.callAuto !== 'off' && !!speech?.installed && (onMac || process.platform === 'win32')
   if (want && !stopMicWatch) {
     stopMicWatch = watchMic(onMac ? unpacked('vendor', 'mic-mac') : undefined, onMicUsers, log)
     log(`call watch: on (${settings.callAuto})`)
@@ -3659,160 +2376,6 @@ export async function stopCall(): Promise<string | null> {
   return (await capture?.stop()) ?? null
 }
 
-// ---------------------------------------------------------------- a call's summary
-
-/** Summaries being made, by transcript id (AppView.summaries): a failed one stays, with its error, until it is tried again. */
-const summaries = new Map<string, { part: number; parts: number; started: number; error?: string }>()
-const summaryAborts = new Map<string, AbortController>()
-const SUMMARY_POLL_MS = 5000
-/** A call's transcript is waited for this long (a very long recording on the processor). */
-const SUMMARY_WAIT_MS = 6 * 3600_000
-
-/**
- * Makes a transcript's summary with the person's local model and keeps it in the
- * engine (PUT /transcripts/{id}/summary); the page shows `summaries` meanwhile
- * and reads the summary back when the entry is gone. Nothing of the text is logged.
- */
-async function makeSummary(id: string, o: { template: SummaryTemplate; own?: string; mine: boolean; length?: SummaryLength }): Promise<void> {
-  if (!speech || (summaries.has(id) && !summaries.get(id)!.error)) return
-  const abort = new AbortController()
-  summaryAborts.set(id, abort)
-  summaries.set(id, { part: 0, parts: 1, started: Date.now() })
-  postApp()
-  try {
-    const got = await speech.call<{ transcript: CallTranscript | null }>('GET', `/transcripts/${encodeURIComponent(id)}`)
-    if (!got.ok || !got.data.transcript) throw new Error('the transcript is not there')
-    const input = summaryInput(got.data.transcript)
-    if (!input.lines.length) throw new Error('the transcript has no words')
-    // The text of the key screenshots and the person's own, as context for the model.
-    const screen: ScreenText[] = []
-    for (const shot of shownShots(got.data.transcript.shots).slice(0, SHOTS_READ_MAX)) {
-      abort.signal.throwIfAborted()
-      const lines = await shotLines(got.data.transcript, shot)
-      if (lines.length) screen.push({ at: shot.at, text: lines.join('\n') })
-    }
-    if (screen.length) input.shots = screen
-    const done = await summarizer.summarize(
-      input,
-      { template: o.template, own: o.own?.slice(0, SUMMARY_OWN_MAX), mine: o.mine, native: settings.native, ...(o.length ? { length: o.length } : {}) },
-      p => {
-        summaries.set(id, { ...p, started: summaries.get(id)?.started ?? Date.now() })
-        postApp()
-      },
-      abort.signal,
-    )
-    const saved = await speech.call('PUT', `/transcripts/${encodeURIComponent(id)}/summary`, { summary: done })
-    if (!saved.ok) throw new Error(saved.error)
-    summaries.delete(id)
-    log(`summary: made (${o.template}, ${input.lines.length} lines, ${screen.length} screenshots read)`)
-  } catch (error) {
-    if (abort.signal.aborted) summaries.delete(id)
-    else {
-      const why = error instanceof Error ? error.message : String(error)
-      log(`summary: failed: ${why}`)
-      summaries.set(id, { part: 0, parts: 1, started: Date.now(), error: why })
-    }
-  } finally {
-    summaryAborts.delete(id)
-    postApp()
-  }
-}
-
-/** After a call is saved: its summary is made once the engine has transcribed it, when the person wants that and the model is here. */
-async function summaryWhenDone(id: string): Promise<void> {
-  const until = Date.now() + SUMMARY_WAIT_MS
-  while (Date.now() < until && !quitting) {
-    await new Promise(resolve => setTimeout(resolve, SUMMARY_POLL_MS))
-    const got = await speech?.call<{ row: { status: string } }>('GET', `/transcripts/${encodeURIComponent(id)}`)
-    if (!got?.ok) {
-      // Gone (deleted) or the engine is down for good: nothing to wait for.
-      if (got && got.status === 404) return
-      continue
-    }
-    const status = got.data.row.status
-    if (status === 'failed') return
-    if (status !== 'done') continue
-    await markShots(id)
-    if (autoSummaryWanted(settings.callSummaryAuto, llmFiles.state(settings.model).status === 'ready'))
-      void makeSummary(id, { template: settings.callTemplate, own: settings.callOwn, mine: settings.callSummaryMine })
-    return
-  }
-}
-
-// ---------------------------------------------------------------- a call's screenshots: key frames, their text, names as hints
-
-/** A call's transcript as main reads it: for its summary and its screenshots (in the folder of its sound). */
-type CallTranscript = SummarySource & { id: string; audioPath?: string; shots?: Shot[] }
-/** Screenshots read at most in one pass (OCR: about a second each on a Mac, a few on Windows). */
-const SHOTS_READ_MAX = 40
-/** Screenshots read per speaker for a name. */
-const NAME_SHOTS = 6
-const SHOT_FILE = /^\d{1,9}(-m)?\.jpg$/
-/** Each screenshot's lines, read once while Tyts runs (a summary made again reads none again). Never logged. */
-const shotTexts = new Map<string, string[]>()
-
-async function shotLines(tr: CallTranscript, shot: Shot): Promise<string[]> {
-  const key = `${tr.id}/${shot.file}`
-  const known = shotTexts.get(key)
-  if (known) return known
-  let lines: string[] = []
-  if (tr.audioPath && SHOT_FILE.test(shot.file)) {
-    try {
-      const result = await ocrRead(path.join(path.dirname(tr.audioPath), 'shots', shot.file))
-      lines = pickLines(result.readings, ocrKnown()).map(l => l.text.trim()).filter(Boolean)
-    } catch (error) {
-      log(`shots: one could not be read: ${messageOf(error)}`)
-    }
-  }
-  // ponytail: dropped whole past 500, an LRU when people make many summaries in one run
-  if (shotTexts.size > 500) shotTexts.clear()
-  shotTexts.set(key, lines)
-  return lines
-}
-
-/**
- * After a call is transcribed: the screenshots of the moments a speaker points at the screen ("смотрите", "as you can
- * see") are marked key, and with `callNames` each other speaker gets a name: how the others call them (addressed.ts)
- * or the one read off the shots of their turns, as a hint the page offers (never applied by itself). Only counts are logged.
- */
-async function markShots(id: string): Promise<void> {
-  try {
-    const got = await speech?.call<{ transcript: CallTranscript | null }>('GET', `/transcripts/${encodeURIComponent(id)}`)
-    const tr = got?.ok ? got.data.transcript : null
-    if (!tr) return
-    const shots = tr.shots ?? []
-    const keys = keyShots(shots, tr.utterances)
-    let hints: Record<string, string> = {}
-    if (settings.callNames) {
-      const seen: Record<string, string[][]> = {}
-      let read = 0
-      for (const speaker of Object.keys(tr.speakers)) {
-        if (speaker === 'me') continue
-        const near = [...new Set(tr.utterances
-          .filter((u, i) => u.speaker === speaker && tr.utterances[i - 1]?.speaker !== speaker)
-          .map(u => shotAt(shots, u.start))
-          .filter((s): s is Shot => !!s))]
-        const step = Math.ceil(near.length / NAME_SHOTS)
-        seen[speaker] = []
-        for (const shot of near.filter((_, i) => i % step === 0)) if (read++ < SHOTS_READ_MAX) seen[speaker].push(await shotLines(tr, shot))
-      }
-      // How the others call a speaker (addressed.ts), then the name on the screen, which is the surer.
-      hints = { ...addressHints(tr.utterances), ...speakerHints(seen) }
-    }
-    const changes = {
-      ...(keys.length ? { shots: Object.fromEntries(keys.map(file => [file, { key: true }])) } : {}),
-      ...(Object.keys(hints).length ? { speakerHints: hints } : {}),
-    }
-    if (Object.keys(changes).length) {
-      const saved = await speech.call('PATCH', `/transcripts/${encodeURIComponent(id)}`, changes)
-      if (!saved.ok) throw new Error(saved.error)
-    }
-    log(`shots: ${keys.length} key of ${shots.length}, ${Object.keys(hints).length} speaker name hints`)
-  } catch (error) {
-    log(`shots: not marked: ${messageOf(error)}`)
-  }
-}
-
 /** Quitting while a call is recorded asks first; stopped, it is saved before Tyts goes. */
 async function quitDuringCall(): Promise<void> {
   const { response } = await dialog.showMessageBox({
@@ -3840,11 +2403,8 @@ function keyLabel(hotkey: string): string {
 function trayView(): TrayView {
   return {
     keys: {
-      listenCopied: settings.selectKey,
+      translateCopied: settings.translateKey,
       typeToTranslate: settings.typeKey,
-      checkEnglish: settings.typeCheckKey,
-      talk: settings.talkKey,
-      snipListen: settings.snipKey,
       snipTranslate: settings.textKey,
       switch: settings.switchKey,
       call: settings.meetingKey,
@@ -3858,10 +2418,10 @@ function trayView(): TrayView {
       on: settings.autoFix || (!!settings.fixKey && settings.fixKeyOn),
       ...(lastAutoFix && !settings.keepWords.includes(lastAutoFix.word) ? lastAutoFix : { word: '', fixed: '' }),
     },
-    speech: { installed: speech?.installed ?? false, recording: dictation?.state === 'recording', noteKey: settings.noteKey },
+    speech: { installed: speech?.installed ?? false, recording: dictation?.state === 'recording' },
     call: capture?.busy ?? false,
     awake: { on: awake.on, left: awakeLeft() },
-    translator: activeTranslator().state(langCode(settings.native)).status,
+    translator: translator.state(langCode(settings.native)).status,
     native: settings.native,
     version: app.getVersion(),
     build: buildText(),
@@ -3876,222 +2436,9 @@ function refreshTray(): void {
   sendTrayView()
 }
 
-/** The tray's panel drawn again, the icon left as it is; the panel at the top of the screen too, while it shows. */
+/** The tray's panel drawn again, the icon left as it is. */
 function sendTrayView(): void {
   if (trayPanel && trayReady && !trayPanel.isDestroyed()) trayPanel.webContents.send('to-view', { type: 'tray', view: trayView() } satisfies ToView)
-  postEdge()
-  applyTop()
-}
-
-// ---------------------------------------------------------------- the panel at the top of the screen
-// Shown when the pointer rests at the top middle of a screen (edgepanel.ts), while
-// settings.edgePanel is on: the pointer's place is asked every EDGE_TICK_MS, nothing
-// else runs. The panel never takes the focus (`focusable: false`), so dictation and
-// a phrase pasted from it go into the program the person was in.
-
-/** The screenshot just asked for, as the panel says it for a moment. */
-let edgeShot: { fate: 'ok' | 'failed'; until: number } = { fate: 'ok', until: 0 }
-const EDGE_SHOT_MS = 2500
-function shotDone(ok: boolean): void {
-  edgeShot = { fate: ok ? 'ok' : 'failed', until: Date.now() + EDGE_SHOT_MS }
-  postEdge()
-  setTimeout(postEdge, EDGE_SHOT_MS + 50)
-}
-
-/** What the panel shows (protocol.ts EdgeView). */
-function edgeView(): EdgeView {
-  return {
-    style: settings.edgeStyle,
-    problem: settings.paused ? 'paused' : speech?.installed ? '' : 'noEngine',
-    speech: speech?.installed ?? false,
-    dictating: dictation?.state === 'recording',
-    call: capture?.busy ?? false,
-    recording: capture?.state === 'recording',
-    shot: Date.now() < edgeShot.until ? edgeShot.fate : '',
-    keys: { dictate: settings.dictateKey, again: settings.againKey, call: settings.meetingKey, fix: settings.fixKey },
-    autoFix: settings.autoFix,
-    switchOn: settings.switchOn,
-    layoutBadge: settings.layoutBadge,
-    recent: dictationLog.list(3).map(e => ({ at: e.at, text: e.text })),
-    calls: edgeCalls,
-  }
-}
-
-/** `fresh`: the panel has just been shown, and comes in its look. */
-function postEdge(fresh = false): void {
-  if (edgeWin && edgeReady && !edgeWin.isDestroyed() && edgeWin.isVisible()) edgeWin.webContents.send('to-view', { type: 'edge', view: edgeView(), ...(fresh ? { fresh } : {}) } satisfies ToView)
-}
-
-/** The setting turned on or off: the pointer is watched, or no more. */
-function applyEdge(): void {
-  clearInterval(edgeTimer)
-  edgeTimer = undefined
-  // While a call records the panel comes whatever the setting: its camera button takes a screenshot.
-  if (settings.edgePanel || capture?.busy) edgeTimer = setInterval(edgeTick, EDGE_TICK_MS)
-  else hideEdge()
-}
-
-function edgeTick(): void {
-  const point = screen.getCursorScreenPoint()
-  const display = screen.getDisplayNearestPoint(point)
-  const panel = edgeWin && !edgeWin.isDestroyed() && edgeWin.isVisible() ? edgeWin.getBounds() : undefined
-  // Only asked at the very top: on Windows it reads the window in front.
-  // ponytail: on a Mac a full-screen program is a screen without a menu bar; one whose menu bar hides by itself gets no panel either.
-  const fullScreen = !panel && point.y <= display.bounds.y + 2 && (process.platform === 'win32' ? fullScreenNow() : display.workArea.y === display.bounds.y)
-  const step = edgeWatch.step({ now: Date.now(), point, screen: display.bounds, fullScreen, panel })
-  if (step === 'show') showEdge(display.workArea)
-  else if (step === 'hide') hideEdge()
-}
-
-function createEdgeWindow(): BrowserWindow {
-  const win = new BrowserWindow({
-    width: 480,
-    height: edgeHeight,
-    show: false,
-    frame: false,
-    resizable: false,
-    movable: false,
-    minimizable: false,
-    maximizable: false,
-    fullscreenable: false,
-    skipTaskbar: true,
-    focusable: false,
-    alwaysOnTop: true,
-    title: t('app.name'),
-    backgroundColor: appColor(),
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      spellcheck: false,
-      backgroundThrottling: false,
-    },
-  })
-  frameWindow(win, { corner: 'round', border: borderColor() })
-  win.setAlwaysOnTop(true, 'pop-up-menu')
-  // Not in a call's screenshot taken from its own button.
-  win.setContentProtection(true)
-  win.removeMenu()
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  win.webContents.on('will-navigate', event => event.preventDefault())
-  logPageErrors(win, 'edge panel')
-  win.on('closed', () => {
-    edgeWin = undefined
-    edgeReady = false
-  })
-  void win.loadFile(path.join(app.getAppPath(), 'media', 'edge.html'), pageOptions())
-  return win
-}
-
-/** Under the top of `work` (a Mac's menu bar), centred; the last calls are asked for as it opens. */
-function showEdge(work: Rectangle): void {
-  if (!edgeWin || edgeWin.isDestroyed()) edgeWin = createEdgeWindow()
-  edgeWin.setBounds(panelPlace(work, { width: 480, height: edgeHeight }))
-  edgeWin.showInactive()
-  postEdge(true)
-  if (speech?.ready) {
-    void speech.call<{ id: string; title: string; created: string; duration: number; source: string }[]>('GET', '/transcripts').then(r => {
-      if (!r.ok) return
-      edgeCalls = r.data.filter(row => row.source === 'system' || row.source === 'meet').slice(0, 3).map(({ id, title, created, duration }) => ({ id, title, created, duration }))
-      postEdge()
-    })
-  }
-}
-
-function hideEdge(): void {
-  if (edgeWin && !edgeWin.isDestroyed() && edgeWin.isVisible()) edgeWin.hide()
-}
-
-// ---------------------------------------------------------------- the look at the top of the screen
-// While dictation listens: the glow or the drop (settings.edgeStyle). While a call
-// records with its draft read (callLive) and wanted here (callLiveTop): the draft's
-// last lines, asked from the engine every TOP_LIVE_MS. What shows is toplook.ts's
-// to say. The window has no ground, takes no pointer and no focus, and asks the
-// system to keep it out of screenshots and a shared screen (a newer macOS may not).
-// Nothing runs while it is put away.
-
-function applyTop(): void {
-  const dictating = dictation?.state === 'recording'
-  const lines = !!capture?.busy && !!capture.id && settings.callLive && settings.callLiveTop
-  if (lines && !topTimer) {
-    topTimer = setInterval(() => void topTick(), TOP_LIVE_MS)
-    void topTick()
-  } else if (!lines && topTimer) {
-    clearInterval(topTimer)
-    topTimer = undefined
-    topLines = []
-    topLive = true
-  }
-  const shown = !!topWin && !topWin.isDestroyed() && topWin.isVisible()
-  const hide = () => shown && topWin?.hide()
-  if (!dictating && !lines) return void hide()
-  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
-  // ponytail: as the panel's: on a Mac a program fills a screen that has no menu bar.
-  const quiet = settings.quietFullScreen && (process.platform === 'win32' ? fullScreenNow() : display.workArea.y === display.bounds.y)
-  const mode = topMode({ style: settings.edgeStyle, dictating, callLines: lines && topLive, paused: settings.paused, quiet })
-  if (!mode) return void hide()
-  if (!topWin || topWin.isDestroyed()) topWin = createTopWindow()
-  if (!shown) {
-    // It stays on the screen it came to: a call's lines do not jump after the pointer.
-    topWin.setBounds(panelPlace(display.workArea, TOP_SIZE))
-    topWin.showInactive()
-  }
-  if (topReady) topWin.webContents.send('to-view', { type: 'top', view: { style: settings.edgeStyle, mode, rows: mode === 'call' ? topLines : [] } } satisfies ToView)
-}
-
-/** The recording call's draft, asked once more: its last lines, or that it is not read (no model here, the card busy). */
-async function topTick(): Promise<void> {
-  const id = capture?.id
-  if (!id || !speech?.ready) return
-  const answer = await speech.call<unknown>('GET', `/recordings/${id}/live`)
-  if (capture?.id !== id || !topTimer) return
-  if (answer.ok) {
-    const got = liveAnswer(answer.data)
-    topLive = got.state === 'listening' || got.state === 'paused'
-    topLines = topRows(liveRows(got.lines))
-  }
-  applyTop()
-}
-
-function createTopWindow(): BrowserWindow {
-  const win = new BrowserWindow({
-    ...TOP_SIZE,
-    show: false,
-    frame: false,
-    transparent: true,
-    hasShadow: false,
-    resizable: false,
-    movable: false,
-    minimizable: false,
-    maximizable: false,
-    fullscreenable: false,
-    skipTaskbar: true,
-    focusable: false,
-    alwaysOnTop: true,
-    title: t('app.name'),
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      spellcheck: false,
-    },
-  })
-  win.setIgnoreMouseEvents(true)
-  win.setContentProtection(true)
-  // Under the panel at the top and the menus, over the programs.
-  win.setAlwaysOnTop(true, 'floating')
-  win.removeMenu()
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  win.webContents.on('will-navigate', event => event.preventDefault())
-  logPageErrors(win, 'top look')
-  win.on('closed', () => {
-    topWin = undefined
-    topReady = false
-  })
-  void win.loadFile(path.join(app.getAppPath(), 'media', 'top.html'), pageOptions())
-  return win
 }
 
 /** The middle of the tray icon; Windows gives no place for one kept among the hidden icons: the corner of the screen by them. */
@@ -4182,9 +2529,8 @@ async function layoutIcon(short: string, caps: boolean, dark: boolean): Promise<
 function tooltip(): string {
   if (recordingNow()) return t('tray.tipRecording')
   if (settings.paused) return t('tray.tipPaused')
-  const listen = settings.selectKey ? t('tray.tipListen', { keys: keyLabel(settings.selectKey) }) : ''
   const translate = settings.translateKey ? t('tray.tipTranslate', { key: keyLabel(settings.translateKey) }) : ''
-  return [t('app.name'), awake.on ? t('tray.tipAwake') : '', listen, translate].filter(Boolean).join(' · ')
+  return [t('app.name'), awake.on ? t('tray.tipAwake') : '', translate].filter(Boolean).join(' · ')
 }
 
 /** The tray's pictures (scripts/icons.mjs): the duck for a light or a dark taskbar, faded while paused, and the red dot while recording. */
@@ -4286,39 +2632,21 @@ function hideTrayPanel(): void {
   trayPanel.hide()
 }
 
-/** An empty translator or checker by the pointer, to type into (the tray's rows, their keys); nothing to paste back into. */
-function typeInto(kind: 'translate' | 'check', via?: string): void {
-  warmModel(kind)
-  if (kind === 'translate') translateWindow('', screen.getCursorScreenPoint(), undefined, via)
-  else checkWindow('', screen.getCursorScreenPoint(), undefined, via)
+/** An empty translator by the pointer, to type into (the tray's row, its key); nothing to paste back into. */
+function typeInto(via?: string): void {
+  translateWindow('', screen.getCursorScreenPoint(), undefined, via)
 }
 
 function runTrayCommand(command: TrayCommand): void {
   switch (command) {
-    case 'listenCopied':
-      afterSettling(() => useClipboard('listen'))
-      return
     case 'translateCopied':
       afterSettling(() => useClipboard('translate'))
       return
     case 'typeToTranslate':
-      typeInto('translate')
-      return
-    case 'checkEnglish':
-      typeInto('check')
-      return
-    case 'talk':
-      openTalk()
-      return
-    case 'listenScreen':
-      snip('listen')
+      typeInto()
       return
     case 'translateScreen':
-      snip('translate')
-      return
-    case 'note':
-      // A note, not typing: the panel took the focus, so there is no cursor to type at.
-      dictation.press('note', settings.noteKey)
+      snip()
       return
     case 'call':
       toggleCall()
@@ -4370,25 +2698,16 @@ function awakeLeft(): string {
 }
 
 /**
- * For a mouse button or a launcher: `Tyts --clipboard` listens to the
- * copied text and `--translate` translates it; `--snip` snips to listen,
- * `--text` to translate; `--calls` opens the calls window. True when the arguments held one.
+ * For a mouse button or a launcher: `Tyts --translate` translates the
+ * copied text, `--text` a piece of the screen; `--calls` opens the calls window. True when the arguments held one.
  */
 function runCommand(argv: readonly string[]): boolean {
-  if (argv.includes('--clipboard')) {
-    afterSettling(() => useClipboard('listen'))
-    return true
-  }
   if (argv.includes('--translate')) {
     afterSettling(() => useClipboard('translate'))
     return true
   }
-  if (argv.includes('--snip')) {
-    snip()
-    return true
-  }
   if (argv.includes('--text')) {
-    snip('translate')
+    snip()
     return true
   }
   // A launcher's (or a Dock menu's) way to the calls window.
@@ -4428,11 +2747,13 @@ function setUpSpeechEngine(): void {
     open: url => openStream(url),
     ...(TEST_HOME ? { testHome: TEST_HOME } : {}),
     settings: () => settings,
+    inUse: () => recordingNow() || (!!dictation && dictation.state !== 'idle') || [appWin, callsWin, trayPanel].some(win => !!win && !win.isDestroyed() && win.isVisible()),
     onChange: () => {
       // The engine's keys are held only while it is installed: back once an update's packages are in (the keys were let go while they synced).
       const installed = !!speech?.installed
       if (installed !== speechKeysFor) {
         speechKeysFor = installed
+        applyCallAuto()
         registerShortcuts()
         // The keyboard helper is made after the engine at start, and takes the keys then.
         if (keyboard) applyKeyboard()
@@ -4448,25 +2769,11 @@ function setUpSpeechEngine(): void {
     preload: path.join(__dirname, 'preload.js'),
     speech,
     paste: typeText,
-    toEnglish: async (text, from) => {
-      const job = translationJob([from])
-      const english = await translatePlain(text, from, 'en', job.translate, job.t.direct)
-      const busy = job.busy()
-      return { text: english, ...(busy ? { note: t(busy === 'card' ? 'dict.fastCard' : 'dict.fastProcessor') } : {}) }
-    },
-    edit: editPhrase,
-    editing: () => settings.dictateEdit,
     corrections: () => settings.corrections,
-    warm: () => {
-      if (settings.dictateEdit && llmFiles.state(settings.model).status === 'ready') warmWhole(settings.model)
-    },
-    check: practice,
     expected: () => myLanguages(settings),
-    languageOf: text => languageOf(text, settings.native, languageWords(), myLanguages(settings)),
     balloon,
     needsEngine: () => openApp('voice'),
     report: () => openApp('report'),
-    openTranscript,
     onChange: () => {
       keyboard?.dictating(dictation.state !== 'idle')
       if (dictation.state !== 'idle') selectionBar?.gone()
@@ -4490,8 +2797,15 @@ function setUpSpeechEngine(): void {
     done({ requestHeaders: key ? { ...details.requestHeaders, 'X-Tyts-Token': key } : details.requestHeaders })
   })
   speech.start()
-  // Windows is asked about the cards and the battery once Tyts is up: it takes a second or two.
-  setTimeout(() => void speech.probe().catch(error => console.warn('Tyts: could not look at this computer', error)), 4000)
+  // Windows is asked about the cards and the battery once Tyts is up (a second or two of PowerShell), when the engine is
+  // installed and the answer kept is a week old; the Speech page asks again when it opens.
+  setTimeout(() => (speech.installed || !speech.profile.at) && probeSpeech(7 * 24 * 3600_000), 4000)
+}
+
+/** This computer looked at again (device.ts), unless the look kept is younger than `olderThan`. */
+function probeSpeech(olderThan = 0): void {
+  if (Date.now() - speech.profile.at < olderThan) return
+  void speech.probe().catch(error => console.warn('Tyts: could not look at this computer', error))
 }
 
 /** The formats a transcript is saved in (the engine's export.FORMATS). */
@@ -4546,76 +2860,6 @@ async function hostCall(request: HostCall): Promise<unknown> {
       return null
     case 'runningApps':
       return windowedApps().filter(exe => exe !== path.win32.basename(process.execPath).toLowerCase())
-    case 'askCalls': {
-      const question = request.question.trim().slice(0, 500)
-      if (!speech || !question) return { text: '', sources: [] }
-      if (llmFiles.state(askModel()).status !== 'ready') throw new Error('needModel')
-      const found = await speech.call<Passage[]>('GET', `/ask?q=${encodeURIComponent(question)}`)
-      if (!found.ok) throw new Error(found.error)
-      if (!found.data.length) return { text: '', sources: [] }
-      const answer = await asker.ask(question, found.data)
-      log(`ask: answered from ${found.data.length} passages`)
-      return answer
-    }
-    case 'kbList': {
-      const { dir, notes } = await kbNotes()
-      return { dir, files: listRows(notes, String(request.query).slice(0, 200)) }
-    }
-    case 'kbRead': {
-      const file = await kbFile(request.path)
-      const note = parseNote(file, await fs.promises.readFile(file, 'utf8'), (await fs.promises.stat(file)).mtime)
-      return { title: note.title, created: note.created, text: note.body }
-    }
-    case 'kbRename': {
-      const file = await kbFile(request.path)
-      const to = renamed(file, String(request.name))
-      if (to === file) return file
-      // A name another note has is never written over (only a change of letter case is the same file).
-      if (to.toLowerCase() !== file.toLowerCase() && fs.existsSync(to)) throw new Error('nameTaken')
-      await fs.promises.rename(file, to)
-      return to
-    }
-    case 'kbTrash':
-      await shell.trashItem(await kbFile(request.path))
-      return null
-    case 'findPassages': {
-      const question = request.question.trim().slice(0, 500)
-      if (!question) return []
-      if (llmFiles.state(askModel()).status !== 'ready') throw new Error('needModel')
-      // A follow-up ("and who was against it?") is searched with the question before it: its own words name no topic.
-      const asked = `${question} ${(request.before ?? '').slice(0, 500)}`.trim()
-      const words = terms(asked)
-      const { scope, only } = request
-      const found: Passage[] = []
-      if (speech && !only?.file && scope !== 'kb') {
-        const route = `/ask?q=${encodeURIComponent(asked)}&kind=${scope === 'all' ? '' : scope}${only?.id ? `&id=${encodeURIComponent(only.id)}` : ''}`
-        const calls = await speech.call<Passage[]>('GET', route)
-        if (!calls.ok) throw new Error(calls.error)
-        found.push(...calls.data)
-      }
-      if (!only?.id && (scope === 'all' || scope === 'kb')) {
-        const { notes } = await kbNotes()
-        found.push(...filePassages(only?.file ? notes.filter(n => n.path === only.file) : notes, words))
-      }
-      log(`notes: ${found.length} passages found (${scope}${only ? ', one note' : ''})`)
-      return best(found, words)
-    }
-    case 'answerNotes': {
-      const question = request.question.trim().slice(0, 500)
-      const passages = request.passages.slice(0, 12).map(p => ({ ...p, text: String(p.text).slice(0, 1500), title: String(p.title).slice(0, 200) }))
-      if (!question || !passages.length) return ''
-      answering?.abort()
-      const mine = (answering = new AbortController())
-      try {
-        const answer = await asker.ask(question, passages, request.before.slice(-4), mine.signal)
-        log(`notes: answered from ${passages.length} passages`)
-        return answer.text
-      } finally {
-        if (answering === mine) answering = undefined
-      }
-    }
-    case 'stopAnswer':
-      answering?.abort()
       return null
   }
 }
@@ -4640,6 +2884,14 @@ function start(): void {
   if (settings.uiLanguage !== 'en') rememberUiLanguage()
   // Only a fresh install sees the setup; a settings file from before it counts as set up (the default).
   if (firstRun) saveSettings({ setupDone: false })
+  // What the features Tyts no longer has left on the disk goes once (leftovers.ts); only how much is logged.
+  if (!settings.leftoversGone) {
+    void removeLeftovers(userDir(), localDir()).then(({ removed, failed, bytes }) => {
+      log(`leftovers: ${removed} removed (${Math.round(bytes / 1e6)} MB), ${failed} could not be`)
+      // One that would not go (a file held open) is tried again at the next start.
+      if (!failed) saveSettings({ leftoversGone: true })
+    })
+  }
   applyTheme()
   // Windows' own light or dark, switched while Tyts runs (the theme "system"), repaints the windows' ground and edge, and the tray's icon for the taskbar.
   nativeTheme.on('updated', () => {
@@ -4647,55 +2899,18 @@ function start(): void {
     refreshTray()
   })
   applyLoginItem()
-  setUpSpeech()
-  words = new WordStore(path.join(userDir(), 'words.json'))
   dictationLog = new DictationLog(path.join(userDir(), 'dictation.json'))
   translationLog = new TranslationLog(path.join(userDir(), 'translations.json'))
-  clips = new ClipHistory(path.join(userDir(), 'clips.json'))
   learned = new LearnStore(path.join(userDir(), 'learning.json'))
   translator = createTranslator(downloads('models'), unpacked('dist', 'mt-worker.js'), {
     loader: unpacked('vendor', 'bergamot', 'bergamot-translator.js'),
     wasm: unpacked('vendor', 'bergamot', 'bergamot.wasm'),
   })
-  llmFiles = createLlmFiles({
-    root: localPart('translate'),
-    // One server for translating and checking: one model on the card at a time, the same for both.
-    server: new LlamaServer({ log: path.join(userDir(), 'translate.log') }),
-    // A model that does not fit an NVIDIA card goes to llama.cpp's CUDA build, far quicker there than Vulkan.
-    engineFor: model => (translationAdvice(speech?.profile)[model].cuda ? 'cuda' : 'vulkan'),
-  })
-  llm = createLlmTranslators({ files: llmFiles, onTimed: modelTimed })
-  setInterval(watchModel, FULL_SCREEN_LOOK_MS)
-  checker = createChecker({ files: llmFiles, model: () => settings.model, onTimed: modelTimed })
-  summarizer = createSummarizer({ files: llmFiles, model: () => settings.model })
-  asker = createAsker({ files: llmFiles, model: askModel })
-  editor = createEditor({ files: llmFiles, model: () => settings.model })
-  rewriter = createRewriter({ files: llmFiles, model: () => settings.model })
-  mistakes = new MistakeStore(path.join(userDir(), 'mistakes.json'))
-  // Talk: the same model checks each line and the duck answers it (talk.ts, duck.ts).
-  duck = createDuck({ files: llmFiles, model: () => settings.model, onTimed: modelTimed })
-  // The talk going on survives a restart; New talk puts it away in the talk window's history.
-  talks = new TalkStore(path.join(userDir(), 'talks.json'))
-  talk = new Talk({
-    check: text => checker.check(text, langCode(settings.native)),
-    reply: (turns, topic, signal) => duck.reply(turns, { native: langCode(settings.native), level: settings.talkLevel, about: settings.talkAbout }, topic, signal),
-    mistake: (text, corrected, note) => void (mistakes.add({ text, corrected, note }) && postApp()),
-    onChange: () => {
-      const now = talk.state()
-      talks.keep(now.topic, now.turns)
-      postApp()
-    },
-    log,
-  })
-  const kept = talks.current()
-  if (kept) talk.restore(kept)
-  modelSpeeds = loadModelSpeeds(deviceFile())
   tray = createTray()
   tray.on('balloon-click', () => balloonClick?.())
   setUpSpeechEngine()
-  // Made now, so the first click on the tray icon opens it at once.
-  trayPanel = createTrayPanel()
-  applyEdge()
+  // Made at the first click on the tray icon; now only when the icon shows the layout, which that page draws (layoutIcon).
+  if (settings.trayLayout) trayPanel = createTrayPanel()
   refreshTray()
   registerShortcuts()
   // A few seconds after start, so the tray and the windows come first.
@@ -4742,24 +2957,15 @@ function start(): void {
       if (action === 'pause') return togglePause()
       // Paused, the thread keeps the pause key alone; a key on its way meanwhile does nothing.
       if (settings.paused) return
-      if (action === 'dictate') dictation.press('type', settings.dictateKey)
-      else if (action === 'english') dictation.press('english', settings.englishKey)
-      else if (action === 'note') dictation.press('note', settings.noteKey)
+      if (action === 'dictate') dictation.press(settings.dictateKey)
       else if (action === 'again') dictation.typeAgain()
-      else if (action === 'practice') dictation.press('check', settings.practiceKey)
-      else if (action === 'talk') talkPressed()
       else if (action === 'meeting') toggleCall()
-      else if (action === 'select') selection('listen', settings.selectKey)
       else if (action === 'translate') selection('translate', settings.translateKey)
       else if (action === 'inPlace') selection('inPlace', settings.inPlaceKey)
-      else if (action === 'check') selection('check', settings.checkKey)
-      else if (action === 'type') typeInto('translate', settings.typeKey)
-      else if (action === 'typeCheck') typeInto('check', settings.typeCheckKey)
-      else if (action === 'text') snip('translate', settings.textKey)
+      else if (action === 'type') typeInto(settings.typeKey)
+      else if (action === 'text') snip(settings.textKey)
       else if (action === 'window') openApp()
       else if (action === 'menu') menuPressed()
-      else if (action === 'clipboard') openClips()
-      else snip('listen', settings.snipKey)
     },
     hotkeyUp: () => dictation.release(),
     app: (exe, elevated) => {
@@ -4783,7 +2989,7 @@ function start(): void {
     },
     menuKey: code => oneKeyMenu?.key(code),
     menuClosed: () => oneKeyMenu?.closed(),
-    // Not while a phrase or a Talk / practice is being recorded: the bar would be in the way of the voice.
+    // Not while a phrase is being recorded: the bar would be in the way of the voice.
     selected: (_point, start) => {
       if (settings.selectionBar && !settings.paused && dictation.state === 'idle' && !micRecording) selectionBar?.selected(start)
     },
@@ -4812,8 +3018,6 @@ function start(): void {
     onChange: () => {
       refreshTray()
       postApp()
-      applyEdge()
-      postEdge()
     },
     finish: id => speech.call('POST', `/recordings/${id}/finish`, {}),
     openSettings: openScreenSettings,
@@ -4822,7 +3026,6 @@ function start(): void {
       callWatch = next
       callAct(act)
     },
-    saved: id => void summaryWhenDone(id),
     log,
   })
   capture.allowCapture(session.defaultSession)
@@ -4838,8 +3041,7 @@ function start(): void {
     query: pageQuery,
     background: cardColor,
     border: borderColor,
-    groups: () => menuGroups(settings.uiLanguage, !!speech?.installed, settings.clipboardHistory),
-    sub: action => (action === 'rewrite' ? rewriteGroups(settings.uiLanguage) : undefined),
+    groups: () => menuGroups(settings.uiLanguage, !!speech?.installed),
     caret: () => {
       const front = foreground()
       return front.tid ? caretOf(front.tid) : undefined
@@ -4891,7 +3093,6 @@ function start(): void {
   } catch (error) {
     tray.displayBalloon({ title: t('app.name'), content: t('main.copyTwiceOff', { why: messageOf(error) }) })
   }
-  void sendHostVoices()
   // The first start opens the window on "How to use".
   if (firstRun) openApp('home')
   runCommand(process.argv)
@@ -4900,7 +3101,7 @@ function start(): void {
 if (!theOnlyOne) {
   app.quit()
 } else {
-  // The card reads aloud as soon as a translation is in, before anyone touches it.
+  // A page may play a sound a moment after the click that asked for it (the layout switch's sound, tried on its page).
   app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
   // macOS 13+ gives a screen capture the computer's sound (ScreenCaptureKit) only with these: a call's recording takes it.
   if (process.platform === 'darwin') app.commandLine.appendSwitch('enable-features', 'MacLoopbackAudioForScreenShare,MacSckSystemAudioLoopbackOverride')
@@ -4930,12 +3131,9 @@ if (!theOnlyOne) {
       ['dictation', () => dictation?.dispose()],
       ['call', () => (stopMicWatch?.(), capture?.dispose())],
       ['clipboard', () => stopWatching?.()],
-      ['voice', () => natural?.dispose()],
       ['translator', () => translator?.dispose()],
-      ['translation models', () => llmFiles?.dispose()],
       ['keyboard', () => keyboard?.dispose()],
       ['learning', () => learned?.flush()],
-      ['talks', () => talks?.flush()],
     ]
     for (const [name, step] of steps) {
       try {

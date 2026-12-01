@@ -24,12 +24,11 @@ files:
   - engine/calibration/**
   - engine/pyproject.toml
   - engine/uv.lock
-# The translator and the voice run as a thread and a process of their own and
-# read the engine from disk: they live outside the archive. So does the
+# The translator runs as a thread of its own and
+# reads the engine from disk: it lives outside the archive. So does the
 # keyboard thread, with koffi, which it loads from beside it.
 asarUnpack:
   - dist/mt-worker.js
-  - dist/voice-worker.js
   - dist/kbd-worker.js
   - dist/kbdmac-worker.js
   - dist/field-worker.js

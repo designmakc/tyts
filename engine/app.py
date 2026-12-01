@@ -21,8 +21,7 @@ What other apps may use, and keep using:
   POST /dictate/prepare               loads the dictation model, so the next phrase is quick
   POST /transcripts {path}            a file on this computer -> a transcript in the library
   POST /library/move {to}             the library moved into the folder named, what is there kept
-  POST /recordings ...                a recording that arrives in chunks (a call, the microphone, a note)
-  GET  /recordings/<id>/live          a call's rough draft while it records ({live: true} at the start; memory only)
+  POST /recordings ...                a recording that arrives in chunks (a call, the microphone)
   GET  /health                        what is installed (parts), loaded and busy; without
                                       the key only {ok}, or with X-Tyts-Nonce only {proof}
   GET  /transcripts/<id>/file?format= the transcript as txt, md, srt, vtt, docx or json (bytes)
@@ -65,16 +64,14 @@ import auth
 import calls
 import diarize
 import export
-import notes
 import numpy as np
 import vocab
 import voices
 
 from bench import Calibrator
-from jobs import SHOT_NAME, Worker, finish_recording
+from jobs import Worker, finish_recording
 from settings import ALL_MODELS, APP_DIR, Settings, move_library
 from store import Store, now_iso
-from live import Live, Lives
 from stream import Session, Sessions
 
 VERSION = "0.2.0"
@@ -110,7 +107,6 @@ state = State()
 worker = Worker(settings, state.get_store)
 setup = diarize.Setup()
 sessions = Sessions()
-lives = Lives()
 worker.dictating = sessions.active
 # The speed test runs only while nothing else does: no transcription, no phrase being recognized.
 calibrator = Calibrator(worker.bench, lambda: worker.idle() and not _dictating.locked() and not sessions.active(), worker.unload_all, lambda: worker.activity, worker.threads)
@@ -189,7 +185,6 @@ def health_view() -> dict:
         "busy": worker.current,
         "queued": worker.queue.qsize(),
         "dataDir": s["dataDir"],
-        "kbDir": s["kbDir"],
     }
 
 
@@ -489,8 +484,6 @@ def setup_again():
 
 # Library ------------------------------------------------------------------
 
-SUMMARY_MAX = 100_000
-
 def transcript_or_404(id: str) -> dict:
     try:
         t = state.get_store().transcript(id)
@@ -510,11 +503,8 @@ def public(t: dict, id: str) -> dict:
     """A transcript as the window wants it: without the words (thousands of them), saying whether they are kept."""
     out = {k: v for k, v in t.items() if k != "words"}
     out["hasWords"] = bool(t.get("words"))
-    # A file the person removed from the knowledge base is no longer there: it may be sent again.
-    if not notes.kept(t):
-        out.pop("note", None)
     # Names offered by the sound of a voice from earlier meetings (voices.py): a suggestion, never a name by itself.
-    out["voiceHints"] = voices.known.suggest(id, t)
+    out["voiceHints"] = voices.known.suggest(id, t) if settings["voices"] else {}
     out["audioPath"] = str(state.get_store().folder(id) / t.get("audio", "audio.ogg"))
     return out
 
@@ -539,15 +529,15 @@ NOTES_MAX = 20_000
 def patch_transcript(id: str, changes: dict = Body(...)):
     """Title, speaker names, an utterance's text or speaker: {title?, speakers?: {key: name}, utterances?: {index: {text?, speaker?}}}.
 
-    Tyts's own marks, which are no edit of the text: shots: {file: {key: bool}} (a call's key screenshots), speakerHints:
-    {key: name | null} (names read off the call's screen, a suggestion until the person applies one), voiceRejected:
+    Tyts's own marks, which are no edit of the text: speakerHints:
+    {key: name | null} (names guessed from how speakers are spoken to, a suggestion until the person applies one), voiceRejected:
     {key: name} (a name offered by voice the person said no to, never offered for that speaker again); and the person's
     notes beside the text, notes: str (NOTES_MAX characters at most, empty removes them).
 
     A speaker named here has their voice print filed under the name (voices.py)."""
     store = state.get_store()
     t = transcript_or_404(id)
-    marks = {k for k in ("shots", "speakerHints", "voiceRejected", "notes") if k in changes}
+    marks = {k for k in ("speakerHints", "voiceRejected", "notes") if k in changes}
     rejected = t.get("voiceRejected") or {}
     for key, name in (changes.get("voiceRejected") or {}).items():
         if key in t["speakers"] and isinstance(name, str) and 0 < len(name) <= 200 and name not in rejected.get(key, []):
@@ -559,13 +549,6 @@ def patch_transcript(id: str, changes: dict = Body(...)):
             t["notes"] = changes["notes"][:NOTES_MAX]
         else:
             t.pop("notes", None)
-    for shot in t.get("shots") or []:
-        mark = (changes.get("shots") or {}).get(shot["file"])
-        if SHOT_NAME.fullmatch(shot["file"]) and isinstance(mark, dict) and isinstance(mark.get("key"), bool):
-            if mark["key"]:
-                shot["key"] = True
-            else:
-                shot.pop("key", None)
     hints = t.get("speakerHints") or {}
     for key, name in (changes.get("speakerHints") or {}).items():
         if name is None:
@@ -586,7 +569,8 @@ def patch_transcript(id: str, changes: dict = Body(...)):
     for key, name in (changes.get("speakers") or {}).items():
         if key in t["speakers"] and isinstance(name, str) and name.strip():
             t["speakers"][key]["name"] = name.strip()
-            voices.known.learn(name, id, key)
+            if settings["voices"]:
+                voices.known.learn(name, id, key)
     for index, edit in (changes.get("utterances") or {}).items():
         i = int(index)
         if 0 <= i < len(t["utterances"]):
@@ -602,51 +586,6 @@ def patch_transcript(id: str, changes: dict = Body(...)):
     return public(t, id)
 
 
-@app.put("/transcripts/{id}/summary")
-def put_summary(id: str, body: dict = Body(...)):
-    """A call's summary, made by Tyts's local model: {summary: {text, template, mine, language, made, edited?, name?} | null}.
-
-    `name`, what the call was about in a few words, becomes the call's title unless the person has named it themselves."""
-    store = state.get_store()
-    row = store.row(id)
-    if row is None:
-        raise HTTPException(404, "No such transcript")
-    if row["status"] != "done":
-        raise HTTPException(409, "This recording is still being transcribed")
-    t = transcript_or_404(id)
-    summary = body.get("summary")
-    if summary is None:
-        t.pop("summary", None)
-    else:
-        text = summary.get("text") if isinstance(summary, dict) else None
-        if not isinstance(text, str) or len(text) > SUMMARY_MAX:
-            raise HTTPException(400, "A summary's text is needed, 100 000 characters at most")
-        t["summary"] = {"text": text, "template": str(summary.get("template") or ""), "mine": bool(summary.get("mine")),
-                        "language": summary.get("language") if isinstance(summary.get("language"), str) else None,
-                        "made": str(summary.get("made") or now_iso())}
-        if isinstance(summary.get("edited"), str):
-            t["summary"]["edited"] = summary["edited"]
-        name = summary.get("name")
-        # ponytail: a title the person gave before 0.5.3 has no "titled" mark and is replaced by a summary made again.
-        if isinstance(name, str) and name.strip() and row["source"] in ("system", "meet") and not t.get("titled"):
-            t["title"] = name.strip()[:80]
-    store.save(id, t)
-    if row.get("file"):
-        try:
-            calls.write_md(t, row["file"], store.root)
-        except OSError as error:
-            log.warning("transcripts folder: could not write the Markdown: %s", error)
-    return {"ok": True}
-
-
-@app.get("/ask")
-def ask(q: str = "", kind: str = "", id: str = ""):
-    """The pieces of the transcripts that answer a question best, for Tyts's local model to answer from.
-
-    `kind` ("note" or "call") keeps to the dictated notes or the recordings, `id` to one transcript."""
-    return calls.passages(state.get_store(), q, kind=kind, only=id)
-
-
 @app.post("/transcripts/{id}/speakers")
 def split_speakers(id: str, body: dict = Body(default={})):
     """Speakers for a finished transcript: from its saved words when it has them, else by recognizing its sound anew."""
@@ -657,6 +596,8 @@ def split_speakers(id: str, body: dict = Body(default={})):
         raise HTTPException(409, "This recording is still being transcribed")
     if row["source"] == "note":
         raise HTTPException(409, "A note has one voice")
+    if not settings["speakers"]:
+        raise HTTPException(409, "Telling speakers apart is turned off")
     if not diarize.installed() or (diarize.mac() and not diarize.downloaded()):
         raise HTTPException(409, "Install the speakers part first")
     if diarize.status(settings["hfToken"], setup) == "needs-token":
@@ -747,20 +688,6 @@ def text_of(id: str, format: str = "txt"):
     return Response(body, media_type="text/plain; charset=utf-8")
 
 
-@app.post("/transcripts/{id}/to-kb")
-def to_kb(id: str):
-    t = transcript_or_404(id)
-    s = settings.get()
-    try:
-        path = notes.write_transcript(t, s["kbDir"], s["kbInbox"])
-    except notes.NoKnowledgeBase:
-        raise HTTPException(409, "Choose a knowledge base folder first")
-    # Remembered, so the window shows it is there and store.save keeps the file up to date.
-    t["note"] = str(path)
-    state.get_store().save(id, t)
-    return {"path": str(path)}
-
-
 # New work -----------------------------------------------------------------
 
 @app.post("/transcripts")
@@ -800,9 +727,9 @@ def start_recording(request: Request, body: dict = Body(...)):
     source = body.get("source")
     tracks = body.get("tracks") or {}
     # "meet", the Chrome extension's, is gone (2026-11-07): a call is all of the computer's sound, "system".
-    if source not in ("mic", "note", "system") or not tracks or any(t not in TRACKS for t in tracks):
+    if source not in ("mic", "system") or not tracks or any(t not in TRACKS for t in tracks):
         raise HTTPException(400, "source and tracks are needed")
-    title = (body.get("title") or "").strip() or {"mic": "Microphone recording", "note": "Note", "system": "Call"}[source]
+    title = (body.get("title") or "").strip() or {"mic": "Microphone recording", "system": "Call"}[source]
     store = state.get_store()
     job = {"kind": source, "tracks": {t: {"startedAt": float(v.get("startedAt", 0))} for t, v in tracks.items()},
            "language": body.get("language") or None, "speakers": body.get("speakers") or None}
@@ -810,56 +737,7 @@ def start_recording(request: Request, body: dict = Body(...)):
         job["app"] = body["app"].strip()[:80]  # the call's program, as Tyts found it running
     id = store.create(title, source, "recording", job)
     (store.folder(id) / "incoming").mkdir()
-    if body.get("live") is True and source == "system":
-        return {"id": id, "live": open_live(id, list(job["tracks"]), job["language"])}
     return {"id": id}
-
-
-# A call's words while it records (live.py) -----------------------------------
-
-
-def live_model() -> tuple[str, dict]:
-    """Why the draft cannot be read ("card": dictation is on the graphics card, kept for the person's programs;
-    "missing": its model is not downloaded, and nothing downloads for it), else "" and the model."""
-    device, entry = worker.entry("dictation")
-    if device != "cpu":
-        return "card", entry
-    return ("" if asr.downloaded(entry["model"]) else "missing"), entry
-
-
-def live_may_run() -> bool:
-    """The draft is read only when nothing else would wait for it: no transcript being made or queued, no phrase, no speed test."""
-    return worker.idle() and not sessions.active() and not _dictating.locked() and not calibrator.running
-
-
-def open_live(id: str, tracks: list[str], language: str | None) -> str:
-    why, _ = live_model()
-    if why:
-        return why
-
-    def recognize(sound: np.ndarray, before: str) -> str:
-        # Not waiting: a phrase dictated now comes first, and this piece of the draft is skipped.
-        if live_model()[0] or not _dictating.acquire(blocking=False):
-            return ""
-        try:
-            worker.activity += 1
-            transcriber, entry = worker.dictation_model()
-            text, _, _ = transcriber.dictate(sound, language, [], hotwords(), entry.get("beam") or 2, before)
-            return vocab.correct(text, settings["vocabulary"])
-        finally:
-            _dictating.release()
-
-    lives.open(id, Live(tracks, recognize, live_may_run))
-    return "listening"
-
-
-@app.get("/recordings/{id}/live")
-def live_view(id: str):
-    """The draft's last lines, {state, lines: [{who: me|others, at, text | gap}]}: only in memory, never kept."""
-    live = lives.get(id)
-    if live is None:
-        return {"state": live_model()[0] or "off", "lines": []}
-    return live.view()
 
 
 # The person's notes typed while the call records (the calls window): kept beside the sound until the
@@ -895,39 +773,6 @@ def keep_early_notes(id: str, body: dict = Body(...)):
         file.unlink(missing_ok=True)
 
 
-# A call's screenshot (capture.ts): a JPEG of 2 MB at most, while the call records.
-SHOT_MAX = 2 << 20
-SHOT_MS_MAX = 48 * 3600_000
-
-
-@app.put("/recordings/{id}/shots/{ms}")
-async def shot(id: str, ms: int, request: Request, manual: str = ""):
-    store = state.get_store()
-    row = store.row(id)
-    if row is None or row["status"] != "recording" or row["source"] != "system":
-        raise HTTPException(409, "The call has ended")
-    if not 0 <= ms < SHOT_MS_MAX:
-        raise HTTPException(400, "ms is the time from the start")
-    data = await body_within(request, SHOT_MAX)
-    if not data.startswith(b"\xff\xd8"):
-        raise HTTPException(415, "A JPEG is needed")
-    folder = store.folder(id) / "shots"
-    folder.mkdir(exist_ok=True)
-    (folder / f"{ms}{'-m' if truthy(manual) else ''}.jpg").write_bytes(data)
-    return Response(status_code=204)
-
-
-@app.get("/transcripts/{id}/shots/{file}")
-def get_shot(id: str, file: str):
-    if not SHOT_NAME.fullmatch(file):
-        raise HTTPException(400, "No such screenshot")
-    transcript_or_404(id)
-    path = state.get_store().folder(id) / "shots" / file
-    if not path.exists():
-        raise HTTPException(404, "No such screenshot")
-    return Response(path.read_bytes(), media_type="image/jpeg")
-
-
 @app.put("/recordings/{id}/{track}/{seq}")
 async def chunk(id: str, track: str, seq: int, request: Request):
     store = state.get_store()
@@ -939,7 +784,6 @@ async def chunk(id: str, track: str, seq: int, request: Request):
     part = store.folder(id) / "incoming" / f"{track}-{seq:06d}.part"
     data = await request.body()
     part.write_bytes(data)
-    lives.add(id, track, seq, data)
     store.update(id, touched=now_iso())
     return Response(status_code=204)
 
@@ -950,7 +794,6 @@ def finish(id: str, request: Request, body: dict = Body(default={})):
     lost = body.get("lost", 0)
     if type(lost) is not int or lost < 0:
         raise HTTPException(400, "lost is a count of chunks")
-    lives.stop(id)
     if not finish_recording(store, id, body):
         raise HTTPException(409, "Nothing to transcribe")
     worker.submit(id)
@@ -959,7 +802,6 @@ def finish(id: str, request: Request, body: dict = Body(default={})):
 
 @app.delete("/recordings/{id}")
 def cancel(id: str):
-    lives.stop(id)
     store = state.get_store()
     row = store.row(id)
     if row is not None and row["status"] == "recording":

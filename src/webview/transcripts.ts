@@ -1,18 +1,15 @@
 // Transcribe and Transcripts: a new transcription (a file dropped anywhere in
 // the window or picked, or the microphone), the library of every transcript
 // (searched by its words), and one transcript: its progress while the engine
-// works, then who said what, editable, with the sound under it, export, copy,
-// the knowledge base. The library and an unfinished transcript follow the
+// works, then who said what, editable, with the sound under it, export, copy.
+// The library and an unfinished transcript follow the
 // engine's work by asking it again every moment and a half; the bar moves in
 // place, so its light keeps running.
 
 import { formatDate, languageName, t } from '../i18n'
-import { liveAnswer, liveRows, type LiveState } from '../calllive'
 import type { AppView } from '../protocol'
 import { NOTES_MAX } from '../settings'
-import { shownShots } from '../shots'
 import { el, icon } from './dom'
-import { caps } from './keycaps'
 import { ChunkRecorder, micTrouble } from './recorder'
 import {
   api,
@@ -23,8 +20,6 @@ import {
   length,
   minutesPerHour,
   minutesText,
-  phrase,
-  pickKb,
   problem,
   redrawPage,
   running,
@@ -279,8 +274,6 @@ async function loadRows(): Promise<void> {
 
 /** A transcript is open, not the library: the bar's crumb then leads back to it. */
 export const transcriptOpen = () => !!tx.openId
-/** The transcript open now, for the Notes page: its id and its title. */
-export const openedTranscript = () => (tx.openId ? { id: tx.openId, title: tx.transcript?.title ?? tx.row?.title ?? '' } : undefined)
 
 export function transcriptsBody(v: AppView): HTMLElement[] {
   if (!installed(v)) return [row(t('tr.needEngine'), [t('tr.needEngineNote')], linkBtn(t('tr.transcribeLink'), () => hooks.setup()))]
@@ -317,7 +310,6 @@ function libraryPage(v: AppView): HTMLElement[] {
 
 /** The search and the folders: what the library has besides its list. */
 function transcriptsHome(v: AppView): HTMLElement[] {
-  const kb = v.speech.health?.kbDir
   return [
     el(
       'div',
@@ -340,7 +332,6 @@ function transcriptsHome(v: AppView): HTMLElement[] {
       btn([icon('add'), t('tr.new')], () => hooks.setup(), '', t('tr.newTitle')),
     ),
     libraryFolderCard(v),
-    kb === '' ? aside('book-open', t('tr.needKb'), ' ', linkBtn(t('tr.choose'), () => void pickKb())) : null,
     speakersMissing(v, () => hooks.setup()),
   ].filter((n): n is HTMLElement => n !== null)
 }
@@ -370,7 +361,6 @@ function list(v: AppView): HTMLElement {
         {},
         tip('cloud-upload', t('tr.tipDrop')),
         tip('mic', t('tr.tipMic')),
-        tip('note', ...phrase(t('tr.tipNote'), { keys: caps(v.settings.noteKey) })),
       ),
     )
   }
@@ -530,29 +520,25 @@ function notesBlock(tr: Transcript): HTMLElement {
 }
 
 // ---------------------------------------------------------------- a call while it records
-// The open recording: the person's notes beside the draft of the words (engine/live.py, with
-// `callLive`). One element kept across the page's redraws, so what is typed, its cursor and the
-// draft's scroll stay. The notes are kept by the engine as they are typed (PUT /recordings/<id>/notes)
-// and become the transcript's; the draft's lines are only shown, never kept or logged.
+// The open recording: the person's notes. One element kept across the page's redraws, so what is
+// typed and its cursor stay. The notes are kept by the engine as they are typed
+// (PUT /recordings/<id>/notes) and become the transcript's.
 
-type Recording = { id: string; root: HTMLElement; lines: HTMLElement; field: HTMLTextAreaElement; saved: string; timer?: number }
+type Recording = { id: string; root: HTMLElement; field: HTMLTextAreaElement; saved: string; timer?: number }
 let rec: Recording | undefined
 const NOTES_KEEP_MS = 800
-/** The draft's rows shown: the call's last few minutes. */
-const LIVE_ROWS = 200
 
 function recordingView(r: Row): HTMLElement {
   if (rec?.id === r.id) return rec.root
   leaveRecording()
-  const lines = el('div', { class: 'reclines' })
   const field = el('textarea', { class: 'field report tnotes', maxlength: NOTES_MAX, placeholder: t('calls.notesPlaceholder'), 'aria-label': t('calls.tabNotes') })
   const root = el(
     'div',
     { class: 'recview' },
     el('div', { class: 'recside' }, el('b', {}, t('calls.tabNotes')), field, el('small', { class: 'muted' }, t('calls.notesWhile'))),
-    el('div', { class: 'recside' }, el('b', {}, el('i', { class: 'dot pulse' }), ' ', t('tr.recording')), lines),
+    el('div', { class: 'recside' }, el('b', {}, el('i', { class: 'dot pulse' }), ' ', t('tr.recording')), el('small', { class: 'muted' }, t('tr.afterStop'))),
   )
-  const me: Recording = { id: r.id, root, lines, field, saved: '' }
+  const me: Recording = { id: r.id, root, field, saved: '' }
   field.addEventListener('input', () => {
     window.clearTimeout(me.timer)
     me.timer = window.setTimeout(() => void keepNotes(me), NOTES_KEEP_MS)
@@ -566,7 +552,6 @@ function recordingView(r: Row): HTMLElement {
     })
     .catch(() => undefined)
   rec = me
-  void followLive()
   return root
 }
 
@@ -589,37 +574,6 @@ function leaveRecording(): void {
   if (!rec) return
   void keepNotes(rec)
   rec = undefined
-}
-
-/** The draft's rows, or why there are none. */
-async function followLive(): Promise<void> {
-  const me = rec
-  if (!me) return
-  let state: LiveState = 'failed'
-  let rows: ReturnType<typeof liveRows> = []
-  try {
-    const got = liveAnswer(await api<unknown>('GET', `/recordings/${me.id}/live`))
-    state = got.state
-    rows = liveRows(got.lines, LIVE_ROWS)
-  } catch {
-    // The engine did not answer: the page's own notice says so; the draft waits.
-  }
-  if (rec !== me) return
-  const off = hooks.view()?.settings.callLive ? t('tr.afterStop') : t('calls.liveOff')
-  const why: Partial<Record<LiveState, string>> = { missing: t('call.liveMissing'), card: t('call.liveCard'), failed: t('call.liveFailed'), off }
-  const said = why[state] ?? (rows.length ? '' : t('call.liveWaiting'))
-  const atEnd = me.lines.scrollHeight - me.lines.scrollTop - me.lines.clientHeight < 40
-  me.lines.replaceChildren(
-    ...(said
-      ? [el('small', { class: 'muted' }, said)]
-      : [
-          ...rows.map(l =>
-            el('div', { class: `lline ${l.who}` }, el('span', { class: 'who' }, t(l.who === 'me' ? 'call.liveMe' : 'call.liveOthers')), el('span', { class: 'at' }, clock(l.at)), el('span', {}, l.gap ? t('call.liveGap') : l.text)),
-          ),
-          el('small', { class: 'muted' }, state === 'paused' ? t('call.livePaused') : t('call.liveDraft')),
-        ]),
-  )
-  if (atEnd) me.lines.scrollTop = me.lines.scrollHeight
 }
 
 function progressCard(r: Row): HTMLElement {
@@ -768,23 +722,6 @@ function actions(tr: Transcript): HTMLElement {
     }),
     menu,
   )
-  // Sent once: the engine keeps that one file up to date with every change (store.py save), the notice names it.
-  const toKb =
-    tr.source === 'note'
-      ? null
-      : tr.note
-        ? Object.assign(btn([icon('check'), t('tr.inKbDone')], () => {}, '', t('tr.inKb', { file: fileName(tr.note) })), { disabled: true })
-        : btn([icon('book'), t('tr.toKb')], async () => {
-            try {
-              const { path } = await api<{ path: string }>('POST', `/transcripts/${tr.id}/to-kb`)
-              if (tx.transcript?.id === tr.id) tx.transcript.note = path
-              redrawPage()
-              toast(t('tr.inKb', { file: fileName(path) }), showFile(path))
-            } catch (error) {
-              const choose = error instanceof SpeechError && error.status === 409
-              toast(problem(error), choose ? { label: t('tr.chooseFolder'), run: () => void pickKb() } : undefined, true)
-            }
-          })
   const del = tx.deleting
     ? el(
         'span',
@@ -794,7 +731,7 @@ function actions(tr: Transcript): HTMLElement {
         linkBtn(t('tr.keep'), () => ((tx.deleting = false), redrawPage())),
       )
     : el('button', { class: 'ib del', title: t('tr.delete'), 'aria-label': t('tr.delete'), onclick: () => ((tx.deleting = true), redrawPage()) }, icon('trash'))
-  return el('div', { class: 'tools tacts' }, copy, exporter, toKb, el('span', { class: 'gap' }), del)
+  return el('div', { class: 'tools tacts' }, copy, exporter, el('span', { class: 'gap' }), del)
 }
 
 // An open export menu closes on any click elsewhere.
@@ -816,13 +753,6 @@ async function remove(id: string): Promise<void> {
 
 function notices(v: AppView, r: Row, tr: Transcript): HTMLElement[] {
   const out: HTMLElement[] = []
-  const note = tr.note
-  if (note) {
-    out.push(
-      aside('book-open', ...phrase(t('tr.inKb'), { file: el('b', {}, fileName(note)) }), ' ', linkBtn(t('tr.open'), () => post({ type: 'openPath', path: note })), linkBtn(t('tr.showInFolder'), () => post({ type: 'showInFolder', path: note }))),
-    )
-  }
-  if (tr.noteError) out.push(aside('info', tr.noteError, ' ', linkBtn(t('tr.chooseFolder'), () => void pickKb())))
   if (r.error) out.push(aside('circle-alert', r.error))
   if (tr.lost) out.push(aside('info', t('sum.lost', { n: tr.lost })))
   const speakers = speakersNotice(v, tr)
@@ -923,30 +853,7 @@ function speakersStrip(tr: Transcript): HTMLElement | null {
   }
   strip.append(el('small', {}, t('tr.tapRename')))
   const voiceBox = voiceOffers(tr)
-  // Names read off the screen (callNames): only offered; Apply renames as a tap on the chip does.
-  const hints = Object.entries(tr.speakerHints ?? {}).filter(([key]) => tr.speakers[key])
-  if (hints.length === 0) return voiceBox ? el('div', {}, strip, voiceBox) : strip
-  const offers = hints.map(([key, name]) => {
-    const forget = () => {
-      delete tr.speakerHints?.[key]
-      offer.remove()
-      if (!box.querySelector('.namehint')) box.remove()
-    }
-    const offer = el(
-      'div',
-      { class: 'namehint' },
-      el('span', {}, `${tr.speakers[key]!.name} → ${name}?`),
-      linkBtn(t('tr.applyName'), () => {
-        tr.speakers[key]!.name = name
-        forget()
-        void patch({ speakers: { [key]: name }, speakerHints: { [key]: null } }).then(redrawPage)
-      }),
-      linkBtn(t('tr.dismissName'), () => (forget(), void patch({ speakerHints: { [key]: null } }))),
-    )
-    return offer
-  })
-  const box = el('div', { class: 'namehints' }, ...offers, el('small', {}, t('tr.nameHintNote')))
-  return el('div', {}, strip, box, voiceBox)
+  return voiceBox ? el('div', {}, strip, voiceBox) : strip
 }
 
 /** Names recognised by voice from earlier meetings (engine/voices.py): offered, never applied by themselves. Accept names the speaker
@@ -1005,38 +912,10 @@ function speakerMenu(tr: Transcript, i: number, label: HTMLElement): void {
   window.setTimeout(() => document.addEventListener('click', () => menu.remove(), { once: true }))
 }
 
-/** A call's screenshot from the engine (main adds the key to the app window's requests), large on a click. */
-function shotImage(v: AppView, tr: Transcript, file: string): string {
-  return `http://127.0.0.1:${v.speech.port}/transcripts/${encodeURIComponent(tr.id)}/shots/${encodeURIComponent(file)}`
-}
-
-function showShot(src: string): void {
-  const close = () => (box.remove(), window.removeEventListener('keydown', esc, true))
-  const esc = (event: KeyboardEvent) => event.key === 'Escape' && (event.preventDefault(), event.stopPropagation(), close())
-  const box = el('div', { class: 'shotbig', onclick: close }, el('img', { src, alt: '' }))
-  window.addEventListener('keydown', esc, true)
-  document.body.append(box)
-}
-
 function utterances(v: AppView, tr: Transcript): HTMLElement {
   const many = Object.keys(tr.speakers).length > 1
   const list = el('div', { class: 'utts' })
-  // The screenshots go in at their time, each before the first line said after it.
-  const shots = shownShots(tr.shots)
-  let next = 0
-  const shotsUntil = (at: number) => {
-    const due = []
-    while (next < shots.length && shots[next]!.at < at) due.push(shots[next++]!)
-    if (due.length === 0) return
-    list.append(
-      el('div', { class: 'shots' }, ...due.map(s => {
-        const src = shotImage(v, tr, s.file)
-        return el('button', { class: 'shot', title: clock(s.at), onclick: () => showShot(src) }, el('img', { src, alt: '', loading: 'lazy' }))
-      })),
-    )
-  }
   tr.utterances.forEach((u: Utterance, i: number) => {
-    shotsUntil(u.start)
     const first = i === 0 || tr.utterances[i - 1]?.speaker !== u.speaker
     const text = el('div', {
       class: 'ut',
@@ -1069,7 +948,6 @@ function utterances(v: AppView, tr: Transcript): HTMLElement {
       ),
     )
   })
-  shotsUntil(Infinity)
   return list
 }
 
@@ -1189,7 +1067,6 @@ window.setInterval(() => {
   if (document.hidden || !v || !running(v) || !hooks.shown()) return
   if (!tx.openId || hooks.beside) void loadRows()
   if (tx.openId && tx.row && tx.row.status !== 'done') void loadTranscript()
-  if (rec) void followLive()
 }, 1500)
 
 /** The page opened: the library is asked for at once. */

@@ -21,7 +21,7 @@ import { DOUBLE_MS, HotkeyRecorder, hotkeyLabel, onMac, pageCode, type Recorded 
 import { missing } from '../access'
 import type { AppTab, AppView, Feature, KeyboardLayout, Settings, StorageId, StoragePart, StorageView, ToView, TutorHost } from '../protocol'
 import { LANGUAGES } from '../languages'
-import { CALL_PROGRAMS, COPY_TWICE_KEYS, DEFAULTS, keptForm, myLanguages, SWITCH_SOUNDS, type AppRule, type CallAuto, type EdgeStyle, type ThemeMode } from '../settings'
+import { CALL_PROGRAMS, COPY_TWICE_KEYS, DEFAULTS, keptForm, myLanguages, SWITCH_SOUNDS, type AppRule, type CallAuto, type ThemeMode } from '../settings'
 import type { AppPart } from '../typist'
 // app.ts has a languageName of its own (a code's English name); the interface's is langName here.
 import { formatDate, languageName as langName, setUiLanguage, t, uiLanguage, type Key } from '../i18n'
@@ -32,13 +32,11 @@ import { el, icon } from './dom'
 import { glyph } from './glyphs'
 import { caps, COPY_TWICE } from './keycaps'
 import { lucide, type LucideName } from './lucide'
-import { topFx } from './topfx'
 import { aside, bad, bar, btn, card, chip, enginePlate, grp, ib, lineList, linkBtn, listPage, liveField, navCard, post, row, seg, select, tiles, toggle, toggleCard, toggleKnob, twoNames, uiLanguageCard, warn, wordChips } from './ui'
 import { recommendedModels } from '../setup'
 import { resetSetup, setupNodes } from './setup'
-import { aboutOf, api, computerRows, diarizationOf, engineRows, engineSettings, fault, forgetEngine, gpuRow, hasPart, installed, onRedraw, pickKb, preferRow, running, saveEngine, size as speechSize, speakerRows, speechChoiceRows, testOffer, toast } from './speech'
+import { aboutOf, api, computerRows, diarizationOf, engineRows, fault, forgetEngine, gpuRow, hasPart, installed, onRedraw, preferRow, running, size as speechSize, speakerRows, speechChoiceRows, testOffer, toast } from './speech'
 import { isBeta, versionText } from '../version'
-import { enterNotes, notesBody } from './notes'
 import { backToList, enterTranscripts, leaveTranscripts, libraryFolderCard, newRows, openTranscript, setTranscriptHooks, transcriptOpen, transcriptsBody } from './transcripts'
 
 declare global {
@@ -64,7 +62,7 @@ function phrases<K extends string>(keys: Record<K, Key>): Record<K, string> {
 }
 
 type Action = 'translate' | 'voice' | 'recordings' | 'layout'
-type Page = Action | 'keys' | 'transcripts' | 'notes' | 'translations' | 'phrases' | 'vocabulary' | 'kept' | 'learned' | 'programs' | 'layouts' | 'settings' | 'models' | 'storage' | 'clipboard' | 'access' | 'about' | 'report' | 'search'
+type Page = Action | 'keys' | 'transcripts' | 'translations' | 'phrases' | 'vocabulary' | 'kept' | 'learned' | 'programs' | 'layouts' | 'settings' | 'models' | 'storage' | 'access' | 'about' | 'report' | 'search'
 
 const ACTIONS: readonly Action[] = ['layout', 'voice', 'recordings', 'translate']
 /** Each action's icon, in the sidebar. */
@@ -74,7 +72,6 @@ const PARENT: Partial<Record<Page, Action | 'settings'>> = {
   keys: 'settings',
   models: 'settings',
   storage: 'settings',
-  clipboard: 'settings',
   translations: 'translate',
   phrases: 'voice',
   vocabulary: 'voice',
@@ -90,7 +87,6 @@ const TITLES: Record<Page, string> = phrases({
   recordings: 'nav.recordings',
   layout: 'nav.layout',
   transcripts: 'nav.transcripts',
-  notes: 'nav.notes',
   translations: 'nav.translations',
   phrases: 'nav.phrases',
   vocabulary: 'nav.vocabulary',
@@ -102,7 +98,6 @@ const TITLES: Record<Page, string> = phrases({
   keys: 'nav.keys',
   models: 'nav.models',
   storage: 'nav.storage',
-  clipboard: 'nav.clipboard',
   access: 'nav.access',
   about: 'nav.about',
   report: 'nav.report',
@@ -202,7 +197,7 @@ type NavItem = { page: Page | 'home'; icon: LucideName; title: string; value?: (
 /** The groups, split by hairlines. */
 const NAV: NavItem[][] = [
   [{ page: 'home', icon: 'house', title: t('nav.home') }],
-  [...ACTIONS.map(a => ({ page: a as Page, icon: ICONS[a], title: TITLES[a] })), { page: 'notes', icon: 'notebook-pen', title: TITLES.notes }],
+  ACTIONS.map(a => ({ page: a as Page, icon: ICONS[a], title: TITLES[a] })),
   [
     { page: 'settings', icon: 'settings', title: TITLES.settings },
     { page: 'access', icon: 'shield-check', title: TITLES.access, value: v => String(missing(v.access) || '') },
@@ -329,11 +324,8 @@ const HOME_KEYS: readonly HomeKey[] = [
   { key: 'textKey', title: 'act.translate', page: 'translate', section: 'act.screen' },
   { key: 'typeKey', title: 'act.ownKey', page: 'translate', section: 'act.own' },
   { key: 'dictateKey', title: 'dict.type', page: 'voice', speech: true },
-  { key: 'englishKey', title: 'dict.english', page: 'voice', speech: true },
   { key: 'againKey', title: 'dictate.againKey', page: 'voice', speech: true },
-  { key: 'noteKey', title: 'dict.note', page: 'voice', speech: true },
   { key: 'meetingKey', title: 'call.record', page: 'recordings', speech: true },
-  { key: 'shotKey', title: 'call.shotKey', page: 'recordings', speech: true },
   { key: 'fixKey', title: 'kb.fixKey', page: 'layout', section: 'act.fixGroup', chain: 'fix' },
   { key: 'switchKey', title: 'kb.switchKey', page: 'layout', section: 'act.switchGroup' },
   { key: 'pauseKey', title: 'settings.pauseKey', page: 'keys' },
@@ -741,7 +733,7 @@ function finishMoment(): void {
 // was scrolled to, as a browser does.
 
 /** A page of a page: a long part of it, opened from a line with a chevron or a tile. */
-type SubId = 'card' | 'screen' | 'notes' | 'speakers' | 'fixing' | 'program' | 'languages' | 'forDictate' | 'forTranscribe'
+type SubId = 'card' | 'screen' | 'speakers' | 'fixing' | 'program' | 'languages' | 'forDictate' | 'forTranscribe'
 
 type Place = { name: Page; sub?: SubId }
 
@@ -794,22 +786,18 @@ function show(place: Place | undefined, dir: 1 | -1 | 0, scroll = 0): void {
   if (!view) return
   if (moment) finishMoment()
   const was = open
-  // The Notes page plays a call's sound too, in the transcript open beside its list.
-  if ((was?.name === 'transcripts' || was?.name === 'notes') && place?.name !== was.name) leaveTranscripts()
+  if (was?.name === 'transcripts' && place?.name !== 'transcripts') leaveTranscripts()
   open = place
   keyTrouble = undefined
   // The search's words stay for Back to the results; the field shows them only there.
   findField.value = place?.name === 'search' ? finding : ''
   if (place?.name === 'transcripts' && was?.name !== 'transcripts') enterTranscripts()
-  if (place?.name === 'notes' && was?.name !== 'notes') (enterTranscripts(), enterNotes())
   if (place?.name === 'programs' && !place.sub) askRunningApps()
   // Sizes are measured each time the page opens: a download or a removal elsewhere changes them (Models says what nothing uses).
   if ((place?.name === 'storage' || place?.name === 'models') && was?.name !== place.name) post({ type: 'storage' })
   if (place?.name !== 'models') recommending = false
   asking = ''
   root.classList.toggle('page-open', !!place)
-  // The Notes page is two columns: it takes the window's width, not the one column of the other pages.
-  root.classList.toggle('wide', place?.name === 'notes')
   fillHeader()
   updateNav()
   if (!place) {
@@ -847,7 +835,6 @@ type Sub = { title: string | (() => string); body: (v: AppView) => HTMLElement[]
 const SUBS: Record<SubId, Sub> = {
   card: { title: () => t('listen.cardGroup'), body: cardPage },
   screen: { title: () => t('screen.how'), body: screenHowPage },
-  notes: { title: () => t('dictate.notesFolder'), body: kbRows },
   speakers: { title: () => t('page.speakers'), body: speakerRows, valid: installed },
   fixing: { title: () => t('page.fixing'), body: fixingPage },
   program: { title: () => programOpen, body: programPage, valid: () => !!programOpen },
@@ -976,8 +963,6 @@ function bodyOf(v: AppView): HTMLElement[] {
       return layoutPage(v)
     case 'transcripts':
       return transcriptsBody(v)
-    case 'notes':
-      return notesBody(v)
     case 'translations':
       return translationsPage(v)
     case 'phrases':
@@ -1000,8 +985,6 @@ function bodyOf(v: AppView): HTMLElement[] {
       return modelsPage(v)
     case 'storage':
       return storagePage(v)
-    case 'clipboard':
-      return clipboardPage(v)
     case 'access':
       return accessPage(v)
     case 'about':
@@ -1023,7 +1006,6 @@ const SEARCHED: Place[] = [
   ...ACTIONS.map(name => ({ name })),
   { name: 'translate', sub: 'card' },
   { name: 'translate', sub: 'screen' },
-  { name: 'voice', sub: 'notes' },
   { name: 'layout', sub: 'fixing' },
   { name: 'recordings', sub: 'speakers' },
   { name: 'vocabulary' },
@@ -1033,7 +1015,6 @@ const SEARCHED: Place[] = [
   { name: 'layouts' },
   { name: 'settings' },
   { name: 'keys' },
-  { name: 'clipboard' },
   { name: 'settings', sub: 'languages' },
   { name: 'models' },
   { name: 'models', sub: 'forDictate' },
@@ -1183,7 +1164,6 @@ function tryIt(text: string, how: string): HTMLElement {
 
 type KeyName =
   | 'menuKey'
-  | 'clipboardKey'
   | 'translateKey'
   | 'textKey'
   | 'inPlaceKey'
@@ -1191,17 +1171,13 @@ type KeyName =
   | 'switchKey'
   | 'fixKey'
   | 'dictateKey'
-  | 'englishKey'
-  | 'noteKey'
   | 'againKey'
   | 'meetingKey'
-  | 'shotKey'
   | 'pauseKey'
   | 'windowKey'
 
 const KEY_USE: Record<KeyName, string> = phrases({
   menuKey: 'keys.useMenu',
-  clipboardKey: 'keys.useClipboard',
   translateKey: 'keys.useTranslate',
   textKey: 'keys.useText',
   inPlaceKey: 'keys.useInPlace',
@@ -1209,11 +1185,8 @@ const KEY_USE: Record<KeyName, string> = phrases({
   switchKey: 'keys.useSwitch',
   fixKey: 'keys.useFix',
   dictateKey: 'keys.useDictate',
-  englishKey: 'keys.useEnglish',
-  noteKey: 'keys.useNote',
   againKey: 'keys.useAgain',
   meetingKey: 'keys.useMeeting',
-  shotKey: 'keys.useShot',
   pauseKey: 'keys.usePause',
   windowKey: 'keys.useWindow',
 })
@@ -1636,26 +1609,6 @@ function translationsPage(v: AppView): HTMLElement[] {
 /** A folder or file, in a note: its end shows when it is long. */
 const pathNote = (path: string) => el('small', { class: 'path', title: path }, el('bdi', {}, path))
 
-
-/** Where notes go: the knowledge base folder and the folder inside it, the engine's own settings. */
-function kbRows(v: AppView): HTMLElement[] {
-  const e = engineSettings(v)
-  if (!running(v) || !e) return [card('folder', t('dictate.notesFolder'), [installed(v) ? t('dictate.folderShown') : t('dictate.folderChosen')], null)]
-  const inbox = el('input', {
-    type: 'text',
-    class: 'field',
-    value: e.kbInbox,
-    placeholder: t('dictate.inboxPlaceholder'),
-    'aria-label': t('dictate.inboxAria'),
-    onkeydown: (event: Event) => (event as KeyboardEvent).key === 'Enter' && (event.target as HTMLInputElement).blur(),
-    onchange: (event: Event) => void saveEngine({ kbInbox: (event.target as HTMLInputElement).value.trim() }),
-  })
-  return [
-    card('folder', t('dictate.notesFolder'), [e.kbDir ? pathNote(e.kbDir) : t('dictate.folderNone')], linkBtn(e.kbDir ? t('dictate.change') : t('dictate.choose'), () => void pickKb())),
-    card('notebook-pen', t('dictate.subfolder'), [t('dictate.subfolderNote')], inbox),
-  ]
-}
-
 /** A speech action's model in a few words: Automatic and the one it picked, or the one picked; its download. */
 function speechValue(v: AppView, feature: Feature): string {
   if (!installed(v)) return t('dictate.needsEngine')
@@ -1665,27 +1618,20 @@ function speechValue(v: AppView, feature: Feature): string {
   return `${p.pinned ? p.chosen.label : t('dictate.automatic', { model: p.chosen.label })}${state}`
 }
 
-/** The end of a folder's path, for a tile: "Documents\Notes". */
-const pathTail = (path: string) => path.split(/[\\/]/).filter(Boolean).slice(-2).join('\\')
-
-/** Voice typing: the person's names and phrases and the notes folder on top, the keys, the speech model at the foot. */
+/** Voice typing: the person's names and phrases on top, the keys, the speech model at the foot. */
 function voicePage(v: AppView): HTMLElement[] {
   const s = v.settings
   const k = v.speech.keysOk
   const offer = engineRows(v, 'Dictate')
-  const kb = engineSettings(v)?.kbDir
   return [
     tiles([
       { icon: 'whole-word', title: TITLES.vocabulary, count: s.vocabulary.length || '', open: () => go('vocabulary'), id: 'vocabulary' },
       { icon: 'message-square-text', title: TITLES.phrases, count: v.dictation.recent.length || '', open: () => go('phrases'), id: 'phrases' },
-      { icon: 'folder', title: t('dictate.notesFolder'), sub: kb ? pathTail(kb) : t('act.notChosen'), open: () => openSub('notes'), id: 'notes' },
     ]),
     ...(offer.length ? [grp(t('dictate.engine')), ...offer] : []),
     testOffer(v),
     keyRow('dictateKey', t('dict.type'), t('dictate.typeNote'), !k.dictate),
-    keyRow('englishKey', t('dict.english'), t('dictate.englishNote', { lang: languageName(s.native) }), !k.english),
     keyRow('againKey', t('dictate.againKey'), t('dictate.againNote'), !k.again),
-    keyRow('noteKey', t('dict.note'), t('dictate.noteNote'), !k.note),
     toggle(t('dictate.hold'), s.dictateHold, dictateHold => save({ dictateHold }), t('dictate.holdNote')),
     // On a Mac only the keyboard thread sees a key go up, and it waits for Accessibility (main.ts keysUnseen).
     s.dictateHold && (v.keyboardTrouble === 'macAccess' || v.keyboardTrouble === 'macInput')
@@ -1902,10 +1848,6 @@ function recordingsPage(v: AppView): HTMLElement[] {
     installed(v) ? callAutoRow(v) : null,
     ...(installed(v) && v.settings.callAuto !== 'off' ? callProgramRows(v) : []),
     keyRow('meetingKey', t('call.record'), t('call.keyNote'), !v.speech.keysOk.meeting),
-    installed(v) ? toggleCard('message-square-text', t('call.live'), v.settings.callLive, callLive => save({ callLive }), t('call.liveNote')) : null,
-    installed(v) && v.settings.callLive ? toggleCard('message-square-text', t('call.liveTop'), v.settings.callLiveTop, callLiveTop => save({ callLiveTop }), t('call.liveTopNote')) : null,
-    installed(v) ? toggleCard('camera', t('call.names'), v.settings.callNames, callNames => save({ callNames }), t('call.namesNote')) : null,
-    keyRow('shotKey', t('call.shotKey'), t('call.shotKeyNote'), !v.speech.keysOk.shot),
     ...(running(v) ? [grp(t('transcribe.new')), ...newRows(v)] : []),
     grp(t('transcribe.setup')),
     speakersCard(v),
@@ -2443,36 +2385,6 @@ function keysPage(v: AppView): HTMLElement[] {
   ]
 }
 
-/** The clipboard history: on or off, its key, and the clips, each to copy again, pin or forget; Clear keeps the pinned. */
-function clipboardPage(v: AppView): HTMLElement[] {
-  const s = v.settings
-  const lines = (pinned: boolean) =>
-    lineList(
-      v.clips
-        .filter(c => !!c.pinned === pinned)
-        .map(c => ({ text: c.text, title: `${c.text}\n\n${whenSaid(c.at, Date.now())}\n${t('clips.copyNote')}`, open: () => copyText(c.text), remove: () => post({ type: 'clipForget', at: c.at }) })),
-    )
-  // Each line gets its Pin or Unpin before the cross.
-  const withPins = (list: HTMLElement, pinned: boolean) => {
-    const clips = v.clips.filter(c => !!c.pinned === pinned)
-    list.querySelectorAll('.ln').forEach((ln, i) => {
-      const c = clips[i]
-      if (c) ln.querySelector('.wdel')?.before(linkBtn(t(pinned ? 'clips.unpin' : 'clips.pin'), () => post({ type: 'clipPin', at: c.at, on: !pinned })))
-    })
-    return list
-  }
-  const pinned = v.clips.filter(c => c.pinned).length
-  const recent = v.clips.length - pinned
-  return [
-    toggleCard('copy', t('clips.on'), s.clipboardHistory, clipboardHistory => save({ clipboardHistory }), t('clips.onNote')),
-    s.clipboardHistory ? keyRow('clipboardKey', t('clips.key'), t('clips.keyNote')) : null,
-    pinned ? grp(t('clips.pinned'), pinned) : null,
-    pinned ? withPins(lines(true), true) : null,
-    grp(t('clips.recent'), recent || undefined, recent ? linkBtn(t('keys.clear'), () => post({ type: 'clipsClear' })) : null),
-    recent ? withPins(lines(false), false) : aside('info', t('clips.empty')),
-  ].filter((n): n is HTMLElement => n !== null)
-}
-
 function settingsPage(v: AppView): HTMLElement[] {
   const s = v.settings
   const keys = HOME_KEYS.filter(k => !k.speech || installed(v))
@@ -2481,7 +2393,6 @@ function settingsPage(v: AppView): HTMLElement[] {
       { icon: 'keyboard', title: TITLES.keys, count: keys.filter(k => s[k.key]).length, open: () => go('keys'), id: 'keys' },
       { icon: 'boxes', title: TITLES.models, open: () => go('models'), id: 'models' },
       { icon: 'hard-drive', title: TITLES.storage, count: v.storage?.parts.length ? speechSize(downloadsMb(v.storage)) : undefined, open: () => go('storage'), id: 'storage' },
-      { icon: 'copy', title: TITLES.clipboard, count: v.settings.clipboardHistory ? v.clips.length : undefined, open: () => go('clipboard'), id: 'clipboard' },
     ]),
     grp(t('act.general')),
     uiLanguageCard(s.uiLanguage, uiLanguage => save({ uiLanguage })),
@@ -2512,23 +2423,6 @@ function settingsPage(v: AppView): HTMLElement[] {
     ),
     toggleCard('power', t(onMac ? 'settings.startWithMac' : 'settings.startWithWindows'), s.startWithWindows, startWithWindows => save({ startWithWindows })),
     toggleCard('pause', t('settings.pause'), s.paused, paused => save({ paused }), t('settings.pauseNote')),
-    toggleCard('panel-bottom', t('edge.setting'), s.edgePanel, edgePanel => save({ edgePanel }), t('edge.settingNote')),
-    // The look at the top of the screen (toplook.ts), with the picked one drawn small beside the choice.
-    card(
-      'sparkles',
-      t('edge.style'),
-      [t('edge.styleNote')],
-      el('span', { class: 'fxshow', 'aria-hidden': 'true' }, topFx(s.edgeStyle)),
-      seg<EdgeStyle>(
-        s.edgeStyle,
-        [
-          ['plain', t('edge.stylePlain')],
-          ['glow', t('edge.styleGlow')],
-          ['drop', t('edge.styleDrop')],
-        ],
-        edgeStyle => save({ edgeStyle }),
-      ),
-    ),
     toggleCard('text-cursor', t('bar.setting'), s.selectionBar, selectionBar => save({ selectionBar }), t('bar.settingNote')),
     // Keep the computer awake (awake.ts): how long and whether the screen stays on; turned on from the tray or the menu on one key.
     card(
@@ -2783,8 +2677,7 @@ onRedraw(() => {
 })
 setTranscriptHooks({
   view: () => view,
-  // On the Notes page a transcript opens beside the notes' list: the page stays.
-  shown: () => open?.name === 'transcripts' || open?.name === 'notes',
+  shown: () => open?.name === 'transcripts',
   show: () => go('transcripts'),
   setup: () => go('recordings', 'speakers'),
 })

@@ -23,9 +23,6 @@ export const APP_PARTS: readonly AppPart[] = ['fix', 'switch', 'badge', 'keys', 
 export const TARGET = 'English'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
-/** How Tyts looks at the top of the screen: nothing moving, a warm glow with sparks, or a dark drop. */
-export type EdgeStyle = 'plain' | 'glow' | 'drop'
-export const EDGE_STYLES: readonly EdgeStyle[] = ['plain', 'glow', 'drop']
 
 /** The sounds of a layout switch, media/switch/<name>-<1|2|3>.wav (English's note, then the others' lower): glass and pluck are Kenney's (CC0), string and duck Tyts's own. */
 export const SWITCH_SOUNDS = ['glass', 'pluck', 'string', 'duck'] as const
@@ -55,11 +52,8 @@ export type Settings = {
   cardHeight: number
   /** One key for every action: it opens Tyts's menu by the text cursor, a letter picks (menu.ts); empty for none. */
   menuKey: string
-  /** The clipboard history (cliphistory.ts): the texts copied lately kept to paste again; off unless the person turns it on. Its key opens the list by the text cursor. */
-  clipboardHistory: boolean
   /** A small bar of actions by a text selected with the mouse in another program (barwindow.ts); off by default. */
   selectionBar: boolean
-  clipboardKey: string
   /**
    * Keys (hotkey.ts; empty for none): translate the selection (Tyts copies it), or a piece of the screen;
    * Ctrl+C twice ("Control+C*2") may be the key of one action on the selection: translate or inPlace.
@@ -106,31 +100,15 @@ export type Settings = {
   trayLayout: boolean
   /** Nothing of the keyboard helper while a program fills the screen (a game, a presentation, a video). */
   quietFullScreen: boolean
-  /** The panel at the top of the screen (edgepanel.ts): the pointer resting at the top middle shows it. Off by default. */
-  edgePanel: boolean
-  /** The look at the top of the screen (toplook.ts): how the panel comes in, and what shows there while dictation listens. Plain by default. */
-  edgeStyle: EdgeStyle
   /** A key that pauses Tyts and resumes it; a key that opens its window. Empty for none. */
   pauseKey: string
   windowKey: string
-  /**
-   * Dictate's keys (hotkey.ts notation; empty for none): type what is said where the
-   * cursor is, type it in English, or keep it as a note in the knowledge base. They
-   * work once the speech engine is installed.
-   */
+  /** Dictate's key (hotkey.ts notation; empty for none): types what is said where the cursor is. It works once the speech engine is installed. */
   dictateKey: string
-  englishKey: string
-  noteKey: string
   /** Types the last dictated phrase again where the cursor is (dictationlog.ts); empty for none. */
   againKey: string
   /** Records a call (capture.ts): all of the computer's sound and the microphone; pressed again, stops and saves. None by default. */
   meetingKey: string
-  /** A screenshot of the screen now, while a call records (marked manual, always kept). None by default; Electron's keys only (no double taps). */
-  shotKey: string
-  /** While a call records, a rough draft of its words on the panel (engine live.py, the dictation model on the processor). Off by default. */
-  callLive: boolean
-  /** With `callLive`, the draft's last lines at the top of the screen while the call records. Off by default. */
-  callLiveTop: boolean
   /** The reminder that the others' consent is needed was shown once, before the first call recording. */
   callConsentSeen: boolean
   /** A known call program holding the microphone 10 s (callwatch.ts): nothing, a question, or a recording at once. Off by default. */
@@ -139,8 +117,6 @@ export type Settings = {
   callAutoSkip: string[]
   /** Where the call panel sits, as `dictationBadge` (its own place, not the badge's). */
   callPanelOffset: { dx: number; dy: number }
-  /** Experimental: names for a call's speakers read off its screenshots, offered as hints, never applied by themselves. Off by default. */
-  callNames: boolean
   /**
    * Where the dictation badge sits: its bottom centre from the bottom centre of
    * the work area of the screen being typed in, in CSS pixels, as the person
@@ -149,7 +125,7 @@ export type Settings = {
   dictationBadge: { dx: number; dy: number }
   /** The badge shows while a phrase is dictated; off, only the tray's red dot does, and the badge comes up only to say what went wrong. */
   dictationPanel: boolean
-  /** Hold a dictation key to talk: the release finishes the phrase (a quick tap still toggles). Not the note key. */
+  /** Hold a dictation key to talk: the release finishes the phrase (a quick tap still toggles). */
   dictateHold: boolean
   /**
    * Words dictation and transcripts spell as written, one line each as the
@@ -199,9 +175,7 @@ export const DEFAULTS: Settings = {
   cardWidth: 440,
   cardHeight: 0,
   menuKey: '',
-  clipboardHistory: false,
   selectionBar: false,
-  clipboardKey: '',
   translateKey: '',
   textKey: 'Control+Alt+T',
   inPlaceKey: '',
@@ -226,23 +200,15 @@ export const DEFAULTS: Settings = {
   layoutBadge: false,
   trayLayout: false,
   quietFullScreen: true,
-  edgePanel: false,
-  edgeStyle: 'plain',
   pauseKey: '',
   windowKey: '',
   dictateKey: 'Control+Alt+D',
-  englishKey: '',
-  noteKey: 'Control+Alt+N',
   againKey: '',
   meetingKey: '',
-  shotKey: '',
-  callLive: false,
-  callLiveTop: false,
   callConsentSeen: false,
   callAuto: 'off',
   callAutoSkip: [],
   callPanelOffset: { dx: 0, dy: 0 },
-  callNames: false,
   dictationBadge: { dx: 0, dy: 0 },
   dictationPanel: true,
   dictateHold: false,
@@ -374,9 +340,7 @@ export function normalize(raw: unknown, native = DEFAULTS.native): Settings {
     cardWidth: within(r.cardWidth, CARD_WIDTH, DEFAULTS.cardWidth),
     cardHeight: r.cardHeight === 0 ? 0 : within(r.cardHeight, CARD_HEIGHT, DEFAULTS.cardHeight),
     menuKey: key(r.menuKey, DEFAULTS.menuKey),
-    clipboardHistory: flag(r.clipboardHistory, DEFAULTS.clipboardHistory),
     selectionBar: flag(r.selectionBar, DEFAULTS.selectionBar),
-    clipboardKey: key(r.clipboardKey, DEFAULTS.clipboardKey),
     // Ctrl+C twice was the key of Translate and read aloud (gone): it translates now, unless Translate has a key already.
     translateKey: key(r.translateKey, DEFAULTS.translateKey) || (r.selectKey === COPY_TWICE && r.inPlaceKey !== COPY_TWICE ? COPY_TWICE : ''),
     textKey: key(r.textKey, DEFAULTS.textKey),
@@ -403,23 +367,15 @@ export function normalize(raw: unknown, native = DEFAULTS.native): Settings {
     layoutBadge: flag(r.layoutBadge, DEFAULTS.layoutBadge),
     trayLayout: flag(r.trayLayout, DEFAULTS.trayLayout),
     quietFullScreen: flag(r.quietFullScreen, DEFAULTS.quietFullScreen),
-    edgePanel: flag(r.edgePanel, DEFAULTS.edgePanel),
-    edgeStyle: EDGE_STYLES.includes(r.edgeStyle as EdgeStyle) ? (r.edgeStyle as EdgeStyle) : DEFAULTS.edgeStyle,
     pauseKey: key(r.pauseKey, DEFAULTS.pauseKey),
     windowKey: key(r.windowKey, DEFAULTS.windowKey),
     dictateKey: key(r.dictateKey, DEFAULTS.dictateKey),
-    englishKey: key(r.englishKey, DEFAULTS.englishKey),
-    noteKey: key(r.noteKey, DEFAULTS.noteKey),
     againKey: key(r.againKey, DEFAULTS.againKey),
     meetingKey: key(r.meetingKey, DEFAULTS.meetingKey),
-    shotKey: key(r.shotKey, DEFAULTS.shotKey),
-    callLive: flag(r.callLive, DEFAULTS.callLive),
-    callLiveTop: flag(r.callLiveTop, DEFAULTS.callLiveTop),
     callConsentSeen: flag(r.callConsentSeen, DEFAULTS.callConsentSeen),
     callAuto: CALL_AUTO.includes(r.callAuto as CallAuto) ? (r.callAuto as CallAuto) : DEFAULTS.callAuto,
     callAutoSkip: strings(r.callAutoSkip).filter(name => CALL_PROGRAMS.includes(name)),
     callPanelOffset: badgeOffset(r.callPanelOffset),
-    callNames: flag(r.callNames, DEFAULTS.callNames),
     dictationBadge: badgeOffset(r.dictationBadge),
     dictationPanel: flag(r.dictationPanel, DEFAULTS.dictationPanel),
     dictateHold: flag(r.dictateHold, DEFAULTS.dictateHold),

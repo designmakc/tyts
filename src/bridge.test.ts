@@ -21,27 +21,14 @@ describe('a page that shows text from outside opens, removes and exports nothing
   test('the app window may', () => {
     for (const type of dangerous) expect(messageAllowed('app', type), type).toBe(true)
   })
-  test('the panel at the top of the screen runs the tray\'s commands and its own, saves its switches, and nothing else', () => {
-    expect(pageOf(at('edge.html'))).toBe('edge')
-    for (const type of ['edgeReady', 'edgeHeight', 'edgeAct', 'tray', 'saveSettings']) expect(messageAllowed('edge', type), type).toBe(true)
-    for (const type of [...dangerous, 'copyText', 'pasteText']) expect(messageAllowed('edge', type), type).toBe(false)
-    for (const page of ['app', 'card', 'tray'] as const) expect(messageAllowed(page, 'edgeAct'), page).toBe(false)
-    expect(patchAllowed('edge', { autoFix: false })).toBe(true)
-    expect(patchAllowed('edge', { native: 'German' })).toBe(false)
-    expect(callAllowed('edge', { call: 'speech', method: 'GET', route: '/transcripts' } as never)).toBe(false)
-  })
-  test('the look at the top of the screen only says it is ready', () => {
-    expect(pageOf(at('top.html'))).toBe('top')
-    expect(messageAllowed('top', 'topReady')).toBe(true)
-    for (const type of [...dangerous, 'tray', 'saveSettings', 'edgeAct', 'copyText', 'pasteText']) expect(messageAllowed('top', type), type).toBe(false)
-    for (const page of ['app', 'edge', 'tray'] as const) expect(messageAllowed(page, 'topReady'), page).toBe(false)
-    expect(patchAllowed('top', { edgeStyle: 'glow' })).toBe(false)
-    expect(callAllowed('top', { call: 'speech', method: 'GET', route: '/recordings/1/live' } as never)).toBe(false)
+  test('a page Tyts no longer has (the panel at the top of the screen) may nothing', () => {
+    expect(pageOf(at('edge.html'))).toBe('other')
+    expect(messageAllowed(pageOf(at('edge.html')), 'tray')).toBe(false)
   })
   test('the calls window is the app window\'s Transcripts page: it may what the app window may', () => {
     expect(pageOf(at('calls.html'))).toBe('calls')
     for (const type of dangerous) expect(messageAllowed('calls', type), type).toBe(true)
-    expect(patchAllowed('calls', { callLive: true })).toBe(true)
+    expect(patchAllowed('calls', { callSpeakers: false })).toBe(true)
     expect(callAllowed('calls', { call: 'speech', method: 'GET', route: '/transcripts' } as never)).toBe(true)
     // ...and nothing that is another page's alone.
     expect(messageAllowed('calls', 'menuPick')).toBe(false)
@@ -109,10 +96,10 @@ describe('which settings a page may change', () => {
 
 describe('calls with an answer', () => {
   const speech = (method: string, route: string) => ({ call: 'speech', method, route }) as const
-  test('the dictation badge dictates and records a note, and nothing else', () => {
+  test('the dictation badge dictates, and nothing else', () => {
     expect(callAllowed('dictation', speech('PUT', '/dictate/sessions/a1/3'))).toBe(true)
     expect(callAllowed('dictation', speech('POST', '/dictate?language=auto&expected=ru,en&strict=1&format=pcm16'))).toBe(true)
-    expect(callAllowed('dictation', speech('POST', '/recordings'))).toBe(true)
+    expect(callAllowed('dictation', speech('POST', '/recordings'))).toBe(false)
     expect(callAllowed('dictation', speech('PUT', '/settings'))).toBe(false)
     expect(callAllowed('dictation', speech('GET', '/transcripts'))).toBe(false)
     expect(callAllowed('dictation', speech('GET', '/dictate/../transcripts'))).toBe(false)
@@ -155,7 +142,7 @@ describe('what a page may open with the system', () => {
 describe('the call recording\'s panel', () => {
   test('is a page of its own, the only one that says how its recording goes', () => {
     expect(pageOf(at('capture.html'))).toBe('capture')
-    for (const type of ['captureState', 'captureDone', 'captureHide', 'captureOpenSettings', 'captureAnswer', 'captureExpand']) {
+    for (const type of ['captureState', 'captureDone', 'captureHide', 'captureOpenSettings', 'captureAnswer']) {
       expect(messageAllowed('capture', type), type).toBe(true)
       for (const page of ['app', 'card', 'tray', 'dictation', 'menu'] as const) expect(messageAllowed(page, type), `${page} ${type}`).toBe(false)
     }

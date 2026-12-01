@@ -2,14 +2,12 @@
 // shows one picked text or one snipped piece of the screen at a time.
 import type { DictationEntry } from './dictationlog'
 import type { DeviceProfile } from './hardware'
-import type { EdgeStyle, Settings } from './settings'
+import type { Settings } from './settings'
 import type { AccessId, AccessRow } from './access'
-import type { TopMode, TopRow } from './toplook'
 import type { SpeechPackState, SpeechPart } from './speechpack'
 import type { Choice, Feature, FeaturePlan, SpeechPlan } from './speechplan'
 import type { SpeechHealth, SpeechResult, SpeechServiceState } from './speechservice'
 import type { TranslationEntry } from './translationlog'
-import type { Clip } from './cliphistory'
 import type { TranslatorState } from './translator'
 import type { Learned } from './typist'
 
@@ -136,7 +134,7 @@ export type SpeechView = {
   /** The speed test: offered now (the person has not agreed, and something is still unmeasured), agreed once, models it would measure. */
   test: { offer: boolean; agreed: boolean; runs: number }
   /** The dictation keys are registered (false: another program holds one). */
-  keysOk: { dictate: boolean; note: boolean; english: boolean; again: boolean; meeting: boolean; shot: boolean }
+  keysOk: { dictate: boolean; again: boolean; meeting: boolean }
 }
 
 /** A call recording (capture.ts): getting the sound, recording, paused, being saved, or none. */
@@ -162,8 +160,6 @@ export type AppView = {
   elevatedApp?: string
   /** The texts translated lately, newest first (the last 10). */
   translations: TranslationEntry[]
-  /** The clipboard history: the pinned first, then the texts copied lately, newest first (empty while it is off and was never on). */
-  clips: Clip[]
   /** The translator between English and the person's language: here, downloading, or to be downloaded on the first translation. */
   translator: 'absent' | 'downloading' | 'ready' | 'failed' | 'unsupported'
   /** The keyboard layouts Windows has, in its order. */
@@ -217,8 +213,8 @@ export type TrayView = {
   paused: boolean
   /** "Keep a word as typed…": shown while the fixer works (fixing as one types, or the fix key on); `word` the last word fixed by itself, as typed, and `fixed` what it became (empty when none, or it is kept already). */
   keep: { on: boolean; word: string; fixed: string }
-  /** The speech engine is installed: a note can be started from here; one is being recorded now. */
-  speech: { installed: boolean; recording: boolean; noteKey: string }
+  /** The speech engine is installed; a phrase is being recorded now. */
+  speech: { installed: boolean; recording: boolean }
   /** A call is being recorded: its row stops it. */
   call: boolean
   /** Keep the computer awake (awake.ts): on, and for how long still ("3 h 20 min", or empty until turned off). */
@@ -231,38 +227,8 @@ export type TrayView = {
   dev: boolean
 }
 
-/**
- * What the panel at the top of the screen shows (edgepanel.ts, webview/edge.ts): one problem in the way, if any;
- * whether there is a speech engine, a phrase or a call being recorded; the keys; the switches; the last phrases
- * dictated and the last calls recorded.
- */
-/** What the top of the screen shows while dictation listens or a call records (toplook.ts). */
-export type TopView = { style: EdgeStyle; mode: TopMode; rows: TopRow[] }
-
-export type EdgeView = {
-  /** The look the panel comes in with (settings.edgeStyle). */
-  style: EdgeStyle
-  problem: '' | 'noEngine' | 'paused'
-  speech: boolean
-  dictating: boolean
-  call: boolean
-  /** A call records (not starting, paused or stopping): a screenshot can be taken. */
-  recording: boolean
-  /** The screenshot just asked for: kept, or not; said for a moment. */
-  shot: '' | 'ok' | 'failed'
-  keys: { dictate: string; again: string; call: string; fix: string }
-  autoFix: boolean
-  switchOn: boolean
-  layoutBadge: boolean
-  recent: { at: string; text: string }[]
-  calls: { id: string; title: string; created: string; duration: number }[]
-}
-
-/** What the panel at the top of the screen does besides the tray's commands; each puts the panel away. */
-export type EdgeAct = { act: 'dictate' } | { act: 'again' } | { act: 'shot' } | { act: 'paste'; at: string } | { act: 'openCall'; id: string } | { act: 'setup' }
-
 /** What the tray's panel can do; each puts the panel away first. */
-export type TrayCommand = 'translateCopied' | 'typeToTranslate' | 'translateScreen' | 'note' | 'call' | 'transcripts' | 'transcribe' | 'vocabulary' | 'kept' | 'settings' | 'report' | 'open' | 'quit' | 'awake'
+export type TrayCommand = 'translateCopied' | 'typeToTranslate' | 'translateScreen' | 'call' | 'transcripts' | 'transcribe' | 'vocabulary' | 'kept' | 'settings' | 'report' | 'open' | 'quit' | 'awake'
 
 export type ToView =
   /** `maximized`: the card fills the screen's work area (and stays, pinned, until closed or restored). */
@@ -277,25 +243,21 @@ export type ToView =
   | { type: 'keyEvent'; code: string; down: boolean; at: number }
   /** The tray's panel's whole state. */
   | { type: 'tray'; view: TrayView }
-  /** Show this transcript in the app window (a finished note's balloon). */
+  /** Show this transcript in the app window. */
   | { type: 'openTranscript'; id: string }
   /** A report was made at `file` for the person to attach, or could not be. */
   | { type: 'reported'; file?: string; error?: string }
   /**
-   * The dictation badge: record, then stop (and type it, or keep it as a note), or throw away.
+   * The dictation badge: record, then stop (and type it), or throw away.
    * `session`: the engine's dictation heard while spoken (engine/stream.py), when the engine has them;
    * `expected`: the languages the person uses (their own, English, the others named); the phrase is one of them.
    */
-  | { type: 'dictation'; command: 'start' | 'stop' | 'cancel'; mode: DictationMode; key: string; session?: string; expected?: string[] }
-  /** `note`: said in place of "Typed" (typed as said, and why). */
-  | { type: 'dictationDone'; text: string; note?: string }
+  | { type: 'dictation'; command: 'start' | 'stop' | 'cancel'; key: string; session?: string; expected?: string[] }
   | { type: 'dictationError'; message: string }
-  /** The call recording's panel (capture.ts): record, under `title` (`app`: the call program running, for the engine; ), stop and save, pause or go on, take a screenshot now. */
-  | { type: 'capture'; command: 'start' | 'stop' | 'pause' | 'resume' | 'discard' | 'ask' | 'unask' | 'shot'; title?: string; app?: string; auto?: boolean; live?: boolean }
+  /** The call recording's panel (capture.ts): record, under `title` (`app`: the call program running, for the engine; ), stop and save, pause or go on. */
+  | { type: 'capture'; command: 'start' | 'stop' | 'pause' | 'resume' | 'discard' | 'ask' | 'unask'; title?: string; app?: string; auto?: boolean }
   /** The tray's panel was just shown: focus its first command. */
   | { type: 'trayShown' }
-  | { type: 'edge'; view: EdgeView; fresh?: boolean }
-  | { type: 'top'; view: TopView }
   /** Tyts's menu on one key: what it draws now. */
   | { type: 'menu'; view: MenuView }
   /** The bar by a selection: what it draws now (`n` grows with each showing, which fades it in again). */
@@ -305,11 +267,9 @@ export type ToView =
   /** A click on the bar there (CSS pixels): the keyboard thread kept it from every window, the page finds the button. */
   | { type: 'barClick'; x: number; y: number }
 
-/** What a dictated phrase becomes: typed where the cursor is, typed in English, or a note in the knowledge base. */
-export type DictationMode = 'type' | 'english' | 'note'
 
 /** The menu on one key: its groups of items by letter and name, the one lit, and the one just picked (-1 for none); both count through all the groups. */
-export type MenuView = { groups: { letter: string; label: string }[][]; lit: number; fired: number; foot?: string }
+export type MenuView = { groups: { letter: string; label: string }[][]; lit: number; fired: number }
 
 /** The bar by a selection: the dot alone, the pill, or the pill and "…"'s list (over it when `listAbove`); the pill's buttons and the list's lines by name. */
 export type BarView = { phase: 'dot' | 'pill' | 'list'; row: { id: string; label: string }[]; more: string; list: { id: string; label: string }[][]; listAbove: boolean; n: number }
@@ -352,10 +312,6 @@ export type ToHost =
   | { type: 'barPick'; id: string }
   // The tray's panel.
   | { type: 'trayReady' }
-  | { type: 'edgeReady' }
-  | { type: 'topReady' }
-  | { type: 'edgeHeight'; px: number }
-  | ({ type: 'edgeAct' } & EdgeAct)
   /** The panel's content is this tall, in CSS pixels; the window follows. */
   | { type: 'trayHeight'; px: number }
   | { type: 'tray'; command: TrayCommand }
@@ -385,10 +341,6 @@ export type ToHost =
   /** What Tyts learned from the person's typing: one word out of a list, or everything. */
   | { type: 'unlearn'; list: 'alwaysFix' | 'myWords'; word: string }
   | { type: 'forgetLearned' }
-  /** The clipboard history: a clip pinned or not, one forgotten (by when it was copied), or all but the pinned. */
-  | { type: 'clipPin'; at: string; on: boolean }
-  | { type: 'clipForget'; at: string }
-  | { type: 'clipsClear' }
   /** A backup of the settings and the libraries saved as a file, imported from one (the person picks it), or the settings all back to how they came. */
   | { type: 'exportBackup' }
   | { type: 'importBackup' }
@@ -410,11 +362,9 @@ export type ToHost =
   // The dictation badge.
   | { type: 'dictationReady' }
   /** A phrase to type: the whole recording, as webm (an engine without sessions). */
-  | { type: 'dictationAudio'; mode: DictationMode; audio: Uint8Array }
-  /** A phrase to type, recognized while it was spoken: its text, the language the engine heard ("" when it does not say) and how sure it is. */
-  | { type: 'dictationText'; mode: DictationMode; text: string; language: string; sure: number }
-  /** A note was recorded into the engine as this transcript. */
-  | { type: 'dictationNote'; id: string }
+  | { type: 'dictationAudio'; audio: Uint8Array }
+  /** A phrase to type, recognized while it was spoken. */
+  | { type: 'dictationText'; text: string }
   /** The badge's content is this tall, in CSS pixels; the window follows, its bottom edge kept. */
   | { type: 'dictationHeight'; px: number }
   /** The person folded the badge away for this phrase; `fly`: into the tray, or at once where motion is reduced. */
@@ -432,10 +382,6 @@ export type ToHost =
   | { type: 'captureAnswer'; record: boolean }
   /** "Copy a phrase for the chat": main puts its own sentence (call.phrase) on the clipboard; the page names no text. */
   | { type: 'captureCopyPhrase' }
-  /** The panel opened its draft of the words (taller) or closed it. */
-  | { type: 'captureExpand'; open: boolean }
-  /** A screenshot the person asked for was kept, or was not. */
-  | { type: 'captureShot'; ok: boolean }
   /** From the app window's Recordings page: a call recording started, or stopped and saved. */
   | { type: 'toggleCall' }
   /** The Permissions page: ask the system for this one, or open its settings where it was refused. */
@@ -452,14 +398,6 @@ export type HostCall =
   | { call: 'copy'; text: string }
   /** The programs with a window open now, by .exe name, for the Programs page: answers string[]. */
   | { call: 'runningApps' }
-  /** The Notes page: the knowledge base folder's Markdown files (kbnotes.ts), without those Tyts wrote from a transcript the library still has; answers { dir: string; files: KbRow[] }. */
-  | { call: 'kbList'; query: string }
-  /** One of those files: answers { title, created, text }. */
-  | { call: 'kbRead'; path: string }
-  /** A new name in the same folder: answers the new path; throws 'nameTaken' when a file has it. */
-  | { call: 'kbRename'; path: string; name: string }
-  /** To the system's trash, never deleted for good. */
-  | { call: 'kbTrash'; path: string }
 
 /** What every page has as `window.tutorHost` (preload.ts). */
 export type TutorHost = {

@@ -4,11 +4,11 @@
 // hands over the text (to be typed) or finishes the note in the engine. Its
 // window follows the panel's height; the keys are on the Dictate page, not here.
 
-import { t, type Key } from '../i18n'
-import type { DictationMode, ToView, TutorHost } from '../protocol'
+import { t } from '../i18n'
+import type { ToView, TutorHost } from '../protocol'
 import { el } from './dom'
 import { lucide } from './lucide'
-import { ChunkRecorder, micTrouble, PhraseRecorder, StreamRecorder, type StreamStatus } from './recorder'
+import { micTrouble, PhraseRecorder, StreamRecorder, type StreamStatus } from './recorder'
 import { Wave } from './wave'
 
 declare global {
@@ -19,11 +19,9 @@ declare global {
 
 const host = window.tutorHost
 const root = document.getElementById('badge')!
-const TITLES: Record<DictationMode, Key> = { type: 'dict.type', english: 'dict.english', note: 'dict.note' }
 
-type Recorder = PhraseRecorder | ChunkRecorder | StreamRecorder
+type Recorder = PhraseRecorder | StreamRecorder
 let recorder: Recorder | undefined
-let mode: DictationMode = 'type'
 /** The microphone and the engine are still being asked: a quick stop waits for them. */
 let starting: Promise<void> = Promise.resolve()
 let timer: number | undefined
@@ -118,7 +116,7 @@ function recording(): void {
   words = wordsOf('', t('common.listening'))
   said = ''
   fetching = false
-  show('rec', words, dot, el('span', { class: 'what' }, t(TITLES[mode])), time, heard.canvas)
+  show('rec', words, dot, el('span', { class: 'what' }, t('dict.type')), time, heard.canvas)
   // A new phrase's window starts at its smallest: told the panel's height even when it is the last one's.
   postHeight(true)
   // One tick per 50 ms: the clock, and the levels. A stream hands over every 50 ms it heard;
@@ -132,15 +130,9 @@ function recording(): void {
   heard.start()
 }
 
-async function start(next: DictationMode, session?: string, expected: string[] = []): Promise<void> {
-  mode = next
+async function start(session?: string, expected: string[] = []): Promise<void> {
   dropped = false
-  recorder =
-    mode === 'note'
-      ? new ChunkRecorder(host.call, { source: 'note', slice: 2000 })
-      : session
-        ? new StreamRecorder(host.call, session, expected, onStatus)
-        : new PhraseRecorder()
+  recorder = session ? new StreamRecorder(host.call, session, expected, onStatus) : new PhraseRecorder()
   recording()
   try {
     starting = recorder.start()
@@ -159,14 +151,13 @@ async function stop(): Promise<void> {
   recorder = undefined
   if (!r) return
   const behind = dot?.classList.contains('behind')
-  show('busy', said ? wordsOf(said) : null, el('span', { class: 'spin' }), el('span', { class: 'what' }, mode === 'note' ? t('dict.savingNote') : behind ? t('dict.catchingUp') : t('dict.typing')))
+  show('busy', said ? wordsOf(said) : null, el('span', { class: 'spin' }), el('span', { class: 'what' }, behind ? t('dict.catchingUp') : t('dict.typing')))
   busy = r
   try {
-    if (r instanceof ChunkRecorder) host.post({ type: 'dictationNote', id: await r.finish() })
-    else if (r instanceof StreamRecorder) {
+    if (r instanceof StreamRecorder) {
       const result = await r.finish()
-      if (!dropped) host.post({ type: 'dictationText', mode, text: result.text, language: result.language, sure: result.sure })
-    } else host.post({ type: 'dictationAudio', mode, audio: await r.finish() })
+      if (!dropped) host.post({ type: 'dictationText', text: result.text })
+    } else host.post({ type: 'dictationAudio', audio: await r.finish() })
   } catch (error) {
     if (!dropped) host.post({ type: 'dictationFailed', message: error instanceof Error ? error.message : String(error) })
   } finally {
@@ -192,13 +183,11 @@ window.addEventListener('message', event => {
   const message = event.data as ToView
   if (event.source !== window || !message || typeof message.type !== 'string') return
   if (message.type === 'dictation') {
-    if (message.command === 'start') void start(message.mode, message.session, message.expected)
+    if (message.command === 'start') void start(message.session, message.expected)
     else if (message.command === 'stop') void stop()
     else void cancel()
-  } else if (message.type === 'dictationDone') {
-    show('done', wordsOf(message.text), el('span', { class: 'check' }, '✓'), el('span', { class: 'what' }, message.note ?? (mode === 'note' ? t('dict.saved') : t('dict.typed'))))
   } else if (message.type === 'dictationError') {
-    show('error', wordsOf(message.message), el('span', { class: 'what' }, mode === 'note' ? t('dict.noteFailed') : t('dict.nothingTyped')))
+    show('error', wordsOf(message.message), el('span', { class: 'what' }, t('dict.nothingTyped')))
   }
 })
 

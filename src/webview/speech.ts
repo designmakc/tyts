@@ -32,8 +32,6 @@ export type Row = {
   snippet?: string
 }
 
-import type { Shot } from '../shots'
-
 export type Utterance = { speaker: string; start: number; end: number; text: string; edited?: boolean }
 
 export type Transcript = {
@@ -46,18 +44,12 @@ export type Transcript = {
   speakers: Record<string, { name: string }>
   utterances: Utterance[]
   speakersStatus: 'ok' | 'single' | 'no-part' | 'needs-token' | 'failed'
-  note?: string
-  noteError?: string
   /** The words' times are kept: speakers can be split later without recognizing the text again. */
   hasWords?: boolean
   edited?: string
   /** The call program recorded (Zoom…), pieces of the recording that never reached the engine. */
   app?: string
   lost?: number
-  /** A call's screenshots (shots.ts): the transcript shows the person's and the key ones. */
-  shots?: Shot[]
-  /** Names read off the call's screen (callNames), by speaker: offered until applied or dismissed. */
-  speakerHints?: Record<string, string>
   /** Names offered by the sound of a voice from earlier meetings (engine/voices.py), by speaker: a suggestion, never a name by itself. */
   voiceHints?: Record<string, { name: string; score: number }>
   /** Names offered by voice the person said no to, by speaker: never offered for that speaker again. */
@@ -75,8 +67,6 @@ export type EngineSettings = {
   vocabulary: { word: string; heard: string[] }[]
   hasToken: boolean
   dataDir: string
-  kbDir: string
-  kbInbox: string
   /** The calls folder (engine/calls.py); empty: none. */
 }
 
@@ -228,12 +218,6 @@ export async function saveEngine(changes: Partial<EngineSettings> & { hfToken?: 
     fault(error)
     return false
   }
-}
-
-/** The knowledge base: a folder of .md files (an Obsidian vault will do). */
-export async function pickKb(): Promise<void> {
-  const folder = (await window.tutorHost.call({ call: 'pickFolder', title: t('speech.kbFolder'), current: engine?.kbDir ?? '' })) as string | null
-  if (folder && (await saveEngine({ kbDir: folder }))) toast(t('speech.kbSet', { folder }))
 }
 
 // ---------------------------------------------------------------- the parts

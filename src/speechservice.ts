@@ -66,7 +66,6 @@ export type SpeechHealth = {
   busy: string | null
   queued: number
   dataDir: string
-  kbDir: string
 }
 
 /**

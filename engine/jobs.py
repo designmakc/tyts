@@ -29,7 +29,6 @@ import asr
 import audio
 import calls
 import merge
-import notes
 import vocab
 import voices
 from asr import CudaFailed, Parakeet, Transcriber
@@ -140,25 +139,6 @@ def read_pieces(path: Path) -> dict | None:
         return kept if ok else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
-
-
-# A call's screenshots (PUT /recordings/{id}/shots/{ms}): shots/<ms from the start>[-m].jpg, -m for one the person took.
-SHOT_NAME = re.compile(r"(\d{1,9})(-m)?\.jpg")
-
-
-def shots_in(folder: Path, before: list | None = None) -> list[dict]:
-    """The recording's screenshots by time, as transcript.json keeps them; `key` (set by the summary's pass) kept from `before`."""
-    keys = {s.get("file") for s in before or [] if isinstance(s, dict) and s.get("key")}
-    out = []
-    for path in sorted((folder / "shots").glob("*.jpg"), key=lambda p: int(SHOT_NAME.fullmatch(p.name).group(1)) if SHOT_NAME.fullmatch(p.name) else -1):
-        m = SHOT_NAME.fullmatch(path.name)
-        if not m:
-            continue
-        shot = {"at": int(m.group(1)) / 1000, "file": path.name, "manual": bool(m.group(2))}
-        if path.name in keys:
-            shot["key"] = True
-        out.append(shot)
-    return out
 
 
 class Worker:
@@ -585,13 +565,8 @@ class Worker:
             mixed = audio.mix(list(tracks.values()))
             tracks = {"mixed": (mixed, 0.0)}
             segments, spoken = words(mixed)
-            turns = None
-            if kind != "note":
-                turns, speakers_status = self._speakers(id, mixed, job.get("speakers"), progress)
+            turns, speakers_status = self._speakers(id, mixed, job.get("speakers"), progress)
             utterances, kept = merge.single(segments, turns)
-            if kind == "note":
-                for u in utterances:
-                    u["speaker"] = merge.ME
 
         progress("save")
         labels = [u["speaker"] for u in utterances]
@@ -614,7 +589,7 @@ class Worker:
         }
         # A transcript made again keeps what is not made from the sound: the summary, the call's program, its lost chunks.
         before = store.transcript(id) or {}
-        for key in ("app", "lost", "summary", "notes", "note"):
+        for key in ("app", "lost", "summary", "notes"):
             value = job.get(key, before.get(key))
             if value:
                 transcript[key] = value
@@ -622,15 +597,6 @@ class Worker:
         early = store.folder(id) / "notes.txt"
         if "notes" not in transcript and early.exists():
             transcript["notes"] = early.read_text("utf-8")
-        shots = shots_in(store.folder(id), before.get("shots"))
-        if shots:
-            transcript["shots"] = shots
-        if kind == "note":
-            transcript["title"] = notes.first_words(" ".join(u["text"] for u in utterances), 8)
-            try:
-                transcript["note"] = str(notes.write_note(transcript, settings["kbDir"], settings["kbInbox"]))
-            except notes.NoKnowledgeBase:
-                transcript["noteError"] = "No knowledge base folder is chosen: the note stays in Transcripts"
         # A call goes into the transcripts folder beside a Markdown of its text (calls.py); an imported file gets the Markdown beside it.
         file = row.get("file")
         if kind == "system" and not file:

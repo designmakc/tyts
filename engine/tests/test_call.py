@@ -12,7 +12,6 @@ import app as engine
 import audio
 import export
 import jobs
-import notes
 import settings as settings_module
 from jobs import Worker
 from store import Store
@@ -44,7 +43,7 @@ class FakeBench:
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     s = settings_module.Settings(tmp_path / "speech.json")
-    s.update({"dataDir": str(tmp_path / "Transcripts"), "kbDir": str(tmp_path / "kb")})
+    s.update({"dataDir": str(tmp_path / "Transcripts")})
     monkeypatch.setattr(engine, "settings", s)
     monkeypatch.setattr(engine.state, "store", None)
     monkeypatch.setattr(engine.worker, "submit", lambda id: None)
@@ -167,8 +166,6 @@ def test_exports_put_the_summary_on_top(tmp_path):
     from docx import Document
     paragraphs = [p.text for p in Document(str(tmp_path / "t.docx")).paragraphs]
     assert paragraphs.index("Summary") < paragraphs.index("Ship on Friday") < next(i for i, p in enumerate(paragraphs) if "Hello there." in p)
-    kb = notes.write_transcript(T, str(tmp_path / "kb"), "").read_text("utf-8")
-    assert kb.index("## Summary") < kb.index("Hello there.")
 
 
 def test_notes_are_kept_searched_exported_and_no_edit(client, fake_sound):
@@ -218,85 +215,23 @@ def test_notes_typed_while_the_call_records_become_the_transcripts_and_survive_a
     assert client.get("/recordings/nope/notes", headers=KEY).status_code == 404
 
 
-JPEG = b"\xff\xd8\xff\xe0frame"
-
-
-def test_screenshots_are_kept_beside_the_sound_and_listed_by_time(client, fake_sound):
-    started = client.post("/recordings", headers=KEY, json={"source": "system", "tracks": {"system": {"startedAt": 0}}})
-    id = started.json()["id"]
-    client.request("PUT", f"/recordings/{id}/system/0", headers=KEY, content=b"webm")
-    assert client.request("PUT", f"/recordings/{id}/shots/12000", headers=KEY, content=JPEG).status_code == 204
-    assert client.request("PUT", f"/recordings/{id}/shots/4000", headers=KEY, content=JPEG, params={"manual": "1"}).status_code == 204
-    # Not a JPEG, too large, a time out of range, no key, a page's Origin: refused.
-    assert client.request("PUT", f"/recordings/{id}/shots/1", headers=KEY, content=b"png").status_code == 415
-    assert client.request("PUT", f"/recordings/{id}/shots/1", headers=KEY, content=b"\xff\xd8" + b"x" * (2 << 20)).status_code == 413
-    assert client.request("PUT", f"/recordings/{id}/shots/-1", headers=KEY, content=JPEG).status_code == 400
-    assert client.request("PUT", f"/recordings/{id}/shots/1", content=JPEG).status_code == 401
-    assert client.request("PUT", f"/recordings/{id}/shots/1", headers={"origin": "chrome-extension://" + "a" * 32}, content=JPEG).status_code == 403
-    assert client.post(f"/recordings/{id}/finish", headers=KEY, json={}).status_code == 200
-    # The call has ended: no more.
-    assert client.request("PUT", f"/recordings/{id}/shots/20000", headers=KEY, content=JPEG).status_code == 409
-    store = engine.state.get_store()
-    worker()._transcribe(id, store.row(id))
-    t = store.transcript(id)
-    assert t["shots"] == [{"at": 4.0, "file": "4000-m.jpg", "manual": True}, {"at": 12.0, "file": "12000.jpg", "manual": False}]
-    got = client.get(f"/transcripts/{id}/shots/4000-m.jpg", headers=KEY)
-    assert got.status_code == 200 and got.content == JPEG
-    assert client.get(f"/transcripts/{id}/shots/..%2Fspeech.json", headers=KEY).status_code in (400, 404)
-    assert client.get(f"/transcripts/{id}/shots/audio.ogg", headers=KEY).status_code == 400
-    # A shot marked key by the summary's pass stays so when the call is transcribed again.
-    t["shots"][1]["key"] = True
-    store.save(id, t)
-    store.update(id, status="queued", job={"kind": "system", "task": "redo", "keepAudio": True,
-                                           "inputs": [{"path": str(store.folder(id) / "audio.ogg"), "track": "main", "offset": 0, "temp": False}]})
-    worker()._transcribe(id, store.row(id))
-    assert store.transcript(id)["shots"][1] == {"at": 12.0, "file": "12000.jpg", "manual": False, "key": True}
-    # Deleted with the recording.
-    assert client.request("DELETE", f"/transcripts/{id}", headers=KEY).status_code == 200
-    assert not (store.folder(id) / "shots").exists()
-
-
-def test_a_microphone_recording_takes_no_screenshots(client):
-    id = client.post("/recordings", headers=KEY, json={"source": "mic", "tracks": {"main": {"startedAt": 0}}}).json()["id"]
-    assert client.request("PUT", f"/recordings/{id}/shots/1", headers=KEY, content=JPEG).status_code == 409
-
-
-def test_key_screenshots_and_speaker_hints_are_marks_not_edits(client, fake_sound):
+def test_speaker_hints_are_marks_not_edits(client, fake_sound):
     id = client.post("/recordings", headers=KEY, json={"source": "system", "tracks": {"system": {"startedAt": 0}}}).json()["id"]
     client.request("PUT", f"/recordings/{id}/system/0", headers=KEY, content=b"webm")
-    client.request("PUT", f"/recordings/{id}/shots/12000", headers=KEY, content=JPEG)
     client.post(f"/recordings/{id}/finish", headers=KEY, json={})
     store = engine.state.get_store()
     worker()._transcribe(id, store.row(id))
     speaker = next(iter(store.transcript(id)["speakers"]))
     got = client.request("PATCH", f"/transcripts/{id}", headers=KEY, json={
-        "shots": {"12000.jpg": {"key": True}, "../x.jpg": {"key": True}, "9.jpg": {"key": True}},
         "speakerHints": {speaker: "Olga Petrova", "S9": "Nobody", "me": "Me Myself"},
     })
     assert got.status_code == 200
     t = store.transcript(id)
-    assert t["shots"] == [{"at": 12.0, "file": "12000.jpg", "manual": False, "key": True}]
     assert t["speakerHints"] == ({speaker: "Olga Petrova"} if speaker != "me" else {})
     assert "edited" not in t
-    client.request("PATCH", f"/transcripts/{id}", headers=KEY, json={"shots": {"12000.jpg": {"key": False}}, "speakerHints": {speaker: None}})
+    client.request("PATCH", f"/transcripts/{id}", headers=KEY, json={"speakerHints": {speaker: None}})
     t = store.transcript(id)
-    assert "key" not in t["shots"][0] and "speakerHints" not in t
+    assert "speakerHints" not in t
     # Only Tyts: no key, or a page's Origin, is refused.
-    assert client.request("PATCH", f"/transcripts/{id}", json={"shots": {}}).status_code == 401
-    assert client.request("PATCH", f"/transcripts/{id}", headers={"origin": "chrome-extension://" + "a" * 32}, json={"shots": {}}).status_code in (401, 403)
-
-
-def test_to_kb_writes_one_file_and_keeps_it_current(client, fake_sound, tmp_path):
-    id = record(client)
-    worker()._transcribe(id, engine.state.get_store().row(id))
-    first = client.post(f"/transcripts/{id}/to-kb", headers=KEY).json()["path"]
-    assert client.post(f"/transcripts/{id}/to-kb", headers=KEY).json()["path"] == first
-    assert len(list((tmp_path / "kb").rglob("*.md"))) == 1
-    assert client.get(f"/transcripts/{id}", headers=KEY).json()["transcript"]["note"] == first
-    # A change to the call reaches its file there.
-    client.request("PATCH", f"/transcripts/{id}", headers=KEY, json={"notes": "Ask Olga about the invoice"})
-    assert "Ask Olga" in open(first, encoding="utf-8").read()
-    # The person removed it: it is no longer shown as there, and may be sent again.
-    os.remove(first)
-    assert "note" not in client.get(f"/transcripts/{id}", headers=KEY).json()["transcript"]
-    assert os.path.isfile(client.post(f"/transcripts/{id}/to-kb", headers=KEY).json()["path"])
+    assert client.request("PATCH", f"/transcripts/{id}", json={"speakerHints": {}}).status_code == 401
+    assert client.request("PATCH", f"/transcripts/{id}", headers={"origin": "chrome-extension://" + "a" * 32}, json={"speakerHints": {}}).status_code in (401, 403)

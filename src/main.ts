@@ -34,20 +34,14 @@ import { Awake } from './awake'
 import { backupSummary, makeBackup, readBackup, type BackupRead } from './backup'
 import { callAllowed, messageAllowed, openable, pageOf, patchAllowed, type Page } from './bridge'
 import { callApp, callTitle, runningProcessNames } from './callapps'
-import { addressHints } from './addressed'
 import { answer as answerCall, idleWatch, keepRecording, step as stepCall, type CallAct, type MicUser } from './callwatch'
 import { watchMic } from './micwatch'
 import { CallCapture } from './capture'
-import { keyShots, shotAt, speakerHints, type Shot } from './shots'
 import { accessRows, type AccessId, type AccessRow, type MediaStatus } from './access'
-import { inside, listRows, parseNote, readKb, renamed, type KbNote } from './kbnotes'
 import { DoubleCopy } from './clipboard'
 import { ClipboardGuard } from './clipguard'
 import { Dictation } from './dictation'
 import { DictationLog } from './dictationlog'
-import { EDGE_TICK_MS, EdgeWatch, panelPlace } from './edgepanel'
-import { liveAnswer, liveRows } from './calllive'
-import { TOP_LIVE_MS, TOP_SIZE, topMode, topRows, type TopRow } from './toplook'
 import { fetchPinned, openStream } from './download'
 import { findUpdate } from './update'
 import { frameWindow, WIN11 } from './dwm'
@@ -65,11 +59,11 @@ import { setMacLogin } from './loginmac'
 import { recognize, recognizeMac } from './ocr'
 import { pickLines } from './ocrpick'
 import { paragraphsOf } from './ocrtext'
-import { clipGroups, menuGroups, type BarAction, type MenuAction } from './menu'
+import { menuGroups, type BarAction, type MenuAction } from './menu'
 import { TytsMenu } from './menuwindow'
 import { SelectionBar, type BarSelection } from './barwindow'
 import { placeByTray, placeNear, resize, type Point } from './placement'
-import type { AppTab, AppView, EdgeView, CardKind, CardState, DictationMode, HostCall, Refused, StorageId, StorageView, TextResult, ToHost, ToView, TrayCommand, TrayView } from './protocol'
+import type { AppTab, AppView, CardKind, CardState, HostCall, Refused, StorageId, StorageView, TextResult, ToHost, ToView, TrayCommand, TrayView } from './protocol'
 import { textOutHtml } from './render'
 import { issueUrl, mailUrl, makeReport, namesHere, reportName, type ReportFacts } from './report'
 import { addKept, CARD_WIDTH, DEFAULTS, keptForm, myLanguages, normalize, resetAll, TARGET, type Settings } from './settings'
@@ -90,7 +84,6 @@ import {
   type LanguageWords,
 } from './translate'
 import { TranslationLog } from './translationlog'
-import { ClipHistory, PINS_MOST, clipLine } from './cliphistory'
 import type { Translator } from './translator'
 import { focus, focusedElement, focusedIsPassword, release, saysNothingSelected, selectedText } from './uia'
 import { ctrlHeld, handleOf, inFront, keysLetGo, macConcealed, pressCopy, pressPaste, pressSelectBack, watchClipboard, watchRendering } from './winclip'
@@ -105,7 +98,7 @@ import {
   writeText as writeClipboardText,
   type ClipboardSnapshot,
 } from './winclipboard'
-import { caretOf, exeOf, focusWindow, foreground, fullScreenNow, installedLayouts, layoutTable, windowedApps } from './winkbd'
+import { caretOf, exeOf, focusWindow, foreground, installedLayouts, layoutTable, windowedApps } from './winkbd'
 
 const CARD_MIN = 96
 /** Without a height set by hand, a card grows to this share of the screen. */
@@ -145,7 +138,7 @@ const TRAY_REOPEN_MS = 300
 /** Ctrl+C pressed twice, a key of an action on the selection (settings.ts COPY_TWICE_KEYS), as a card's header draws it too. */
 const DOUBLE_COPY = COPY_TWICE
 /** The settings that are keys of actions. */
-const ACTION_KEYS: readonly (keyof Settings)[] = ['menuKey', 'clipboardKey', 'translateKey', 'textKey', 'inPlaceKey', 'typeKey', 'switchKey', 'fixKey', 'pauseKey', 'windowKey']
+const ACTION_KEYS: readonly (keyof Settings)[] = ['menuKey', 'translateKey', 'textKey', 'inPlaceKey', 'typeKey', 'switchKey', 'fixKey', 'pauseKey', 'windowKey']
 /** The settings the keyboard thread is given (besides the keys). */
 const KEYBOARD_SETTINGS: readonly (keyof Settings)[] = [
   'layouts',
@@ -188,7 +181,7 @@ const LINKS = new Set([
 ])
 
 /** The settings that are Dictate's keys: registered only once the speech engine is installed. */
-const DICTATION_KEYS: readonly (keyof Settings)[] = ['dictateKey', 'englishKey', 'noteKey', 'againKey', 'meetingKey', 'shotKey']
+const DICTATION_KEYS: readonly (keyof Settings)[] = ['dictateKey', 'againKey', 'meetingKey']
 
 // One Tyts at a time, whichever folder it keeps its things in: the lock is taken on Tyts's own
 // folder first, before a test run moves to its own. A second copy (another start, `npm start`, a test
@@ -256,7 +249,7 @@ let callsReady = false
 let pendingCall: string | undefined
 let quitting = false
 let keysOk = { translate: true, text: true, inPlace: true, type: true, pause: true, window: true }
-let speechKeysOk = { dictate: true, note: true, english: true, again: true, meeting: true, shot: true }
+let speechKeysOk = { dictate: true, again: true, meeting: true }
 let speech: SpeechHost
 let dictation: Dictation
 /** The call recording (capture.ts): the computer's sound and the microphone, in its own panel. */
@@ -284,25 +277,10 @@ let elevatedApp: string | undefined
 let frontLayout: { layout: string; caps: boolean } | undefined
 let learned: LearnStore
 let translationLog: TranslationLog
-/** The texts copied lately, when the clipboard history is on. */
-let clips: ClipHistory
 let rivals: string[] = []
 let keyboardApps: string[] = []
 let foreignKeys = false
 let trayPanel: BrowserWindow | undefined
-/** The panel at the top of the screen (edgepanel.ts), its page ready, its height as the page asks, its watch on the pointer. */
-let edgeWin: BrowserWindow | undefined
-let edgeReady = false
-let edgeHeight = 150
-let edgeTimer: NodeJS.Timeout | undefined
-let edgeCalls: EdgeView['calls'] = []
-const edgeWatch = new EdgeWatch()
-let topWin: BrowserWindow | undefined
-let topReady = false
-let topTimer: NodeJS.Timeout | undefined
-/** The recording call's last lines as the top of the screen shows them, and whether its draft is being read at all. */
-let topLines: TopRow[] = []
-let topLive = true
 let trayReady = false
 let trayHeight = 600
 /** The last word fixed by itself, as typed and as fixed, for the tray's "Keep a word as typed…"; kept in memory only. */
@@ -365,8 +343,8 @@ function saveSettings(patch: Partial<Settings>): void {
   }
   if ('startWithWindows' in patch) applyLoginItem()
   // A key may be Electron's or the keyboard thread's (hotkey.ts isAccelerator): both learn of any change.
-  if ([...ACTION_KEYS, ...DICTATION_KEYS, 'paused', 'dictateHold', 'clipboardHistory'].some(k => k in patch)) registerShortcuts()
-  if ([...ACTION_KEYS, ...DICTATION_KEYS, ...KEYBOARD_SETTINGS, 'dictateHold', 'clipboardHistory'].some(k => k in patch)) applyKeyboard()
+  if ([...ACTION_KEYS, ...DICTATION_KEYS, 'paused', 'dictateHold'].some(k => k in patch)) registerShortcuts()
+  if ([...ACTION_KEYS, ...DICTATION_KEYS, ...KEYBOARD_SETTINGS, 'dictateHold'].some(k => k in patch)) applyKeyboard()
   if ('trayLayout' in patch && !settings.trayLayout) frontLayout = undefined
   // Paused while a phrase is recorded: the phrase is dropped, as Esc would.
   if (patch.paused && settings.paused) dictation?.cancel()
@@ -375,8 +353,6 @@ function saveSettings(patch: Partial<Settings>): void {
   // The speech models are chosen from these (speechplan.ts), and the words to spell go with the plan: sent to the engine again.
   if (speech && (['native', 'speechPrefer', 'dictationModel', 'transcriptsModel', 'speechTestAgreed', 'vocabulary', 'corrections'] as const).some(k => k in patch)) speech.replan()
   if ('callAuto' in patch) void callAutoChanged()
-  if ('edgePanel' in patch) applyEdge()
-  if ('edgeStyle' in patch) postEdge()
   if (('selectionBar' in patch || 'paused' in patch) && (!settings.selectionBar || settings.paused)) selectionBar?.gone()
   refreshTray()
   if (shown) postCard()
@@ -439,14 +415,6 @@ function applyUiLanguage(): void {
     trayReady = false
     void trayPanel.loadFile(media('tray.html'), pageOptions())
   }
-  if (edgeWin && !edgeWin.isDestroyed()) {
-    edgeReady = false
-    void edgeWin.loadFile(media('edge.html'), pageOptions())
-  }
-  if (topWin && !topWin.isDestroyed()) {
-    topReady = false
-    void topWin.loadFile(media('top.html'), pageOptions())
-  }
   dictation?.languageChanged()
   oneKeyMenu?.languageChanged()
 }
@@ -468,10 +436,9 @@ function applyColors(): void {
     win.setBackgroundColor(appColor())
     frameWindow(win, { corner: 'default', border: borderColor() })
   }
-  for (const panel of [trayPanel, edgeWin]) {
-    if (!panel || panel.isDestroyed()) continue
-    panel.setBackgroundColor(appColor())
-    frameWindow(panel, { corner: 'round', border: borderColor() })
+  if (trayPanel && !trayPanel.isDestroyed()) {
+    trayPanel.setBackgroundColor(appColor())
+    frameWindow(trayPanel, { corner: 'round', border: borderColor() })
   }
   oneKeyMenu?.repaint()
   // The dictation badge needs nothing: its page draws its ground and edge, and follows the theme itself.
@@ -962,7 +929,6 @@ function appView(): AppView {
     ...(elevatedApp ? { elevatedApp } : {}),
     learned: { alwaysFix: [...learned.alwaysFix], myWords: [...learned.myWords] },
     translations: translationLog.list(10),
-    clips: clips.list(),
     rivals,
     keyboardApps,
     foreignKeys,
@@ -1084,11 +1050,6 @@ function openApp(tab?: AppTab): void {
   if (appWin.isMinimized()) appWin.restore()
   appWin.show()
   appWin.focus()
-}
-
-/** The calls window on one transcript. */
-function openTranscript(id: string): void {
-  openCalls(id)
 }
 
 // ---------------------------------------------------------------- the calls window
@@ -1307,16 +1268,6 @@ function onMessage(message: ToHost, page: Page): void {
       applyKeyboard()
       postApp()
       return
-    case 'clipPin':
-      if (!clips.pin(message.at, message.on)) balloon(t('app.name'), t('clips.pinsFull', { n: PINS_MOST }))
-      postApp()
-      return
-    case 'clipForget':
-      clips.remove(message.at)
-      postApp()
-      return
-    case 'clipsClear':
-      clips.clear()
       postApp()
       return
     case 'forgetLearned':
@@ -1470,15 +1421,12 @@ function onMessage(message: ToHost, page: Page): void {
       if (micRecording) selectionBar?.gone()
       refreshTray()
       return
-    case 'captureShot':
-      shotDone(message.ok)
       return
     case 'captureState':
     case 'captureDone':
     case 'captureHide':
     case 'captureOpenSettings':
     case 'captureAnswer':
-    case 'captureExpand':
       capture?.message(message)
       return
     case 'captureCopyPhrase':
@@ -1494,34 +1442,6 @@ function onMessage(message: ToHost, page: Page): void {
     case 'trayReady':
       trayReady = true
       refreshTray()
-      return
-    case 'edgeReady':
-      edgeReady = true
-      postEdge(true)
-      return
-    case 'topReady':
-      topReady = true
-      applyTop()
-      return
-    case 'edgeHeight':
-      edgeHeight = Math.ceil(message.px)
-      if (edgeWin?.isVisible()) edgeWin.setBounds({ ...edgeWin.getBounds(), height: edgeHeight })
-      return
-    case 'edgeAct':
-      // A screenshot leaves the panel where it is (it is not in the picture: content protection), and says what became of it.
-      if (message.act === 'shot') {
-        if (!capture?.shot()) shotDone(false)
-        return
-      }
-      hideEdge()
-      if (message.act === 'dictate') dictation.press('type', settings.dictateKey)
-      else if (message.act === 'again') dictation.typeAgain()
-      else if (message.act === 'openCall') openCalls(message.id)
-      else if (message.act === 'setup') openApp('recordings')
-      else {
-        const entry = dictationLog.list().find(e => e.at === message.at)
-        if (entry) void typeText(`${entry.text} `).catch(error => console.warn('Tyts: could not type the phrase', error))
-      }
       return
     case 'trayHeight':
       trayHeight = Math.ceil(message.px)
@@ -1539,7 +1459,6 @@ function onMessage(message: ToHost, page: Page): void {
       return
     }
     case 'tray':
-      hideEdge()
       // Keeping awake is a switch: the panel stays, as for Pause.
       if (message.command !== 'awake') hideTrayPanel()
       runTrayCommand(message.command)
@@ -1785,27 +1704,6 @@ async function translateTextCard(id: number, text: string, from: string, to: str
   }
 }
 
-// ---------------------------------------------------------------- the knowledge base's notes
-
-/** The knowledge base folder's notes, without the files Tyts wrote from a transcript the library still has (the same note twice). */
-async function kbNotes(): Promise<{ dir: string; notes: KbNote[] }> {
-  const dir = speech?.service.health?.kbDir ?? ''
-  if (!dir) return { dir: '', notes: [] }
-  const notes = await readKb(dir)
-  if (!notes.some(n => n.made)) return { dir, notes }
-  const rows = await speech.call<{ created: string }[]>('GET', '/transcripts')
-  const kept = new Set(rows.ok ? rows.data.map(r => r.created.slice(0, 16)) : [])
-  return { dir, notes: notes.filter(n => !n.made || !kept.has(n.made)) }
-}
-
-/** A path the Notes page names, as a Markdown file inside the knowledge base folder; anything else is refused. */
-async function kbFile(p: unknown): Promise<string> {
-  const dir = speech?.service.health?.kbDir ?? ''
-  if (typeof p !== 'string' || !dir) throw new Error('Not a note of the knowledge base')
-  const [base, full] = await Promise.all([fs.promises.realpath(dir), fs.promises.realpath(p)])
-  if (!inside(base, full)) throw new Error('Not a note of the knowledge base')
-  return full
-}
 /** Opens Windows' snipping overlay; the text of the picture it puts on the clipboard is translated. */
 function snip(via?: string): void {
   hideCard()
@@ -1925,7 +1823,7 @@ function onClipboardChange(): void {
     log(`copy: came in ${now - copyWanted.since} ms from ${copyWanted.exe}`)
     copyWanted = undefined
     // A password manager's copy (marked "do not watch") is not shown.
-    const secret = privateCopy()
+    const secret = concealedCopy()
     afterSettling(async () => {
       // The copy Tyts pressed: taken back once read.
       clipGuard.claim()
@@ -1950,7 +1848,6 @@ function onClipboardChange(): void {
       // A copy without a picture is the person's own: the snip is not coming.
       if (!png) {
         endSnip()
-        rememberCopy()
         return doubleCopyChange(now, ctrl)
       }
       snipSince = 0
@@ -1961,41 +1858,12 @@ function onClipboardChange(): void {
     })
     return
   }
-  rememberCopy()
   doubleCopyChange(now, ctrl)
 }
 
 /** A password manager's copy, marked for others to leave alone: on Windows its "do not watch" formats, on a Mac nspasteboard.org's concealed and transient types. */
 function concealedCopy(): boolean {
   return onMac ? macConcealed() : privateCopy()
-}
-
-/** The person copied something: its text kept in the clipboard history when that is on; never a password manager's copy, nor while Tyts borrows the clipboard. */
-function rememberCopy(): void {
-  if (!settings.clipboardHistory || settings.paused || concealedCopy()) return
-  afterSettling(async () => {
-    if (clipboardBusy || concealedCopy()) return
-    if (clips.add(await clipboard.readText())) postApp()
-  })
-}
-
-/** The clips the list by the cursor shows at most: the pinned (10 at most), then the newest. */
-const CLIPS_SHOWN = 15
-
-/** The clipboard history's key, or its item in the menu: the list by the text cursor, pressed again it goes; a clip picked is pasted where the keyboard is, the clipboard put back after. */
-function openClips(): void {
-  if (!settings.clipboardHistory) return
-  if (oneKeyMenu?.isOpen) return oneKeyMenu.close()
-  const list = clips.list().slice(0, CLIPS_SHOWN)
-  if (list.length === 0) return keyboard.say(t('clips.nothing'), NOTHING_SAY_MS)
-  oneKeyMenu?.toggle({
-    groups: clipGroups(list, clipLine),
-    foot: t('clips.foot'),
-    run: index => {
-      const clip = list[index]
-      if (clip) typeText(clip.text).catch(error => console.warn('Tyts: could not paste the clip', error))
-    },
-  })
 }
 
 /** The action on the selection whose key is Ctrl+C twice, if one has it (one at most: the settings keep a key for one use). */
@@ -2010,7 +1878,7 @@ function doubleCopyChange(now: number, ctrl: boolean): void {
   // Copying from the card itself is not a request, nor is any copy while Tyts is paused, nor a password
   // manager's copy (marked "do not watch"): Ctrl+C twice on a password never shows or reads it.
   const purpose = copyTwicePurpose()
-  if (card?.isFocused() || !purpose || settings.paused || privateCopy()) return
+  if (card?.isFocused() || !purpose || settings.paused || concealedCopy()) return
   if (!copies.change(now, ctrl)) return
   const at = screen.getCursorScreenPoint()
   // Paste and Translate in place go back to the window copied from (and the translator's to its field), as the selection keys do.
@@ -2072,7 +1940,7 @@ const NOTHING_SAY_MS = 2600
  * being finished is left to finish.
  */
 function menuPressed(): void {
-  if (dictation.state === 'recording') return dictation.press(dictation.mode, settings.menuKey)
+  if (dictation.state === 'recording') return dictation.press(settings.menuKey)
   if (dictation.state === 'idle') oneKeyMenu?.toggle()
 }
 
@@ -2087,16 +1955,12 @@ function runMenu(action: MenuAction): void {
     case 'screen':
       return snip(via)
     case 'dictate':
-      return dictation.press('type', via)
-    case 'english':
-      return dictation.press('english', via)
+      return dictation.press(via)
     case 'fix':
       return keyboard.fixNow()
     case 'awake':
       toggleAwake()
       return keyboard.say(awake.on ? t('menu.awakeOn', { time: awakeLeft() || t('tray.awakeUntilOff') }) : t('menu.awakeOff'), NOTHING_SAY_MS)
-    case 'clipboard':
-      return openClips()
   }
 }
 
@@ -2167,7 +2031,7 @@ function registerShortcuts(): void {
   // Paused: no key but the pause key, and none is "taken".
   if (settings.paused) {
     keysOk = { translate: true, text: true, inPlace: true, type: true, pause: register(settings.pauseKey, togglePause), window: true }
-    speechKeysOk = { dictate: true, english: true, note: true, again: true, meeting: true, shot: true }
+    speechKeysOk = { dictate: true, again: true, meeting: true }
     return
   }
   keysOk = {
@@ -2178,8 +2042,6 @@ function registerShortcuts(): void {
     pause: register(settings.pauseKey, togglePause),
     window: register(settings.windowKey, () => openApp()),
   }
-  // ponytail: not counted among the keys "taken" by another program; add it to keysOk if people hit that
-  if (settings.clipboardHistory) register(settings.clipboardKey, openClips)
   if (onMac) {
     // The menu key is the keyboard thread's on Windows; a Mac has none.
     register(settings.menuKey, menuPressed)
@@ -2187,18 +2049,12 @@ function registerShortcuts(): void {
     if (!settings.translateKey) register('Control+Shift+Y', () => selection('translate'))
   }
   // Dictate's keys mean nothing before the engine is there; then each starts and stops a phrase.
-  // Held to talk, the keys but the note's are the keyboard thread's, which sees them go up (keyboard.ts apply);
-  // a thread that sees no key leaves them to Electron, a press to start and a press to stop.
-  const dictate = (mode: DictationMode, key: string) =>
-    speech?.installed ? (settings.dictateHold && !keysUnseen && mode !== 'note') || register(key, () => dictation.press(mode, key)) : true
+  // Held to talk, the key is the keyboard thread's, which sees it go up (keyboard.ts apply);
+  // a thread that sees no key leaves it to Electron, a press to start and a press to stop.
   speechKeysOk = {
-    dictate: dictate('type', settings.dictateKey),
-    english: dictate('english', settings.englishKey),
-    note: dictate('note', settings.noteKey),
+    dictate: speech?.installed ? (settings.dictateHold && !keysUnseen) || register(settings.dictateKey, () => dictation.press(settings.dictateKey)) : true,
     again: speech?.installed ? register(settings.againKey, () => dictation.typeAgain()) : true,
     meeting: speech?.installed ? register(settings.meetingKey, toggleCall) : true,
-    // ponytail: Electron's keys only, the keyboard thread knows no 'shot' action (typist.ts KeyAction); a double tap or a mouse button is refused
-    shot: speech?.installed && settings.shotKey ? isAccelerator(settings.shotKey) && register(settings.shotKey, () => capture?.shot()) : true,
   }
   const taken = [
     !keysOk.translate && settings.translateKey,
@@ -2208,11 +2064,8 @@ function registerShortcuts(): void {
     !keysOk.pause && settings.pauseKey,
     !keysOk.window && settings.windowKey,
     !speechKeysOk.dictate && settings.dictateKey,
-    !speechKeysOk.english && settings.englishKey,
-    !speechKeysOk.note && settings.noteKey,
     !speechKeysOk.again && settings.againKey,
     !speechKeysOk.meeting && settings.meetingKey,
-    !speechKeysOk.shot && settings.shotKey,
   ].filter((k): k is string => !!k)
   // The settings window shows the trouble itself; the balloon is for a start without it.
   if (taken.length > 0 && !(appWin?.isVisible() ?? false)) {
@@ -2230,7 +2083,7 @@ function applyKeyboard(): void {
   keyboardTrouble = keysUnseen ? macTrouble : undefined
   try {
     // Dictate's keys work only once the engine is installed, here as with Electron's shortcuts; paused, the helper keeps the pause key alone.
-    keyboard.apply(speech?.installed ? settings : { ...settings, dictateKey: '', englishKey: '', noteKey: '', againKey: '', meetingKey: '' }, learned.forThread())
+    keyboard.apply(speech?.installed ? settings : { ...settings, dictateKey: '', againKey: '', meetingKey: '' }, learned.forThread())
   } catch (error) {
     keyboardTrouble = messageOf(error)
   }
@@ -2444,7 +2297,7 @@ export async function startCall(auto?: { app: string; title: string | null }): P
   // Without the microphone the others are still recorded (the panel says so).
   if (onMac) await systemPreferences.askForMediaAccess('microphone').catch(() => false)
   const known = auto?.app ?? callApp(await runningProcessNames())
-  capture.start(auto?.title ?? callTitle(known, new Date()), known ?? undefined, !!auto, settings.callLive)
+  capture.start(auto?.title ?? callTitle(known, new Date()), known ?? undefined, !!auto)
 }
 
 // ---------------------------------------------------------------- a call that starts by itself
@@ -2502,101 +2355,6 @@ export async function stopCall(): Promise<string | null> {
   return (await capture?.stop()) ?? null
 }
 
-/** A saved call's transcript is looked for this often, and waited for this long (a very long recording on the processor). */
-const TRANSCRIPT_POLL_MS = 5000
-const TRANSCRIPT_WAIT_MS = 6 * 3600_000
-
-/** After a call is saved: once the engine has transcribed it, its screenshots are marked. */
-async function shotsWhenDone(id: string): Promise<void> {
-  const until = Date.now() + TRANSCRIPT_WAIT_MS
-  while (Date.now() < until && !quitting) {
-    await new Promise(resolve => setTimeout(resolve, TRANSCRIPT_POLL_MS))
-    const got = await speech?.call<{ row: { status: string } }>('GET', `/transcripts/${encodeURIComponent(id)}`)
-    if (!got?.ok) {
-      // Gone (deleted) or the engine is down for good: nothing to wait for.
-      if (got && got.status === 404) return
-      continue
-    }
-    const status = got.data.row.status
-    if (status === 'failed') return
-    if (status === 'done') return markShots(id)
-  }
-}
-
-// ---------------------------------------------------------------- a call's screenshots: key frames, their text, names as hints
-
-/** A call's transcript as main reads it, for its screenshots (in the folder of its sound). */
-type CallTranscript = { id: string; speakers: Record<string, { name: string }>; utterances: { speaker: string; start: number; text: string }[]; audioPath?: string; shots?: Shot[] }
-/** Screenshots read at most in one pass (OCR: about a second each on a Mac, a few on Windows). */
-const SHOTS_READ_MAX = 40
-/** Screenshots read per speaker for a name. */
-const NAME_SHOTS = 6
-const SHOT_FILE = /^\d{1,9}(-m)?\.jpg$/
-/** Each screenshot's lines, read once while Tyts runs. Never logged. */
-const shotTexts = new Map<string, string[]>()
-
-async function shotLines(tr: CallTranscript, shot: Shot): Promise<string[]> {
-  const key = `${tr.id}/${shot.file}`
-  const known = shotTexts.get(key)
-  if (known) return known
-  let lines: string[] = []
-  if (tr.audioPath && SHOT_FILE.test(shot.file)) {
-    try {
-      const result = await ocrRead(path.join(path.dirname(tr.audioPath), 'shots', shot.file))
-      lines = pickLines(result.readings, ocrKnown()).map(l => l.text.trim()).filter(Boolean)
-    } catch (error) {
-      log(`shots: one could not be read: ${messageOf(error)}`)
-    }
-  }
-  // ponytail: dropped whole past 500
-  if (shotTexts.size > 500) shotTexts.clear()
-  shotTexts.set(key, lines)
-  return lines
-}
-
-/**
- * After a call is transcribed: the screenshots of the moments a speaker points at the screen ("смотрите", "as you can
- * see") are marked key, and with `callNames` each other speaker gets a name: how the others call them (addressed.ts)
- * or the one read off the shots of their turns, as a hint the page offers (never applied by itself). Only counts are logged.
- */
-async function markShots(id: string): Promise<void> {
-  try {
-    const got = await speech?.call<{ transcript: CallTranscript | null }>('GET', `/transcripts/${encodeURIComponent(id)}`)
-    const tr = got?.ok ? got.data.transcript : null
-    if (!tr) return
-    const shots = tr.shots ?? []
-    const keys = keyShots(shots, tr.utterances)
-    let hints: Record<string, string> = {}
-    if (settings.callNames) {
-      const seen: Record<string, string[][]> = {}
-      let read = 0
-      for (const speaker of Object.keys(tr.speakers)) {
-        if (speaker === 'me') continue
-        const near = [...new Set(tr.utterances
-          .filter((u, i) => u.speaker === speaker && tr.utterances[i - 1]?.speaker !== speaker)
-          .map(u => shotAt(shots, u.start))
-          .filter((s): s is Shot => !!s))]
-        const step = Math.ceil(near.length / NAME_SHOTS)
-        seen[speaker] = []
-        for (const shot of near.filter((_, i) => i % step === 0)) if (read++ < SHOTS_READ_MAX) seen[speaker].push(await shotLines(tr, shot))
-      }
-      // How the others call a speaker (addressed.ts), then the name on the screen, which is the surer.
-      hints = { ...addressHints(tr.utterances), ...speakerHints(seen) }
-    }
-    const changes = {
-      ...(keys.length ? { shots: Object.fromEntries(keys.map(file => [file, { key: true }])) } : {}),
-      ...(Object.keys(hints).length ? { speakerHints: hints } : {}),
-    }
-    if (Object.keys(changes).length) {
-      const saved = await speech.call('PATCH', `/transcripts/${encodeURIComponent(id)}`, changes)
-      if (!saved.ok) throw new Error(saved.error)
-    }
-    log(`shots: ${keys.length} key of ${shots.length}, ${Object.keys(hints).length} speaker name hints`)
-  } catch (error) {
-    log(`shots: not marked: ${messageOf(error)}`)
-  }
-}
-
 /** Quitting while a call is recorded asks first; stopped, it is saved before Tyts goes. */
 async function quitDuringCall(): Promise<void> {
   const { response } = await dialog.showMessageBox({
@@ -2639,7 +2397,7 @@ function trayView(): TrayView {
       on: settings.autoFix || (!!settings.fixKey && settings.fixKeyOn),
       ...(lastAutoFix && !settings.keepWords.includes(lastAutoFix.word) ? lastAutoFix : { word: '', fixed: '' }),
     },
-    speech: { installed: speech?.installed ?? false, recording: dictation?.state === 'recording', noteKey: settings.noteKey },
+    speech: { installed: speech?.installed ?? false, recording: dictation?.state === 'recording' },
     call: capture?.busy ?? false,
     awake: { on: awake.on, left: awakeLeft() },
     translator: translator.state(langCode(settings.native)).status,
@@ -2657,222 +2415,9 @@ function refreshTray(): void {
   sendTrayView()
 }
 
-/** The tray's panel drawn again, the icon left as it is; the panel at the top of the screen too, while it shows. */
+/** The tray's panel drawn again, the icon left as it is. */
 function sendTrayView(): void {
   if (trayPanel && trayReady && !trayPanel.isDestroyed()) trayPanel.webContents.send('to-view', { type: 'tray', view: trayView() } satisfies ToView)
-  postEdge()
-  applyTop()
-}
-
-// ---------------------------------------------------------------- the panel at the top of the screen
-// Shown when the pointer rests at the top middle of a screen (edgepanel.ts), while
-// settings.edgePanel is on: the pointer's place is asked every EDGE_TICK_MS, nothing
-// else runs. The panel never takes the focus (`focusable: false`), so dictation and
-// a phrase pasted from it go into the program the person was in.
-
-/** The screenshot just asked for, as the panel says it for a moment. */
-let edgeShot: { fate: 'ok' | 'failed'; until: number } = { fate: 'ok', until: 0 }
-const EDGE_SHOT_MS = 2500
-function shotDone(ok: boolean): void {
-  edgeShot = { fate: ok ? 'ok' : 'failed', until: Date.now() + EDGE_SHOT_MS }
-  postEdge()
-  setTimeout(postEdge, EDGE_SHOT_MS + 50)
-}
-
-/** What the panel shows (protocol.ts EdgeView). */
-function edgeView(): EdgeView {
-  return {
-    style: settings.edgeStyle,
-    problem: settings.paused ? 'paused' : speech?.installed ? '' : 'noEngine',
-    speech: speech?.installed ?? false,
-    dictating: dictation?.state === 'recording',
-    call: capture?.busy ?? false,
-    recording: capture?.state === 'recording',
-    shot: Date.now() < edgeShot.until ? edgeShot.fate : '',
-    keys: { dictate: settings.dictateKey, again: settings.againKey, call: settings.meetingKey, fix: settings.fixKey },
-    autoFix: settings.autoFix,
-    switchOn: settings.switchOn,
-    layoutBadge: settings.layoutBadge,
-    recent: dictationLog.list(3).map(e => ({ at: e.at, text: e.text })),
-    calls: edgeCalls,
-  }
-}
-
-/** `fresh`: the panel has just been shown, and comes in its look. */
-function postEdge(fresh = false): void {
-  if (edgeWin && edgeReady && !edgeWin.isDestroyed() && edgeWin.isVisible()) edgeWin.webContents.send('to-view', { type: 'edge', view: edgeView(), ...(fresh ? { fresh } : {}) } satisfies ToView)
-}
-
-/** The setting turned on or off: the pointer is watched, or no more. */
-function applyEdge(): void {
-  clearInterval(edgeTimer)
-  edgeTimer = undefined
-  // While a call records the panel comes whatever the setting: its camera button takes a screenshot.
-  if (settings.edgePanel || capture?.busy) edgeTimer = setInterval(edgeTick, EDGE_TICK_MS)
-  else hideEdge()
-}
-
-function edgeTick(): void {
-  const point = screen.getCursorScreenPoint()
-  const display = screen.getDisplayNearestPoint(point)
-  const panel = edgeWin && !edgeWin.isDestroyed() && edgeWin.isVisible() ? edgeWin.getBounds() : undefined
-  // Only asked at the very top: on Windows it reads the window in front.
-  // ponytail: on a Mac a full-screen program is a screen without a menu bar; one whose menu bar hides by itself gets no panel either.
-  const fullScreen = !panel && point.y <= display.bounds.y + 2 && (process.platform === 'win32' ? fullScreenNow() : display.workArea.y === display.bounds.y)
-  const step = edgeWatch.step({ now: Date.now(), point, screen: display.bounds, fullScreen, panel })
-  if (step === 'show') showEdge(display.workArea)
-  else if (step === 'hide') hideEdge()
-}
-
-function createEdgeWindow(): BrowserWindow {
-  const win = new BrowserWindow({
-    width: 480,
-    height: edgeHeight,
-    show: false,
-    frame: false,
-    resizable: false,
-    movable: false,
-    minimizable: false,
-    maximizable: false,
-    fullscreenable: false,
-    skipTaskbar: true,
-    focusable: false,
-    alwaysOnTop: true,
-    title: t('app.name'),
-    backgroundColor: appColor(),
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      spellcheck: false,
-      backgroundThrottling: false,
-    },
-  })
-  frameWindow(win, { corner: 'round', border: borderColor() })
-  win.setAlwaysOnTop(true, 'pop-up-menu')
-  // Not in a call's screenshot taken from its own button.
-  win.setContentProtection(true)
-  win.removeMenu()
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  win.webContents.on('will-navigate', event => event.preventDefault())
-  logPageErrors(win, 'edge panel')
-  win.on('closed', () => {
-    edgeWin = undefined
-    edgeReady = false
-  })
-  void win.loadFile(path.join(app.getAppPath(), 'media', 'edge.html'), pageOptions())
-  return win
-}
-
-/** Under the top of `work` (a Mac's menu bar), centred; the last calls are asked for as it opens. */
-function showEdge(work: Rectangle): void {
-  if (!edgeWin || edgeWin.isDestroyed()) edgeWin = createEdgeWindow()
-  edgeWin.setBounds(panelPlace(work, { width: 480, height: edgeHeight }))
-  edgeWin.showInactive()
-  postEdge(true)
-  if (speech?.ready) {
-    void speech.call<{ id: string; title: string; created: string; duration: number; source: string }[]>('GET', '/transcripts').then(r => {
-      if (!r.ok) return
-      edgeCalls = r.data.filter(row => row.source === 'system' || row.source === 'meet').slice(0, 3).map(({ id, title, created, duration }) => ({ id, title, created, duration }))
-      postEdge()
-    })
-  }
-}
-
-function hideEdge(): void {
-  if (edgeWin && !edgeWin.isDestroyed() && edgeWin.isVisible()) edgeWin.hide()
-}
-
-// ---------------------------------------------------------------- the look at the top of the screen
-// While dictation listens: the glow or the drop (settings.edgeStyle). While a call
-// records with its draft read (callLive) and wanted here (callLiveTop): the draft's
-// last lines, asked from the engine every TOP_LIVE_MS. What shows is toplook.ts's
-// to say. The window has no ground, takes no pointer and no focus, and asks the
-// system to keep it out of screenshots and a shared screen (a newer macOS may not).
-// Nothing runs while it is put away.
-
-function applyTop(): void {
-  const dictating = dictation?.state === 'recording'
-  const lines = !!capture?.busy && !!capture.id && settings.callLive && settings.callLiveTop
-  if (lines && !topTimer) {
-    topTimer = setInterval(() => void topTick(), TOP_LIVE_MS)
-    void topTick()
-  } else if (!lines && topTimer) {
-    clearInterval(topTimer)
-    topTimer = undefined
-    topLines = []
-    topLive = true
-  }
-  const shown = !!topWin && !topWin.isDestroyed() && topWin.isVisible()
-  const hide = () => shown && topWin?.hide()
-  if (!dictating && !lines) return void hide()
-  const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
-  // ponytail: as the panel's: on a Mac a program fills a screen that has no menu bar.
-  const quiet = settings.quietFullScreen && (process.platform === 'win32' ? fullScreenNow() : display.workArea.y === display.bounds.y)
-  const mode = topMode({ style: settings.edgeStyle, dictating, callLines: lines && topLive, paused: settings.paused, quiet })
-  if (!mode) return void hide()
-  if (!topWin || topWin.isDestroyed()) topWin = createTopWindow()
-  if (!shown) {
-    // It stays on the screen it came to: a call's lines do not jump after the pointer.
-    topWin.setBounds(panelPlace(display.workArea, TOP_SIZE))
-    topWin.showInactive()
-  }
-  if (topReady) topWin.webContents.send('to-view', { type: 'top', view: { style: settings.edgeStyle, mode, rows: mode === 'call' ? topLines : [] } } satisfies ToView)
-}
-
-/** The recording call's draft, asked once more: its last lines, or that it is not read (no model here, the card busy). */
-async function topTick(): Promise<void> {
-  const id = capture?.id
-  if (!id || !speech?.ready) return
-  const answer = await speech.call<unknown>('GET', `/recordings/${id}/live`)
-  if (capture?.id !== id || !topTimer) return
-  if (answer.ok) {
-    const got = liveAnswer(answer.data)
-    topLive = got.state === 'listening' || got.state === 'paused'
-    topLines = topRows(liveRows(got.lines))
-  }
-  applyTop()
-}
-
-function createTopWindow(): BrowserWindow {
-  const win = new BrowserWindow({
-    ...TOP_SIZE,
-    show: false,
-    frame: false,
-    transparent: true,
-    hasShadow: false,
-    resizable: false,
-    movable: false,
-    minimizable: false,
-    maximizable: false,
-    fullscreenable: false,
-    skipTaskbar: true,
-    focusable: false,
-    alwaysOnTop: true,
-    title: t('app.name'),
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      spellcheck: false,
-    },
-  })
-  win.setIgnoreMouseEvents(true)
-  win.setContentProtection(true)
-  // Under the panel at the top and the menus, over the programs.
-  win.setAlwaysOnTop(true, 'floating')
-  win.removeMenu()
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  win.webContents.on('will-navigate', event => event.preventDefault())
-  logPageErrors(win, 'top look')
-  win.on('closed', () => {
-    topWin = undefined
-    topReady = false
-  })
-  void win.loadFile(path.join(app.getAppPath(), 'media', 'top.html'), pageOptions())
-  return win
 }
 
 /** The middle of the tray icon; Windows gives no place for one kept among the hidden icons: the corner of the screen by them. */
@@ -3082,10 +2627,6 @@ function runTrayCommand(command: TrayCommand): void {
     case 'translateScreen':
       snip()
       return
-    case 'note':
-      // A note, not typing: the panel took the focus, so there is no cursor to type at.
-      dictation.press('note', settings.noteKey)
-      return
     case 'call':
       toggleCall()
       return
@@ -3205,14 +2746,11 @@ function setUpSpeechEngine(): void {
     preload: path.join(__dirname, 'preload.js'),
     speech,
     paste: typeText,
-    toEnglish: (text, from) => translatePlain(text, from, 'en', translator.translate),
     corrections: () => settings.corrections,
     expected: () => myLanguages(settings),
-    languageOf: text => languageOf(text, settings.native, languageWords(), myLanguages(settings)),
     balloon,
     needsEngine: () => openApp('voice'),
     report: () => openApp('report'),
-    openTranscript,
     onChange: () => {
       keyboard?.dictating(dictation.state !== 'idle')
       if (dictation.state !== 'idle') selectionBar?.gone()
@@ -3292,26 +2830,6 @@ async function hostCall(request: HostCall): Promise<unknown> {
       return null
     case 'runningApps':
       return windowedApps().filter(exe => exe !== path.win32.basename(process.execPath).toLowerCase())
-    case 'kbList': {
-      const { dir, notes } = await kbNotes()
-      return { dir, files: listRows(notes, String(request.query).slice(0, 200)) }
-    }
-    case 'kbRead': {
-      const file = await kbFile(request.path)
-      const note = parseNote(file, await fs.promises.readFile(file, 'utf8'), (await fs.promises.stat(file)).mtime)
-      return { title: note.title, created: note.created, text: note.body }
-    }
-    case 'kbRename': {
-      const file = await kbFile(request.path)
-      const to = renamed(file, String(request.name))
-      if (to === file) return file
-      // A name another note has is never written over (only a change of letter case is the same file).
-      if (to.toLowerCase() !== file.toLowerCase() && fs.existsSync(to)) throw new Error('nameTaken')
-      await fs.promises.rename(file, to)
-      return to
-    }
-    case 'kbTrash':
-      await shell.trashItem(await kbFile(request.path))
       return null
   }
 }
@@ -3345,7 +2863,6 @@ function start(): void {
   applyLoginItem()
   dictationLog = new DictationLog(path.join(userDir(), 'dictation.json'))
   translationLog = new TranslationLog(path.join(userDir(), 'translations.json'))
-  clips = new ClipHistory(path.join(userDir(), 'clips.json'))
   learned = new LearnStore(path.join(userDir(), 'learning.json'))
   translator = createTranslator(downloads('models'), unpacked('dist', 'mt-worker.js'), {
     loader: unpacked('vendor', 'bergamot', 'bergamot-translator.js'),
@@ -3356,7 +2873,6 @@ function start(): void {
   setUpSpeechEngine()
   // Made now, so the first click on the tray icon opens it at once.
   trayPanel = createTrayPanel()
-  applyEdge()
   refreshTray()
   registerShortcuts()
   // A few seconds after start, so the tray and the windows come first.
@@ -3403,9 +2919,7 @@ function start(): void {
       if (action === 'pause') return togglePause()
       // Paused, the thread keeps the pause key alone; a key on its way meanwhile does nothing.
       if (settings.paused) return
-      if (action === 'dictate') dictation.press('type', settings.dictateKey)
-      else if (action === 'english') dictation.press('english', settings.englishKey)
-      else if (action === 'note') dictation.press('note', settings.noteKey)
+      if (action === 'dictate') dictation.press(settings.dictateKey)
       else if (action === 'again') dictation.typeAgain()
       else if (action === 'meeting') toggleCall()
       else if (action === 'translate') selection('translate', settings.translateKey)
@@ -3414,7 +2928,6 @@ function start(): void {
       else if (action === 'text') snip(settings.textKey)
       else if (action === 'window') openApp()
       else if (action === 'menu') menuPressed()
-      else if (action === 'clipboard') openClips()
     },
     hotkeyUp: () => dictation.release(),
     app: (exe, elevated) => {
@@ -3467,8 +2980,6 @@ function start(): void {
     onChange: () => {
       refreshTray()
       postApp()
-      applyEdge()
-      postEdge()
     },
     finish: id => speech.call('POST', `/recordings/${id}/finish`, {}),
     openSettings: openScreenSettings,
@@ -3477,7 +2988,6 @@ function start(): void {
       callWatch = next
       callAct(act)
     },
-    saved: id => void shotsWhenDone(id),
     log,
   })
   capture.allowCapture(session.defaultSession)
@@ -3493,7 +3003,7 @@ function start(): void {
     query: pageQuery,
     background: cardColor,
     border: borderColor,
-    groups: () => menuGroups(settings.uiLanguage, !!speech?.installed, settings.clipboardHistory),
+    groups: () => menuGroups(settings.uiLanguage, !!speech?.installed),
     caret: () => {
       const front = foreground()
       return front.tid ? caretOf(front.tid) : undefined

@@ -80,14 +80,10 @@ const barWindow = { ...card, entryPoints: ['src/webview/bar.ts'], outfile: 'medi
 const captureWindow = { ...card, entryPoints: ['src/webview/capture.ts'], outfile: 'media/capture.js' }
 /** The calls window: every recording, its transcript and notes. */
 const callsWindow = { ...card, entryPoints: ['src/webview/calls.ts'], outfile: 'media/calls.js' }
-/** The panel at the top of the screen. */
-const edgePanel = { ...card, entryPoints: ['src/webview/edge.ts'], outfile: 'media/edge.js' }
 /** The badge's audio thread: the microphone as 16 kHz samples for the engine (an AudioWorklet, loaded by URL). */
-/** The look at the top of the screen while dictation listens or a call records. */
-const topLook = { ...card, entryPoints: ['src/webview/top.ts'], outfile: 'media/top.js' }
 const pcmWorklet = { ...card, entryPoints: ['src/webview/pcm-worklet.ts'], outfile: 'media/pcm-worklet.js' }
 
-const all = [main, preload, translator, keyboard, keyboardMac, field, card, appWindow, trayPanel, dictation, menuWindow, barWindow, callsWindow, edgePanel, topLook, captureWindow, pcmWorklet]
+const all = [main, preload, translator, keyboard, keyboardMac, field, card, appWindow, trayPanel, dictation, menuWindow, barWindow, callsWindow, captureWindow, pcmWorklet]
 if (watch) {
   const contexts = await Promise.all(all.map(o => context(o)))
   await Promise.all(contexts.map(c => c.watch()))

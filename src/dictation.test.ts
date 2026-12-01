@@ -58,23 +58,20 @@ vi.mock('./winclip', () => ({ handleOf: vi.fn() }))
 vi.mock('./winkbd', () => ({ foreground: () => ({ hwnd: 0 }), putOnTop: vi.fn(), sightOf: vi.fn(), windowRect: vi.fn() }))
 
 import { Dictation, SESSION_WAIT_MS, type DictationOptions } from './dictation'
-import type { DictationMode, ToView } from './protocol'
+import type { ToView } from './protocol'
 
 type Inside = {
   send: (message: ToView) => void
-  typeHeard: (mode: DictationMode, heard: string, language: string, sure: number) => Promise<void>
+  typeHeard: (heard: string) => Promise<void>
 }
 
 function setup(over: Partial<DictationOptions> = {}) {
   const typed: string[] = []
   const logged: unknown[] = []
   const sent: ToView[] = []
-  const toEnglish = vi.fn(async (text: string) => `EN ${text}`)
   const d = new Dictation({
     paste: async (text: string) => void typed.push(text),
-    toEnglish,
     corrections: () => [],
-    languageOf: () => 'ru',
     log: { add: (entry: unknown) => void logged.push(entry) },
     logged: vi.fn(),
     onChange: vi.fn(),
@@ -83,37 +80,22 @@ function setup(over: Partial<DictationOptions> = {}) {
   const inside = d as unknown as Inside
   inside.send = message => void sent.push(message)
   d.state = 'working'
-  return { d, hear: (mode: DictationMode, text: string) => inside.typeHeard(mode, text, 'ru', 0.9), typed, logged, sent, toEnglish }
+  return { d, hear: (text: string) => inside.typeHeard(text), typed, logged, sent }
 }
 
 describe('a phrase heard', () => {
   it('types the phrase as heard', async () => {
     const { hear, typed, logged } = setup()
-    await hear('type', 'привет мир')
+    await hear('привет мир')
     expect(typed).toEqual(['привет мир '])
     expect(logged).toEqual([{ mode: 'type', text: 'привет мир' }])
   })
 
   it('puts a learned correction right, and keeps what was said', async () => {
     const { hear, typed, logged } = setup({ corrections: () => [{ heard: 'тиц', right: 'Tyts' }] })
-    await hear('type', 'открой тиц')
+    await hear('открой тиц')
     expect(typed).toEqual(['открой Tyts '])
     expect(logged).toEqual([{ mode: 'type', text: 'открой Tyts', heard: 'открой тиц' }])
-  })
-
-  it('translates a phrase for the English key', async () => {
-    const { hear, typed, toEnglish } = setup()
-    await hear('english', 'привет мир')
-    expect(toEnglish).toHaveBeenCalledWith('привет мир', 'ru')
-    expect(typed).toEqual(['EN привет мир '])
-  })
-
-  it('types a phrase as said when it cannot be translated, and says so', async () => {
-    const { hear, typed, logged, sent } = setup({ toEnglish: async () => Promise.reject(new Error('no translator from ru into en')) })
-    await hear('english', 'привет мир')
-    expect(typed).toEqual(['привет мир '])
-    expect(logged).toHaveLength(1)
-    expect(sent).toContainEqual({ type: 'dictationDone', text: 'привет мир', note: 'Not translated: typed as said' })
   })
 })
 
@@ -133,7 +115,6 @@ describe('the panel while a phrase is dictated', () => {
       speech: { installed: true, ready: true, call: async () => ({ ok: true, data: { id: 'session' } }) },
       paste: async (text: string) => void typed.push(text),
       corrections: () => [],
-      languageOf: () => 'ru',
       expected: () => ['ru', 'en'],
       offset: () => ({ dx: 0, dy: 0 }),
       panel: () => true,
@@ -145,12 +126,12 @@ describe('the panel while a phrase is dictated', () => {
       ...over,
     } as unknown as DictationOptions)
     const phrase = async () => {
-      d.press('type', 'Control+Alt+D')
+      d.press('Control+Alt+D')
       await new Promise(resolve => setTimeout(resolve))
     }
     await phrase()
     const badge = windows[windows.length - 1]!
-    const heard = (text: string, mode: DictationMode = 'type') => (d as unknown as Inside).typeHeard(mode, text, 'ru', 0.9)
+    const heard = (text: string) => (d as unknown as Inside).typeHeard(text)
     return { d, badge, typed, phrase, heard }
   }
 
@@ -199,14 +180,6 @@ describe('the panel while a phrase is dictated', () => {
     expect(badge.hidden).toBe(0)
   })
 
-  it('comes up to say why a phrase went as said', async () => {
-    const { d, badge, heard } = await started({ toEnglish: async () => Promise.reject(new Error('no translator')) })
-    d.onMessage({ type: 'dictationTuck', fly: false })
-    d.state = 'working'
-    await heard('вот такая фраза', 'english')
-    expect(badge.shown).toBe(2)
-  })
-
   it('comes up to say what went wrong, with the setting off too', async () => {
     const { d, badge } = await started({ panel: () => false })
     d.onMessage({ type: 'dictationFailed', message: 'The microphone is off' })
@@ -231,10 +204,10 @@ describe('a phrase started while the engine is slow to answer', () => {
     const call = vi.fn(() => new Promise(() => undefined))
     const { d, sent } = setup({ speech: { installed: true, ready: true, call }, panel: () => true, offset: () => ({ dx: 0, dy: 0 }), expected: () => ['ru'], hold: () => false, page: '', query: () => ({}) } as unknown as Partial<DictationOptions>)
     d.state = 'idle'
-    d.press('type', 'F9')
+    d.press('F9')
     await vi.advanceTimersByTimeAsync(SESSION_WAIT_MS - 1)
     expect(sent).toEqual([])
     await vi.advanceTimersByTimeAsync(1)
-    expect(sent).toEqual([{ type: 'dictation', command: 'start', mode: 'type', key: 'F9', expected: ['ru'] }])
+    expect(sent).toEqual([{ type: 'dictation', command: 'start', key: 'F9', expected: ['ru'] }])
   })
 })

@@ -14,7 +14,6 @@ import pytest
 
 import app as engine
 import auth
-import notes
 import settings as settings_module
 from store import Store
 
@@ -28,7 +27,7 @@ ID = "2026-10-30_120000-abcd"
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     s = settings_module.Settings(tmp_path / "speech.json")
-    s.update({"dataDir": str(tmp_path / "Transcripts"), "kbDir": str(tmp_path / "kb")})
+    s.update({"dataDir": str(tmp_path / "Transcripts")})
     monkeypatch.setattr(engine, "settings", s)
     monkeypatch.setattr(engine.state, "store", None)
     store = engine.state.get_store()
@@ -139,27 +138,6 @@ def test_the_engine_writes_no_file_a_caller_names(client, tmp_path):
 def test_no_api_pages(client):
     for route in ("/docs", "/redoc", "/openapi.json"):
         assert client.get(route, headers=KEY).status_code == 404
-
-
-@pytest.mark.parametrize("raw, kept", [
-    ("Inbox", "Inbox"),
-    ("Notes/Tyts", "Notes/Tyts"),
-    ("Notes\\Tyts", "Notes/Tyts"),
-    ("..\\..\\Startup", "Inbox"),
-    ("a/../../b", "Inbox"),
-    ("C:\\Users\\x\\Startup", "Inbox"),
-    ("\\\\host\\share", "Inbox"),
-    ("/etc", "Inbox"),
-])
-def test_the_notes_folder_stays_inside_the_knowledge_base(raw, kept):
-    assert settings_module.clean_inbox(raw) == kept
-
-
-def test_a_note_is_written_inside_the_knowledge_base_whatever_the_folder_says(tmp_path):
-    kb = tmp_path / "kb"
-    for sub in ("../out", str(tmp_path / "elsewhere")):
-        assert notes.inbox(str(kb), sub).resolve().is_relative_to(kb.resolve())
-    assert notes.inbox(str(kb), "Inbox") == kb / "Inbox"
 
 
 @pytest.mark.parametrize("bad", ["D:", "C:x", "..", "a/b", "a\\b", " x", "x.", ""])

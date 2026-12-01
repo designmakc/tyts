@@ -904,7 +904,7 @@ describe('keys of the main process', () => {
 })
 
 test('a dictation key held to talk says when it goes up; a tapped modifier does not', () => {
-  const desk = new Desk({ keys: { dictate: 'Control+Space', english: 'F9', note: 'F10' } })
+  const desk = new Desk({ keys: { dictate: 'Control+Space', again: 'F9' } })
   desk.event(VK_LCONTROL, true)
   desk.event(0x20, true)
   desk.event(0x20, true)
@@ -912,14 +912,10 @@ test('a dictation key held to talk says when it goes up; a tapped modifier does 
   desk.event(VK_LCONTROL, false)
   desk.event(0x78, true)
   desk.event(0x78, false)
-  desk.event(0x79, true)
-  desk.event(0x79, false)
   expect(desk.sent.filter(m => m.type === 'hotkey' || m.type === 'hotkeyUp')).toEqual([
     { type: 'hotkey', action: 'dictate' },
-    { type: 'hotkeyUp', action: 'dictate' },
-    { type: 'hotkey', action: 'english' },
-    { type: 'hotkeyUp', action: 'english' },
-    { type: 'hotkey', action: 'note' },
+    { type: 'hotkeyUp' },
+    { type: 'hotkey', action: 'again' },
   ])
 })
 
@@ -931,7 +927,7 @@ test('held to talk, a modifier alone starts dictation as it goes down and says w
   desk.event(0xa5, false)
   expect(desk.sent.filter(m => m.type === 'hotkey' || m.type === 'hotkeyUp')).toEqual([
     { type: 'hotkey', action: 'dictate' },
-    { type: 'hotkeyUp', action: 'dictate' },
+    { type: 'hotkeyUp' },
   ])
 })
 

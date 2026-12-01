@@ -32,7 +32,6 @@ const EXACT: Readonly<Record<string, Key>> = {
   'This meeting can no longer be split: its words were not kept': 'engine.cannotSplit',
   'Only a failed transcription can be tried again': 'engine.onlyFailed',
   'The source sound is gone': 'engine.sourceGone',
-  'Choose a knowledge base folder first': 'engine.chooseFolder',
   'File not found': 'engine.fileNotFound',
   'Not an audio or video file': 'engine.notMedia',
   'The recording is too large': 'engine.tooLarge',

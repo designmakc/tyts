@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { addKept, DEFAULTS, KEYS_VERSION, keptForm, myLanguages, normalize, resetAll } from './settings'
+import { addKept, DEFAULTS, KEYS_VERSION, keptForm, myLanguages, normalize, resetAll, speakerChoices } from './settings'
 
 describe('Kept as typed', () => {
   test('a word is kept trimmed and in lower case', () => {
@@ -117,5 +117,18 @@ describe('Reset all settings', () => {
     expect(after.autoFix).toBe(DEFAULTS.autoFix)
     expect(after.apps).toEqual([])
     expect(after.setupDone).toBe(true)
+  })
+})
+
+describe('the calls\' switches for speakers and voices', () => {
+  test('are on unless turned off, whatever an old file held', () => {
+    expect(normalize({})).toMatchObject({ callSpeakers: true, callVoices: true })
+    expect(normalize({ callSpeakers: false, callVoices: 'no' })).toMatchObject({ callSpeakers: false, callVoices: true })
+  })
+
+  test('remember no voice while speakers are not told apart', () => {
+    expect(speakerChoices({ callSpeakers: true, callVoices: true })).toEqual({ speakers: true, voices: true })
+    expect(speakerChoices({ callSpeakers: true, callVoices: false })).toEqual({ speakers: true, voices: false })
+    expect(speakerChoices({ callSpeakers: false, callVoices: true })).toEqual({ speakers: false, voices: false })
   })
 })

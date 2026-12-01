@@ -1798,7 +1798,8 @@ const copyText = (text: string) => void window.tutorHost.call({ call: 'copy', te
 /** "just now", "4 min ago", "2 h ago", "yesterday", "26 Oct": a moment, as of now. */
 /** The card that opens who spoke when: where it runs, whether it is here, its model's state; `quiet` (Models): where it runs, grey like the other actions, a problem still named. */
 function speakersCard(v: AppView, open = () => openSub('speakers'), quiet = false): HTMLElement | null {
-  if (!installed(v)) return null
+  // Turned off by the person (callSpeakers): its part is neither needed nor offered.
+  if (!installed(v) || !v.settings.callSpeakers) return null
   const s = v.speech
   const title = t('transcribe.speakers')
   const note = t('transcribe.speakersNote')
@@ -1850,8 +1851,17 @@ function recordingsPage(v: AppView): HTMLElement[] {
     keyRow('meetingKey', t('call.record'), t('call.keyNote'), !v.speech.keysOk.meeting),
     ...(running(v) ? [grp(t('transcribe.new')), ...newRows(v)] : []),
     grp(t('transcribe.setup')),
+    installed(v) ? toggleCard('users', t('call.speakers'), v.settings.callSpeakers, callSpeakers => save({ callSpeakers }), t('call.speakersNote')) : null,
     speakersCard(v),
+    // Remembering voices means nothing while speakers are not told apart: shown, and not to be switched.
+    installed(v)
+      ? Object.assign(
+          toggleCard('brain', t('call.voices'), v.settings.callSpeakers && v.settings.callVoices, callVoices => save({ callVoices }), t(v.settings.callSpeakers ? 'call.voicesNote' : 'call.voicesNeedSpeakers')),
+          { disabled: !v.settings.callSpeakers },
+        )
+      : null,
     libraryFolderCard(v),
+    // The voices kept before stay listed while the switches are off: forgetting them is the person's.
     running(v) ? knownVoices() : null,
     enginePlate([{ title: t('dictate.speechModel'), value: speechValue(v, 'transcripts'), open: () => go('models', 'forTranscribe') }]),
   ].filter((n): n is HTMLElement => n !== null)

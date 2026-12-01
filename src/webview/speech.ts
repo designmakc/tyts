@@ -43,7 +43,7 @@ export type Transcript = {
   language: string
   speakers: Record<string, { name: string }>
   utterances: Utterance[]
-  speakersStatus: 'ok' | 'single' | 'no-part' | 'needs-token' | 'failed'
+  speakersStatus: 'ok' | 'single' | 'off' | 'no-part' | 'needs-token' | 'failed'
   /** The words' times are kept: speakers can be split later without recognizing the text again. */
   hasWords?: boolean
   edited?: string
@@ -714,7 +714,7 @@ function keyRows(v: AppView): HTMLElement[] {
 
 /** A line under a page saying, calmly, what speakers still need, with the way there. */
 export function speakersMissing(v: AppView, go: () => void): HTMLElement | null {
-  if (!installed(v)) return null
+  if (!installed(v) || !v.settings.callSpeakers) return null
   const state = v.speech.health?.diarization
   if (hasPart(v, 'speakers') && state !== 'needs-token' && state !== 'bad-token' && state !== 'no-access' && state !== 'failed') return null
   const why = !hasPart(v, 'speakers') ? t('speech.missingPart') : t('speech.missingKey')

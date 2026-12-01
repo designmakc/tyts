@@ -1458,6 +1458,10 @@ mark {
   cursor: pointer;
 }
 
+.trow:disabled {
+  opacity: 0.5;
+}
+
 .trow:hover {
   background: var(--hover);
 }

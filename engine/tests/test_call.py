@@ -235,3 +235,32 @@ def test_speaker_hints_are_marks_not_edits(client, fake_sound):
     # Only Tyts: no key, or a page's Origin, is refused.
     assert client.request("PATCH", f"/transcripts/{id}", json={"speakerHints": {}}).status_code == 401
     assert client.request("PATCH", f"/transcripts/{id}", headers={"origin": "chrome-extension://" + "a" * 32}, json={"speakerHints": {}}).status_code in (401, 403)
+
+
+def test_speakers_turned_off_load_no_model_and_keep_no_voice(client, fake_sound, monkeypatch):
+    """Tyts's switches (callSpeakers, callVoices): off, the speakers' model is never asked for; voices are neither kept nor offered."""
+    kept = []
+    monkeypatch.setattr(jobs.voices.known, "keep", lambda id, prints: kept.append(id))
+    monkeypatch.setattr(jobs.voices.known, "suggest", lambda id, t: {"S1": {"name": "Olga", "score": 0.9}})
+    engine.settings.update({"speakers": False})
+    w = worker()
+    del w._speakers  # the real one: it must not reach the model
+    w.diarizer.load = lambda token: pytest.fail("the speakers' model was loaded")
+    id = record(client)
+    store = engine.state.get_store()
+    w._transcribe(id, store.row(id))
+    t = store.transcript(id)
+    assert t["speakersStatus"] == "off" and t["utterances"]
+    assert client.post(f"/transcripts/{id}/speakers", headers=KEY, json={}).status_code == 409
+    # Speakers on, voices off: the turns are made, nothing of a voice is kept or offered.
+    engine.settings.update({"speakers": True, "voices": False})
+    kept.clear()
+    id = record(client)
+    worker()._transcribe(id, store.row(id))
+    assert kept == []
+    assert client.get(f"/transcripts/{id}", headers=KEY).json()["transcript"]["voiceHints"] == {}
+    engine.settings.update({"voices": True})
+    assert client.get(f"/transcripts/{id}", headers=KEY).json()["transcript"]["voiceHints"] != {}
+    id = record(client)
+    worker()._transcribe(id, store.row(id))
+    assert kept == [id]

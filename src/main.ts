@@ -351,7 +351,7 @@ function saveSettings(patch: Partial<Settings>): void {
   if ('theme' in patch) applyTheme()
   if (settings.uiLanguage !== wasLanguage) applyUiLanguage()
   // The speech models are chosen from these (speechplan.ts), and the words to spell go with the plan: sent to the engine again.
-  if (speech && (['native', 'speechPrefer', 'dictationModel', 'transcriptsModel', 'speechTestAgreed', 'vocabulary', 'corrections'] as const).some(k => k in patch)) speech.replan()
+  if (speech && (['native', 'speechPrefer', 'dictationModel', 'transcriptsModel', 'speechTestAgreed', 'vocabulary', 'corrections', 'callSpeakers', 'callVoices'] as const).some(k => k in patch)) speech.replan()
   if ('callAuto' in patch) void callAutoChanged()
   if (('selectionBar' in patch || 'paused' in patch) && (!settings.selectionBar || settings.paused)) selectionBar?.gone()
   refreshTray()

@@ -73,6 +73,9 @@ def defaults() -> dict:
         "vocabulary": [],
         "hfToken": "",
         "dataDir": str(default_data_dir()),
+        # Tyts's switches for calls (src/settings.ts callSpeakers, callVoices): tell speakers apart at all; remember their voices.
+        "speakers": True,
+        "voices": True,
         # What runs where, made by Tyts from this computer's measurements (src/speechplan.ts):
         # {threads, cpu: {dictation: {model, beam}, transcripts: {model}}, cuda: {... compute}}.
         "plan": {},

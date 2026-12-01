@@ -504,7 +504,7 @@ def public(t: dict, id: str) -> dict:
     out = {k: v for k, v in t.items() if k != "words"}
     out["hasWords"] = bool(t.get("words"))
     # Names offered by the sound of a voice from earlier meetings (voices.py): a suggestion, never a name by itself.
-    out["voiceHints"] = voices.known.suggest(id, t)
+    out["voiceHints"] = voices.known.suggest(id, t) if settings["voices"] else {}
     out["audioPath"] = str(state.get_store().folder(id) / t.get("audio", "audio.ogg"))
     return out
 
@@ -569,7 +569,8 @@ def patch_transcript(id: str, changes: dict = Body(...)):
     for key, name in (changes.get("speakers") or {}).items():
         if key in t["speakers"] and isinstance(name, str) and name.strip():
             t["speakers"][key]["name"] = name.strip()
-            voices.known.learn(name, id, key)
+            if settings["voices"]:
+                voices.known.learn(name, id, key)
     for index, edit in (changes.get("utterances") or {}).items():
         i = int(index)
         if 0 <= i < len(t["utterances"]):
@@ -595,6 +596,8 @@ def split_speakers(id: str, body: dict = Body(default={})):
         raise HTTPException(409, "This recording is still being transcribed")
     if row["source"] == "note":
         raise HTTPException(409, "A note has one voice")
+    if not settings["speakers"]:
+        raise HTTPException(409, "Telling speakers apart is turned off")
     if not diarize.installed() or (diarize.mac() and not diarize.downloaded()):
         raise HTTPException(409, "Install the speakers part first")
     if diarize.status(settings["hfToken"], setup) == "needs-token":

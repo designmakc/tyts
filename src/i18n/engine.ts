@@ -27,6 +27,7 @@ const EXACT: Readonly<Record<string, Key>> = {
   'This recording is still being transcribed': 'engine.stillTranscribing',
   'This recording is being transcribed right now': 'engine.transcribingNow',
   'A note has one voice': 'engine.oneVoice',
+  'Telling speakers apart is turned off': 'engine.speakersOff',
   'Install the speakers part first': 'engine.installSpeakers',
   'The sound of this recording was not kept': 'engine.soundNotKept',
   'This meeting can no longer be split: its words were not kept': 'engine.cannotSplit',

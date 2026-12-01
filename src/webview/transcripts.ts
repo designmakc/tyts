@@ -165,12 +165,10 @@ export function newRows(v: AppView): HTMLElement[] {
   return [
     zone,
     card('languages', t('tr.language'), [t('tr.languageNote')], seg(tx.language, languages(v), language => (tx.language = language))),
-    card(
-      'users',
-      t('tr.speakers'),
-      [t('tr.speakersNote')],
-      seg(tx.speakers, [[0, t('tr.auto')], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], speakers => (tx.speakers = speakers), true),
-    ),
+    // How many talk matters only while speakers are told apart (callSpeakers).
+    ...(v.settings.callSpeakers
+      ? [card('users', t('tr.speakers'), [t('tr.speakersNote')], seg(tx.speakers, [[0, t('tr.auto')], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5'], [6, '6']], speakers => (tx.speakers = speakers), true))]
+      : []),
     micRow(),
   ]
 }
@@ -770,12 +768,16 @@ function splitWay(tr: Transcript): 'words' | 'redo' | null {
 /** Speakers missing from a transcript: what to do about it, right where it shows. */
 function speakersNotice(v: AppView, tr: Transcript): HTMLElement | null {
   if (tr.source === 'note' || tr.speakersStatus === 'ok' || tr.speakersStatus === 'single') return null
+  // Speakers are turned off (callSpeakers): nothing to offer, and nothing is missing.
+  if (!v.settings.callSpeakers) return null
   // "Me" is the name the engine gives the microphone's track (stored in the transcript), so it stays as drawn.
   const meet = tr.source === 'meet' || tr.source === 'system' ? ` ${t('tr.meetNote')}` : ''
   const why =
     tr.speakersStatus === 'failed'
       ? t('tr.whyFailed')
-      : tr.speakersStatus === 'no-part'
+      : tr.speakersStatus === 'off'
+        ? t('tr.whyOff')
+        : tr.speakersStatus === 'no-part'
         ? `${t('tr.whyNoPart')}${meet}`
         : // A Mac asks for no key (2026-11-09): one made there while a key was needed says the part was missing.
           `${t(v.speech.speakers.ane ? 'tr.whyNoPart' : 'tr.whyNoKey')}${meet}`

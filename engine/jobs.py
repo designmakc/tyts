@@ -477,7 +477,10 @@ class Worker:
         return progress
 
     def _speakers(self, id: str, samples, wanted: int | None, progress) -> tuple[list | None, str]:
-        """Speaker turns and how it went: ok, no-part, needs-token or failed (the text is kept either way)."""
+        """Speaker turns and how it went: ok, off, no-part, needs-token or failed (the text is kept either way)."""
+        if not self.settings["speakers"]:
+            # Turned off by the person: the model is not loaded at all.
+            return None, "off"
         progress("speakers")
         try:
             token = self.settings["hfToken"]
@@ -612,7 +615,8 @@ class Worker:
                 log.warning("transcripts folder: could not write the Markdown: %s", error)
         store.save(id, transcript)
         # Each speaker's voice print, to be filed under the name the person gives (voices.py); none without speakers.
-        voices.known.keep(id, prints)
+        if self.settings["voices"]:
+            voices.known.keep(id, prints)
         # The sources go only now: a job that fails on the way can run again from them.
         for item in inputs:
             if item.get("temp"):
@@ -631,6 +635,8 @@ class Worker:
         samples = audio.decode(store.folder(id) / t.get("audio", "audio.ogg"), lambda p: progress("decode", p))
         store.update(id, duration=t.get("duration", 0))
         turns, status = self._speakers(id, samples, row["job"].get("speakers"), progress)
+        if status == "off":
+            raise ValueError("telling speakers apart is turned off")
         if status == "no-part":
             raise ValueError("the speakers part is not installed")
         if status == "needs-token":
@@ -643,7 +649,8 @@ class Worker:
         labels = [u["speaker"] for u in t["utterances"]]
         t["speakers"] = merge.renumber(t["utterances"])
         # The speakers are new: their prints too, and what was rejected for the old ones goes.
-        voices.known.keep(id, voices.keyed(self.diarizer.voices, labels, [u["speaker"] for u in t["utterances"]]))
+        if self.settings["voices"]:
+            voices.known.keep(id, voices.keyed(self.diarizer.voices, labels, [u["speaker"] for u in t["utterances"]]))
         t.pop("voiceRejected", None)
         if me and merge.ME in t["speakers"]:
             t["speakers"][merge.ME] = me

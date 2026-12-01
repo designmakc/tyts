@@ -117,6 +117,10 @@ export type Settings = {
   callAutoSkip: string[]
   /** Where the call panel sits, as `dictationBadge` (its own place, not the badge's). */
   callPanelOffset: { dx: number; dy: number }
+  /** Speakers are told apart in a call's and a recording's transcript (engine diarize.py); off, that model is never loaded and its part is not offered. On by default. */
+  callSpeakers: boolean
+  /** Voices named in earlier calls are remembered and offered in new ones (engine voices.py); means nothing while `callSpeakers` is off. On by default. */
+  callVoices: boolean
   /**
    * Where the dictation badge sits: its bottom centre from the bottom centre of
    * the work area of the screen being typed in, in CSS pixels, as the person
@@ -209,6 +213,8 @@ export const DEFAULTS: Settings = {
   callAuto: 'off',
   callAutoSkip: [],
   callPanelOffset: { dx: 0, dy: 0 },
+  callSpeakers: true,
+  callVoices: true,
   dictationBadge: { dx: 0, dy: 0 },
   dictationPanel: true,
   dictateHold: false,
@@ -276,6 +282,11 @@ const KEPT_ON_RESET = ['native', 'languages', 'uiLanguage', 'vocabulary', 'corre
 export function resetAll(s: Settings): Settings {
   const kept = Object.fromEntries(KEPT_ON_RESET.map(key => [key, s[key]])) as Pick<Settings, (typeof KEPT_ON_RESET)[number]>
   return { ...DEFAULTS, ...kept, setupDone: true, introSeen: true }
+}
+
+/** What the speech engine is told of the calls' switches: voices are remembered only while speakers are told apart. */
+export function speakerChoices(s: Pick<Settings, 'callSpeakers' | 'callVoices'>): { speakers: boolean; voices: boolean } {
+  return { speakers: s.callSpeakers, voices: s.callSpeakers && s.callVoices }
 }
 
 export function myLanguages(s: Pick<Settings, 'native' | 'languages'>): string[] {
@@ -376,6 +387,8 @@ export function normalize(raw: unknown, native = DEFAULTS.native): Settings {
     callAuto: CALL_AUTO.includes(r.callAuto as CallAuto) ? (r.callAuto as CallAuto) : DEFAULTS.callAuto,
     callAutoSkip: strings(r.callAutoSkip).filter(name => CALL_PROGRAMS.includes(name)),
     callPanelOffset: badgeOffset(r.callPanelOffset),
+    callSpeakers: flag(r.callSpeakers, DEFAULTS.callSpeakers),
+    callVoices: flag(r.callVoices, DEFAULTS.callVoices),
     dictationBadge: badgeOffset(r.dictationBadge),
     dictationPanel: flag(r.dictationPanel, DEFAULTS.dictationPanel),
     dictateHold: flag(r.dictateHold, DEFAULTS.dictateHold),

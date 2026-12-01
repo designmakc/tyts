@@ -15,7 +15,7 @@ import { engineMessage } from './i18n/engine'
 import { log } from './log'
 import { freeFolderSoon, runningProcessesSoon } from './processes'
 import type { SpeechView } from './protocol'
-import { myLanguages, type Settings } from './settings'
+import { myLanguages, speakerChoices, type Settings } from './settings'
 import { DOWNLOAD_MB, hasNvidia, INSTALLED_MB, SPEAKERS_MAC_MB, SpeechPack, type SpeechPart } from './speechpack'
 import { AUTO_DOWNLOAD_MB, planSpeech, testKey, testRuns, type PlanInput, type SpeechPlan } from './speechplan'
 import { SpeechService, speechToken, type SpeechResult } from './speechservice'
@@ -197,9 +197,9 @@ export class SpeechHost {
     void this.downloadModel(better.model)
   }
 
-  /** What the engine is told of Tyts's choices: the plan, and the words to spell (vocabulary.ts). */
-  private engineSettings(): { plan: SpeechPlan['engine']; vocabulary: ReturnType<typeof vocabularyFor> } {
-    return { plan: this.plan.engine, vocabulary: vocabularyFor(this.o.settings()) }
+  /** What the engine is told of Tyts's choices: the plan, the words to spell (vocabulary.ts), and the calls' switches for speakers and voices. */
+  private engineSettings(): { plan: SpeechPlan['engine']; vocabulary: ReturnType<typeof vocabularyFor>; speakers: boolean; voices: boolean } {
+    return { plan: this.plan.engine, vocabulary: vocabularyFor(this.o.settings()), ...speakerChoices(this.o.settings()) }
   }
 
   private async push(): Promise<void> {

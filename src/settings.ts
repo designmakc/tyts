@@ -6,6 +6,7 @@ import { COPY_TWICE } from './hotkey'
 import { AWAKE_HOURS, type AwakeHours } from './awake'
 import { isUiLanguage, type UiLanguage } from './i18n'
 import { findLanguage, LANGUAGES } from './languages'
+import { STANDARD_STYLES, type CustomStyle } from './restyle'
 import type { Prefer } from './speechplan'
 import type { AppPart } from './typist'
 
@@ -165,6 +166,14 @@ export type Settings = {
   awakeScreen: boolean
   /** The settings file's keys are of this kind (`KEYS_VERSION`). */
   keysVersion: number
+  /** Rewrite in style (restyle.ts): the key; none by default. */
+  restyleKey: string
+  /** The style chosen: a standard id (neat, business, friendly, shorter) or the id of one of `restyleStyles`. */
+  restyleStyle: string
+  /** The person's own styles: at most 20, a name and an instruction each. */
+  restyleStyles: CustomStyle[]
+  /** How fast the model answered here, in characters a second, on the card and on the processor; measured, never asked. */
+  restyleSpeed: { card?: number; cpu?: number }
   /**
    * The first-run setup (the window's wizard: language, this computer, what to
    * download) was finished or skipped. A settings file from before the wizard
@@ -236,7 +245,39 @@ export const DEFAULTS: Settings = {
   awakeHours: 1,
   awakeScreen: false,
   keysVersion: 2,
+  restyleKey: '',
+  restyleStyle: 'neat',
+  restyleStyles: [],
+  restyleSpeed: {},
   setupDone: true,
+}
+
+export const RESTYLE_STYLES_MOST = 20
+export const RESTYLE_NAME_MOST = 40
+export const RESTYLE_INSTRUCTION_MOST = 500
+
+/** The person's own styles: whole entries only, trimmed, unique ids, the first 20. */
+function customStyles(v: unknown): CustomStyle[] {
+  const out: CustomStyle[] = []
+  if (!Array.isArray(v)) return out
+  for (const e of v) {
+    if (!e || typeof e !== 'object') continue
+    const { id, name, instruction } = e as Record<string, unknown>
+    if (typeof id !== 'string' || typeof name !== 'string' || typeof instruction !== 'string') continue
+    const n = name.trim().slice(0, RESTYLE_NAME_MOST).trim()
+    const i = instruction.trim().slice(0, RESTYLE_INSTRUCTION_MOST).trim()
+    if (!n || !i || !id || out.some(c => c.id === id)) continue
+    out.push({ id, name: n, instruction: i })
+    if (out.length === RESTYLE_STYLES_MOST) break
+  }
+  return out
+}
+
+/** Measured speeds that are numbers above zero. */
+function restyleSpeed(v: unknown): Settings['restyleSpeed'] {
+  const r = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>
+  const ok = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x > 0
+  return { ...(ok(r.card) ? { card: r.card } : {}), ...(ok(r.cpu) ? { cpu: r.cpu } : {}) }
 }
 
 /** Since 0.16 Ctrl+C twice is a key of an action (`COPY_TWICE`). */
@@ -279,12 +320,13 @@ export function addKept(list: readonly string[], text: string): string[] | undef
  * What Reset all settings keeps: the person's languages, and what they wrote or taught and no switch gives back
  * (the words to spell, the remembered fixes of dictation, the words kept as typed).
  */
-const KEPT_ON_RESET = ['native', 'languages', 'uiLanguage', 'vocabulary', 'corrections', 'keepWords'] as const
+const KEPT_ON_RESET = ['native', 'languages', 'uiLanguage', 'vocabulary', 'corrections', 'keepWords', 'restyleStyles'] as const
 
 /** The settings after Reset all settings: every key, switch and list as it came, the person's own things as they are. */
 export function resetAll(s: Settings): Settings {
   const kept = Object.fromEntries(KEPT_ON_RESET.map(key => [key, s[key]])) as Pick<Settings, (typeof KEPT_ON_RESET)[number]>
-  return { ...DEFAULTS, ...kept, setupDone: true, introSeen: true, leftoversGone: s.leftoversGone }
+  const own = kept.restyleStyles.some(c => c.id === s.restyleStyle) ? { restyleStyle: s.restyleStyle } : {}
+  return { ...DEFAULTS, ...kept, ...own, setupDone: true, introSeen: true, leftoversGone: s.leftoversGone }
 }
 
 /** What the speech engine is told of the calls' switches: voices are remembered only while speakers are told apart. */
@@ -342,6 +384,7 @@ export function normalize(raw: unknown, native = DEFAULTS.native): Settings {
     typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.min(range.max, Math.max(range.min, v))) : d
   const strings = (v: unknown, clean: (s: string) => string = s => s.trim()) =>
     Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string').map(clean).filter(Boolean))] : []
+  const restyleStyles = customStyles(r.restyleStyles)
   const known = typeof r.native === 'string' ? findLanguage(r.native) : undefined
   const own = known && known.name !== TARGET ? known.name : native
   const ownCode = findLanguage(own)?.code
@@ -411,6 +454,11 @@ export function normalize(raw: unknown, native = DEFAULTS.native): Settings {
     paused: flag(r.paused, DEFAULTS.paused),
     awakeHours: AWAKE_HOURS.includes(r.awakeHours as AwakeHours) ? (r.awakeHours as AwakeHours) : DEFAULTS.awakeHours,
     awakeScreen: flag(r.awakeScreen, DEFAULTS.awakeScreen),
+    restyleKey: key(r.restyleKey, DEFAULTS.restyleKey),
+    restyleStyle:
+      typeof r.restyleStyle === 'string' && ((STANDARD_STYLES as readonly string[]).includes(r.restyleStyle) || restyleStyles.some(c => c.id === r.restyleStyle)) ? r.restyleStyle : DEFAULTS.restyleStyle,
+    restyleStyles,
+    restyleSpeed: restyleSpeed(r.restyleSpeed),
     keysVersion: KEYS_VERSION,
   }
 }

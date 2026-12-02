@@ -145,6 +145,18 @@ function powershell(): Promise<string> {
 
 const nvidiaSmiExe = () => path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'nvidia-smi.exe')
 
+/** The graphics cards' free memory in MB, all together (nvidia-smi), or undefined without it. */
+export function cardMemoryFree(): Promise<number | undefined> {
+  const exe = nvidiaSmiExe()
+  if (!fs.existsSync(exe)) return Promise.resolve(undefined)
+  return new Promise(resolve =>
+    execFile(exe, ['--query-gpu=memory.free', '--format=csv,noheader,nounits'], { windowsHide: true, timeout: 10_000 }, (error, stdout) => {
+      const mb = error ? [] : stdout.split(/\r?\n/).filter(line => line.trim()).map(Number).filter(n => Number.isFinite(n) && n >= 0)
+      resolve(mb.length ? mb.reduce((a, b) => a + b, 0) : undefined)
+    }),
+  )
+}
+
 function nvidiaSmi(): Promise<string> {
   const exe = nvidiaSmiExe()
   if (!fs.existsSync(exe)) return Promise.resolve('')

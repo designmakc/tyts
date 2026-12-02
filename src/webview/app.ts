@@ -21,7 +21,8 @@ import { DOUBLE_MS, HotkeyRecorder, hotkeyLabel, onMac, pageCode, type Recorded 
 import { missing } from '../access'
 import type { AppTab, AppView, Feature, KeyboardLayout, Settings, StorageId, StoragePart, StorageView, ToView, TutorHost } from '../protocol'
 import { LANGUAGES } from '../languages'
-import { CALL_PROGRAMS, COPY_TWICE_KEYS, DEFAULTS, keptForm, myLanguages, SWITCH_SOUNDS, type AppRule, type CallAuto, type ThemeMode } from '../settings'
+import { CALL_PROGRAMS, COPY_TWICE_KEYS, DEFAULTS, keptForm, myLanguages, RESTYLE_INSTRUCTION_MOST, RESTYLE_NAME_MOST, RESTYLE_STYLES_MOST, SWITCH_SOUNDS, type AppRule, type CallAuto, type ThemeMode } from '../settings'
+import { STANDARD_STYLES } from '../restyle'
 import type { AppPart } from '../typist'
 // app.ts has a languageName of its own (a code's English name); the interface's is langName here.
 import { formatDate, languageName as langName, setUiLanguage, t, uiLanguage, type Key } from '../i18n'
@@ -32,7 +33,7 @@ import { el, icon } from './dom'
 import { glyph } from './glyphs'
 import { caps, COPY_TWICE } from './keycaps'
 import { lucide, type LucideName } from './lucide'
-import { aside, bad, bar, btn, card, chip, enginePlate, grp, ib, lineList, linkBtn, listPage, liveField, navCard, post, row, seg, select, tiles, toggle, toggleCard, toggleKnob, twoNames, uiLanguageCard, warn, wordChips } from './ui'
+import { aside, bad, bar, btn, card, chip, enginePlate, grp, ib, lineList, linkBtn, listPage, liveField, navCard, post, radioRow, row, seg, select, tiles, toggle, toggleCard, toggleKnob, twoNames, uiLanguageCard, warn, wordChips } from './ui'
 import { recommendedModels } from '../setup'
 import { resetSetup, setupNodes } from './setup'
 import { aboutOf, api, computerRows, diarizationOf, engineRows, fault, forgetEngine, gpuRow, hasPart, installed, onRedraw, preferRow, running, size as speechSize, speakerRows, speechChoiceRows, testOffer, toast } from './speech'
@@ -61,12 +62,12 @@ function phrases<K extends string>(keys: Record<K, Key>): Record<K, string> {
   return out
 }
 
-type Action = 'translate' | 'voice' | 'recordings' | 'layout'
+type Action = 'translate' | 'voice' | 'recordings' | 'layout' | 'restyle'
 type Page = Action | 'keys' | 'transcripts' | 'translations' | 'phrases' | 'vocabulary' | 'kept' | 'learned' | 'programs' | 'layouts' | 'settings' | 'models' | 'storage' | 'access' | 'about' | 'report' | 'search'
 
-const ACTIONS: readonly Action[] = ['layout', 'voice', 'recordings', 'translate']
+const ACTIONS: readonly Action[] = ['layout', 'voice', 'recordings', 'translate', 'restyle']
 /** Each action's icon, in the sidebar. */
-const ICONS: Record<Action, LucideName> = { translate: 'languages', voice: 'mic', recordings: 'audio-lines', layout: 'keyboard' }
+const ICONS: Record<Action, LucideName> = { translate: 'languages', voice: 'mic', recordings: 'audio-lines', layout: 'keyboard', restyle: 'wand-sparkles' }
 /** The action a list belongs to: the sidebar lights it, the bar names it first. */
 const PARENT: Partial<Record<Page, Action | 'settings'>> = {
   keys: 'settings',
@@ -83,6 +84,7 @@ const PARENT: Partial<Record<Page, Action | 'settings'>> = {
 }
 const TITLES: Record<Page, string> = phrases({
   translate: 'nav.translate',
+  restyle: 'nav.restyle',
   voice: 'nav.voice',
   recordings: 'nav.recordings',
   layout: 'nav.layout',
@@ -328,6 +330,7 @@ const HOME_KEYS: readonly HomeKey[] = [
   { key: 'meetingKey', title: 'call.record', page: 'recordings', speech: true },
   { key: 'fixKey', title: 'kb.fixKey', page: 'layout', section: 'act.fixGroup', chain: 'fix' },
   { key: 'switchKey', title: 'kb.switchKey', page: 'layout', section: 'act.switchGroup' },
+  { key: 'restyleKey', title: 'kind.restyle', page: 'restyle' },
   { key: 'pauseKey', title: 'settings.pauseKey', page: 'keys' },
   { key: 'windowKey', title: 'settings.windowKey', page: 'keys' },
 ]
@@ -955,6 +958,8 @@ function bodyOf(v: AppView): HTMLElement[] {
   switch (open.name) {
     case 'translate':
       return translatePage(v)
+    case 'restyle':
+      return restylePage(v)
     case 'voice':
       return voicePage(v)
     case 'recordings':
@@ -1175,6 +1180,7 @@ type KeyName =
   | 'meetingKey'
   | 'pauseKey'
   | 'windowKey'
+  | 'restyleKey'
 
 const KEY_USE: Record<KeyName, string> = phrases({
   menuKey: 'keys.useMenu',
@@ -1189,6 +1195,7 @@ const KEY_USE: Record<KeyName, string> = phrases({
   meetingKey: 'keys.useMeeting',
   pauseKey: 'keys.usePause',
   windowKey: 'keys.useWindow',
+  restyleKey: 'keys.useRestyle',
 })
 
 /** What else a key is for already, besides `self` (a setting's name, or a layout's id for its own key). */
@@ -1585,6 +1592,106 @@ function translatePage(v: AppView): HTMLElement[] {
     grp(t('act.try')),
     tryIt(text, how),
   ].filter((n): n is HTMLElement => n !== null)
+}
+
+// ---------------------------------------------------------------- text style
+
+/** The style form open: a new style (no id) or one of the person's being changed; what is typed lives here across redraws. */
+let styleForm: { id?: string; name: string; instruction: string } | undefined
+
+/** Text style: the style a rewrite is in (a tap makes it the one), the person's own styles, the model, the key. */
+function restylePage(v: AppView): HTMLElement[] {
+  const s = v.settings
+  const now = () => view?.settings ?? s
+  const pick = (id: string) => () => save({ restyleStyle: id })
+  const remove = (id: string) => {
+    if (styleForm?.id === id) styleForm = undefined
+    const n = now()
+    // The default deleted: Neat is the default again, in the same save.
+    save({ restyleStyles: n.restyleStyles.filter(c => c.id !== id), ...(n.restyleStyle === id ? { restyleStyle: 'neat' } : {}) })
+  }
+  const edit = (id: string | undefined, name: string, instruction: string) => {
+    styleForm = { id, name, instruction }
+    renderBody()
+    pBody.querySelector<HTMLInputElement>('input[data-style=name]')?.focus()
+  }
+  const full = s.restyleStyles.length >= RESTYLE_STYLES_MOST
+  return [
+    grp(t('restyle.styles')),
+    ...STANDARD_STYLES.map(id => radioRow(t(`restyle.style.${id}`), [t(`restyle.styleNote.${id}`)], s.restyleStyle === id, pick(id))),
+    ...s.restyleStyles.map(c =>
+      radioRow(
+        c.name,
+        [c.instruction],
+        s.restyleStyle === c.id,
+        pick(c.id),
+        ib('pencil-line', t('restyle.edit', { name: c.name }), () => edit(c.id, c.name, c.instruction)),
+        ib('x', t('ui.remove', { item: c.name }), () => remove(c.id)),
+      ),
+    ),
+    styleForm
+      ? styleFormRow(full)
+      : row(
+          t('restyle.add'),
+          [full ? t('restyle.limit') : t('restyle.example')],
+          ib('plus', t('restyle.add'), () => edit(undefined, '', ''), full),
+        ),
+    grp(t('nav.settings')),
+    restyleModelRow(v),
+    keyRow('restyleKey', t('restyle.key'), t('restyle.keyNote'), !v.keysOk.restyle),
+  ]
+}
+
+/** The form of a style of the person's: its name, how to write in it; Save once both are there (and, for a new one, while fewer than 20 are). */
+function styleFormRow(full: boolean): HTMLElement {
+  const f = styleForm!
+  const name = el('input', { type: 'text', class: 'field', maxlength: String(RESTYLE_NAME_MOST), placeholder: t('restyle.name'), 'aria-label': t('restyle.name'), 'data-style': 'name' })
+  name.value = f.name
+  const text = el('textarea', { class: 'field report about', rows: 3, maxlength: String(RESTYLE_INSTRUCTION_MOST), placeholder: t('restyle.example'), 'aria-label': t('restyle.instruction') })
+  text.value = f.instruction
+  const close = () => ((styleForm = undefined), renderBody())
+  const keep = () => {
+    const style = { id: f.id ?? crypto.randomUUID(), name: name.value.trim(), instruction: text.value.trim() }
+    const list = view?.settings.restyleStyles ?? []
+    styleForm = undefined
+    save({ restyleStyles: f.id ? list.map(c => (c.id === f.id ? style : c)) : [...list, style] })
+  }
+  const ok = btn(t('restyle.save'), keep, 'primary')
+  const check = () => {
+    f.name = name.value
+    f.instruction = text.value
+    ok.disabled = (!f.id && full) || !name.value.trim() || !text.value.trim()
+  }
+  name.addEventListener('input', check)
+  text.addEventListener('input', check)
+  check()
+  return el(
+    'div',
+    { class: 'row add' },
+    el('div', { class: 'fields' }, name),
+    el('small', {}, t('restyle.instruction')),
+    text,
+    !f.id && full ? bad(t('restyle.limit')) : null,
+    el('div', { class: 'fields' }, ok, btn(t('common.cancel'), close)),
+  )
+}
+
+/** The model: its size, then Download, how far it has come, Ready, or why it did not download with Try again. */
+function restyleModelRow(v: AppView): HTMLElement {
+  const r = v.restyle
+  // RestyleState's size is in MB.
+  const label = t('restyle.model', { size: (r.size / 1000).toFixed(1) })
+  const get = () => post({ type: 'prepareRestyle' })
+  switch (r.status) {
+    case 'ready':
+      return row(label, [], chip(t('restyle.ready')))
+    case 'downloading':
+      return row(label, [bar(r.progress)], pct(r.progress))
+    case 'failed':
+      return row(label, [bad(t('restyle.notDownloaded'))], btn(t('common.tryAgain'), get, 'primary'))
+    case 'absent':
+      return row(label, [], btn([lucide('download', 's'), t('restyle.download')], get, 'primary'))
+  }
 }
 
 /** The texts translated lately (translationlog.ts), one line each: a tap copies the translation, a cross forgets it; Tyts forgets them after 30 days by itself. */
@@ -2190,12 +2297,13 @@ const STORED: Record<StorageId, { title: string; note: string }> = {
   gpu: { title: t('storage.gpu'), note: t('storage.gpuNote') },
   speakers: { title: t('transcribe.speakers'), note: t(onMac ? 'storage.speakersNoteMac' : 'storage.speakersNote') },
   speakersOld: { title: t('storage.speakersOld'), note: t('storage.speakersOldNote') },
+  restyle: { title: t('storage.restyle'), note: t('storage.restyleNote') },
   yours: { title: t('storage.yours'), note: t('storage.yoursNote') },
   transcripts: { title: t('tray.transcripts'), note: t('storage.transcriptsNote') },
 }
 
 /** The models, and the programs that run them: everything Tyts downloads, in its one folder. */
-const MODEL_PARTS: readonly StorageId[] = ['fast', 'speechModel']
+const MODEL_PARTS: readonly StorageId[] = ['fast', 'speechModel', 'restyle']
 const PROGRAM_PARTS: readonly StorageId[] = ['speech', 'gpu', 'speakers', 'speakersOld']
 const DOWNLOADED: readonly StorageId[] = [...MODEL_PARTS, ...PROGRAM_PARTS]
 const downloadsMb = (s: StorageView) => s.parts.filter(p => DOWNLOADED.includes(p.id)).reduce((mb, p) => mb + p.bytes / 1e6, 0)
@@ -2384,7 +2492,7 @@ function keyboardMap(v: AppView): HTMLElement {
 function keysPage(v: AppView): HTMLElement[] {
   const keys = HOME_KEYS.filter(k => !k.speech || installed(v))
   const pages = [...new Set(keys.map(k => k.page))]
-  const ok: Partial<Record<KeyName, boolean>> = { pauseKey: v.keysOk.pause, windowKey: v.keysOk.window }
+  const ok: Partial<Record<KeyName, boolean>> = { pauseKey: v.keysOk.pause, windowKey: v.keysOk.window, restyleKey: v.keysOk.restyle }
   return [
     keyboardMap(v),
     ...pages.flatMap(page => [

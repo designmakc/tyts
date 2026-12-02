@@ -20,7 +20,7 @@ const root = document.getElementById('root') as HTMLDivElement
 const pill = document.getElementById('pill') as HTMLDivElement
 const list = document.getElementById('list') as HTMLDivElement
 
-const ICONS: Record<string, LucideName> = { translate: 'languages', copy: 'copy' }
+const ICONS: Record<string, LucideName> = { translate: 'languages', restyle: 'wand-sparkles', copy: 'copy' }
 
 let drawn = ''
 let shown = -1

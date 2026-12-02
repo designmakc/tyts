@@ -42,6 +42,10 @@ describe('a page that shows text from outside opens, removes and exports nothing
     expect(messageAllowed('app', 'micRecording')).toBe(true)
     expect(messageAllowed('card', 'micRecording')).toBe(false)
   })
+  test('only the app window downloads the Text style model', () => {
+    expect(messageAllowed('app', 'prepareRestyle')).toBe(true)
+    for (const page of ['card', 'bar', 'menu', 'tray', 'dictation'] as const) expect(messageAllowed(page, 'prepareRestyle'), page).toBe(false)
+  })
   test('an unknown page sends nothing', () => {
     expect(messageAllowed('other', 'ready')).toBe(false)
   })

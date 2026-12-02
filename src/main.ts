@@ -50,7 +50,7 @@ import { COPY_TWICE, hotkeyLabel, isAccelerator, onMac } from './hotkey'
 import { setUiLanguage, t } from './i18n'
 import { engineMessage } from './i18n/engine'
 import { FIX_LANGUAGES, KeyboardHelper, keyboardLayouts } from './keyboard'
-import { driveOf, freeMb } from './device'
+import { cardMemoryFree, driveOf, freeMb } from './device'
 import { defaultNative, findLanguage, langCode, scriptFor } from './languages'
 import { convertText, layoutsAfter, nextLayout, sourceLayout, type KeyTable } from './layoutfix'
 import { LearnStore } from './learning'
@@ -60,12 +60,16 @@ import { setMacLogin } from './loginmac'
 import { recognize, recognizeMac } from './ocr'
 import { pickLines } from './ocrpick'
 import { paragraphsOf } from './ocrtext'
-import { menuGroups, type BarAction, type MenuAction } from './menu'
+import { budget, createRestyler, STANDARD_STYLES, type StandardStyle, type Style } from './restyle'
+import { failureSay, nextSpeed, pasteTarget as restyleGoesTo, precheck } from './restyleflow'
+import { menuGroups, restyleGroups, type BarAction, type MenuAction } from './menu'
 import { TytsMenu } from './menuwindow'
 import { SelectionBar, type BarSelection } from './barwindow'
 import { placeByTray, placeNear, resize, type Point } from './placement'
 import type { AppTab, AppView, CardKind, CardState, HostCall, Refused, StorageId, StorageView, TextResult, ToHost, ToView, TrayCommand, TrayView } from './protocol'
 import { textOutHtml } from './render'
+import { LlamaServer, onCard } from './llama'
+import { createRestyleFiles } from './restylefiles'
 import { issueUrl, mailUrl, makeReport, namesHere, reportName, type ReportFacts } from './report'
 import { addKept, CARD_WIDTH, DEFAULTS, keptForm, myLanguages, normalize, resetAll, TARGET, type Settings } from './settings'
 import { SpeechHost } from './speechhost'
@@ -139,7 +143,7 @@ const TRAY_REOPEN_MS = 300
 /** Ctrl+C pressed twice, a key of an action on the selection (settings.ts COPY_TWICE_KEYS), as a card's header draws it too. */
 const DOUBLE_COPY = COPY_TWICE
 /** The settings that are keys of actions. */
-const ACTION_KEYS: readonly (keyof Settings)[] = ['menuKey', 'translateKey', 'textKey', 'inPlaceKey', 'typeKey', 'switchKey', 'fixKey', 'pauseKey', 'windowKey']
+const ACTION_KEYS: readonly (keyof Settings)[] = ['menuKey', 'translateKey', 'textKey', 'inPlaceKey', 'typeKey', 'switchKey', 'fixKey', 'pauseKey', 'windowKey', 'restyleKey']
 /** The settings the keyboard thread is given (besides the keys). */
 const KEYBOARD_SETTINGS: readonly (keyof Settings)[] = [
   'layouts',
@@ -249,7 +253,7 @@ let callsWin: BrowserWindow | undefined
 let callsReady = false
 let pendingCall: string | undefined
 let quitting = false
-let keysOk = { translate: true, text: true, inPlace: true, type: true, pause: true, window: true }
+let keysOk = { translate: true, text: true, inPlace: true, type: true, pause: true, window: true, restyle: true }
 let speechKeysOk = { dictate: true, again: true, meeting: true }
 let speech: SpeechHost
 let dictation: Dictation
@@ -511,7 +515,7 @@ async function reportProblem(via: 'email' | 'github', text: string): Promise<voi
   log(`report: made for ${via}`)
   const out = path.join(app.getPath('documents'), 'Tyts', 'Reports', reportName(at))
   const facts = reportFacts()
-  await makeReport({ dir: userDir(), out, message: text, facts, status: reportStatus(), settings, names: namesHere(), at })
+  await makeReport({ dir: userDir(), out, message: text, facts, status: reportStatus(), settings, names: namesHere(), at, restyle: restyleFiles.state().status })
   shell.showItemInFolder(out)
   await shell.openExternal(via === 'email' ? mailUrl(text, facts, path.basename(out)) : issueUrl(text, facts, path.basename(out)))
   appWin?.webContents.send('to-view', { type: 'reported', file: out } satisfies ToView)
@@ -550,7 +554,7 @@ async function importBackup(): Promise<void> {
   translationLog.merge(read.translations)
   dictationLog.merge(read.dictation)
   // All of the settings saved: the keys and the keyboard are applied again, the learned words with them; this computer's window places stay.
-  saveSettings(normalize({ ...settings, ...read.settings, dictationBadge: settings.dictationBadge, setupDone: true }, settings.native))
+  saveSettings(normalize({ ...settings, ...read.settings, dictationBadge: settings.dictationBadge, restyleSpeed: settings.restyleSpeed, setupDone: true }, settings.native))
   postApp()
 }
 
@@ -697,8 +701,8 @@ function post(message: ToView): void {
   if (card && cardReady && !card.isDestroyed()) card.webContents.send('to-view', message)
 }
 
-/** What a text is picked for: the card that reads its English aloud, the translator, or its translation pasted over it. */
-type Purpose = 'translate' | 'inPlace'
+/** What a text is picked for: the translator, its translation pasted over it, or its rewrite in a style pasted over it. */
+type Purpose = 'translate' | 'inPlace' | 'restyle'
 
 let languageWordsRead: LanguageWords | undefined
 /** The words that tell a text's language, read once. */
@@ -795,6 +799,7 @@ function storagePlaces(): Place[] {
           { id: 'gpu' as const, path: speechDir, only: inSite(packages.gpu) },
           { id: 'speakers' as const, path: speechDir, only: [...inSite(packages.speakers), voices] },
         ]),
+    { id: 'restyle', path: path.join(localDir(), 'restyle') },
     { id: 'yours', path: userDir() },
     ...(transcripts ? [{ id: 'transcripts' as const, path: transcripts }] : []),
   ]
@@ -881,6 +886,9 @@ async function removeStored(id: StorageId, item?: string): Promise<void> {
     case 'speakersOld':
       await speech.removeOldSpeakers()
       return
+    case 'restyle':
+      await restyleFiles.remove()
+      return
     case 'yours':
     case 'transcripts':
       return
@@ -938,6 +946,7 @@ function appView(): AppView {
     speech: speech.view(speechKeysOk),
     call: { state: capture?.state ?? 'idle', seconds: capture?.seconds ?? 0 },
     dictation: { recent: dictationLog.list(10) },
+    restyle: restyleFiles.state(),
   }
 }
 
@@ -1314,6 +1323,12 @@ function onMessage(message: ToHost, page: Page): void {
     case 'prepareTranslator':
       prepareTranslator(translator)
       return
+    case 'prepareRestyle':
+      restyleFiles
+        .prepare(() => postApp())
+        .catch(error => console.warn('Tyts: the Text style model did not download', error))
+        .finally(() => postApp())
+      return
     case 'testSpeech':
       saveSettings({ speechTestAgreed: true })
       void speech.test(true)
@@ -1488,6 +1503,9 @@ function onMessage(message: ToHost, page: Page): void {
 
 /** Firefox's models, on the processor. */
 let translator: Translator
+/** Rewrite in style's server and files; nothing runs or downloads until the first rewrite or the page's Download. */
+const llama = new LlamaServer({ log: path.join(userDir(), 'llama.log') })
+const restyleFiles = createRestyleFiles(path.join(localDir(), 'restyle'), llama)
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -1756,6 +1774,15 @@ function endSnip(): void {
 function showText(text: string, purpose: Purpose, at: Point, window?: bigint, via?: string, field?: unknown): void {
   if (purpose === 'translate') return translateWindow(text, at, window, via, field)
   releaseField(field)
+  if (purpose === 'restyle') {
+    restyleSelection(text, restyleStyleNow, at, window, via)
+      .catch(error => {
+        console.warn(`Tyts: rewrite in style failed: ${error instanceof Error ? error.name : 'unknown'}`)
+        keyboard.say(t('restyle.failed'), RESTYLE_SAY_MS)
+      })
+      .finally(() => (restyleSince = 0))
+    return
+  }
   if (purpose === 'inPlace' && window) void translateInPlace(text, at, window, via)
   else translateWindow(text, at, window, via)
 }
@@ -1771,6 +1798,7 @@ async function useClipboard(purpose: Purpose): Promise<void> {
  * `nothing`: what to do when no copy comes in time, in place of saying so (the menu's items).
  */
 async function useSelection(purpose: Purpose, via?: string, nothing?: () => void): Promise<void> {
+  if (purpose === 'restyle') warmRestyle()
   const at = screen.getCursorScreenPoint()
   const front = foreground()
   const window = front.hwnd
@@ -1921,6 +1949,7 @@ function selection(purpose: Purpose, via?: string, nothing?: () => void): void {
  */
 // ponytail: the copy is left on the clipboard; snapshot and restore it as pasteText does if people mind
 async function macSelection(purpose: Purpose, via?: string, nothing?: () => void): Promise<void> {
+  if (purpose === 'restyle') warmRestyle()
   const at = screen.getCursorScreenPoint()
   const before = await clipboard.readText()
   // Tyts's own Cmd+C is pressed with Command down: never half of a Cmd+C twice.
@@ -1965,6 +1994,8 @@ function menuPressed(): void {
 /** An item of the menu, by the handlers the keys use: with nothing selected, the translator opens empty; reading and replacing say so by the cursor. */
 function runMenu(action: MenuAction): void {
   const via = settings.menuKey
+  // A style of the menu's own list: for this rewrite only.
+  if (isStylePick(action)) return restyle(action.slice('restyle:'.length), via)
   switch (action) {
     case 'translate':
       return selection('translate', via, () => typeInto(via))
@@ -1974,11 +2005,116 @@ function runMenu(action: MenuAction): void {
       return snip(via)
     case 'dictate':
       return dictation.press(via)
+    case 'restyle':
+      return restyle(settings.restyleStyle, via)
     case 'fix':
       return keyboard.fixNow()
     case 'awake':
       toggleAwake()
       return keyboard.say(awake.on ? t('menu.awakeOn', { time: awakeLeft() || t('tray.awakeUntilOff') }) : t('menu.awakeOff'), NOTHING_SAY_MS)
+  }
+}
+
+const isStylePick = (action: MenuAction): action is `restyle:${string}` => action.startsWith('restyle:')
+
+/** The style of the rewrite being asked for: showText reads it once the selection is copied. */
+let restyleStyleNow: Style = { kind: 'neat' }
+/** A rewrite is under way: the next one is refused, not queued. */
+/** When a rewrite was asked for (0: none under way); set at the key, before any await, so a second press is `busy`. A press never answered stops counting after RESTYLE_BUSY_MS. */
+let restyleSince = 0
+const RESTYLE_BUSY_MS = 100_000
+
+/** How long the badge says what a rewrite did, or why it did not. */
+const RESTYLE_SAY_MS = 3500
+
+/** A style by its id: a standard one or one of the person's; an id no longer there (a menu left open while it was deleted) is the chosen style. */
+function styleOf(id: string): Style {
+  if ((STANDARD_STYLES as readonly string[]).includes(id)) return { kind: id as StandardStyle }
+  const own = settings.restyleStyles.find(c => c.id === id)
+  if (own) return { kind: 'custom', instruction: own.instruction }
+  return id === settings.restyleStyle ? { kind: 'neat' } : styleOf(settings.restyleStyle)
+}
+
+/** Rewrite in style on the selection, in the style of `id`; settings.restyleStyle stays as it is. */
+function restyle(id: string, via: string): void {
+  // No model: said at once, the clipboard never borrowed; an app window that is open shows where to download it, without taking the focus.
+  const model = restyleFiles.state().status
+  if (model !== 'ready') {
+    log(`rewrite in style: not asked (${model === 'downloading' ? 'downloading' : 'noModel'})`)
+    keyboard.say(t(model === 'downloading' ? 'restyle.downloading' : 'restyle.noModel'), RESTYLE_SAY_MS)
+    if (appWin && appReady && !appWin.isDestroyed() && appWin.isVisible()) appWin.webContents.send('to-view', { type: 'appTab', tab: 'restyle' } satisfies ToView)
+    return
+  }
+  if (restyleSince && Date.now() - restyleSince < RESTYLE_BUSY_MS) return void keyboard.say(t('restyle.busy'), RESTYLE_SAY_MS)
+  restyleSince = Date.now()
+  restyleStyleNow = styleOf(id)
+  selection('restyle', via, () => {
+    restyleSince = 0
+    keyboard.say(t('restyle.nothing'), NOTHING_SAY_MS)
+  })
+}
+
+/** Whether Rewrite in style's model runs on the processor: as its server runs now, else on the card only when the card holds it whole (llama.ts onCard). */
+async function restyleOnProcessor(): Promise<boolean> {
+  if (llama.model === restyleFiles.target(false).model) return llama.onProcessor
+  return !onCard(process.platform, await cardMemoryFree(), restyleFiles.modelMb)
+}
+
+/** The model starts loading while the selection is copied, once its files are here; nothing is downloaded. */
+function warmRestyle(): void {
+  if (restyleFiles.state().status !== 'ready') return
+  restyleOnProcessor()
+    .then(cpu => llama.warm(restyleFiles.target(cpu)))
+    .catch(error => console.warn('Tyts: could not warm the Text style model', error))
+}
+
+/**
+ * Rewrite in style (restyle.ts): the selection rewritten by the local model
+ * and pasted over it. The selection is never lost: no model, a text too long,
+ * a rewrite under way, a slow or odd answer leave it as it was and the badge
+ * says why; the window left meanwhile (or a Mac, with no window to paste into)
+ * shows the rewrite in the card. The log gets the style's kind, the length and
+ * the seconds, never a word of the text nor a style of the person's.
+ */
+async function restyleSelection(text: string, style: Style, at: Point, window: bigint | undefined, via?: string): Promise<void> {
+  const say = (key: Parameters<typeof t>[0]) => keyboard.say(t(key), RESTYLE_SAY_MS)
+  const head = `rewrite in style: ${style.kind}, ${text.length} chars`
+  const ready = restyleFiles.state().status === 'ready'
+  const cpu = ready && (await restyleOnProcessor().catch(() => true))
+  const target = ready ? restyleFiles.target(cpu) : undefined
+  const where = cpu ? 'cpu' : 'card'
+  const wait = budget(text.length, settings.restyleSpeed[where], llama.loaded !== undefined && llama.loaded === target?.model)
+  const refusal = precheck({ ready, chars: text.length, wait, busy: false })
+  if (refusal) {
+    log(`${head}, not asked (${refusal})`)
+    return say(`restyle.${refusal}`)
+  }
+  if (!target || wait === undefined) return
+  keyboard.say('…', wait)
+  const began = Date.now()
+  const secs = () => ((Date.now() - began) / 1000).toFixed(1)
+  let out: { text: string; doubt: string; ms: number }
+  try {
+    out = await createRestyler({ server: llama, target: () => target }).rewrite(text, style, AbortSignal.timeout(wait))
+  } catch (error) {
+    log(`${head}, gave up after ${secs()} s: ${error instanceof Error ? error.name : 'failed'}`)
+    return say(`restyle.${failureSay(error)}`)
+  }
+  log(`${head}, ${secs()} s${out.doubt ? `, left as it was (${out.doubt})` : ''}`)
+  if (out.doubt) return say(out.doubt === 'same' ? 'restyle.same' : 'restyle.doubt')
+  if (out.ms > 0) saveSettings({ restyleSpeed: { ...settings.restyleSpeed, [where]: nextSpeed(settings.restyleSpeed[where], out.text.length, out.ms) } })
+  const card = () => {
+    keyboard.say('')
+    openCard('restyle', { status: 'restyled', text, answer: out.text }, at, via)
+  }
+  if (!window || restyleGoesTo(window, foreground().hwnd) === 'card') return card()
+  try {
+    await keysLetGo()
+    await pasteInto(window, undefined, out.text)
+    say('restyle.done')
+  } catch (error) {
+    console.warn('Tyts: could not paste the rewrite', error)
+    card()
   }
 }
 
@@ -2048,7 +2184,7 @@ function registerShortcuts(): void {
   }
   // Paused: no key but the pause key, and none is "taken".
   if (settings.paused) {
-    keysOk = { translate: true, text: true, inPlace: true, type: true, pause: register(settings.pauseKey, togglePause), window: true }
+    keysOk = { translate: true, text: true, inPlace: true, type: true, pause: register(settings.pauseKey, togglePause), window: true, restyle: true }
     speechKeysOk = { dictate: true, again: true, meeting: true }
     return
   }
@@ -2059,6 +2195,7 @@ function registerShortcuts(): void {
     type: register(settings.typeKey, () => typeInto(settings.typeKey)),
     pause: register(settings.pauseKey, togglePause),
     window: register(settings.windowKey, () => openApp()),
+    restyle: register(settings.restyleKey, () => restyle(settings.restyleStyle, settings.restyleKey)),
   }
   if (onMac) {
     // The menu key is the keyboard thread's on Windows; a Mac has none.
@@ -2081,6 +2218,7 @@ function registerShortcuts(): void {
     !keysOk.type && settings.typeKey,
     !keysOk.pause && settings.pauseKey,
     !keysOk.window && settings.windowKey,
+    !keysOk.restyle && settings.restyleKey,
     !speechKeysOk.dictate && settings.dictateKey,
     !speechKeysOk.again && settings.againKey,
     !speechKeysOk.meeting && settings.meetingKey,
@@ -2965,6 +3103,7 @@ function start(): void {
       else if (action === 'type') typeInto(settings.typeKey)
       else if (action === 'text') snip(settings.textKey)
       else if (action === 'window') openApp()
+      else if (action === 'restyle') restyle(settings.restyleStyle, settings.restyleKey)
       else if (action === 'menu') menuPressed()
     },
     hotkeyUp: () => dictation.release(),
@@ -3041,7 +3180,11 @@ function start(): void {
     query: pageQuery,
     background: cardColor,
     border: borderColor,
-    groups: () => menuGroups(settings.uiLanguage, !!speech?.installed),
+    groups: () => menuGroups(settings.uiLanguage, !!speech?.installed, restyleFiles.state().status === 'ready'),
+    sub: action =>
+      action === 'restyle'
+        ? restyleGroups([...STANDARD_STYLES.map(id => ({ id, name: t(`restyle.style.${id}`) })), ...settings.restyleStyles.map(s => ({ id: s.id, name: s.name }))])
+        : undefined,
     caret: () => {
       const front = foreground()
       return front.tid ? caretOf(front.tid) : undefined
@@ -3132,6 +3275,7 @@ if (!theOnlyOne) {
       ['call', () => (stopMicWatch?.(), capture?.dispose())],
       ['clipboard', () => stopWatching?.()],
       ['translator', () => translator?.dispose()],
+      ['rewrite', () => llama.dispose()],
       ['keyboard', () => keyboard?.dispose()],
       ['learning', () => learned?.flush()],
     ]

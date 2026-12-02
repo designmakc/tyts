@@ -150,6 +150,7 @@ export class KeyboardHelper {
         ['meeting', s.meetingKey],
         ['pause', s.pauseKey],
         ['window', s.windowKey],
+        ['restyle', s.restyleKey],
       ] as const) {
         // Held to talk, the dictation key is the thread's whatever it is: only the thread sees it go up.
         const held = s.dictateHold && action === 'dictate' && !!key && !isCopyTwice(key)

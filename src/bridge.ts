@@ -41,6 +41,7 @@ const APP_ONLY: ReadonlySet<ToHost['type']> = new Set<ToHost['type']>([
   'resetKeys',
   'installSpeech',
   'prepareTranslator',
+  'prepareRestyle',
   'useRecommended',
   'testSpeech',
   'downloadSpeechModel',

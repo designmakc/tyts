@@ -136,6 +136,7 @@ new ResizeObserver(() => postHeight()).observe(document.body)
 const KINDS: Record<CardKind, [Key, Key?]> = {
   translate: ['kind.translate'],
   text: ['kind.translate', 'kind.screen'],
+  restyle: ['kind.restyle'],
 }
 
 function renderChrome(): void {
@@ -213,6 +214,10 @@ function renderState(): void {
       return
     case 'failed':
       stateView.replaceChildren(...failed(s.message))
+      return
+    case 'restyled':
+      // The selection quoted, then its rewrite: selectable and with Copy, as the window it came from was left.
+      stateView.replaceChildren(el('p', { class: 'empty-text' }, s.text), el('p', { class: 'restyle-answer' }, s.answer), halfBar([copyButton(() => s.answer)], []))
       return
   }
 }

@@ -9,15 +9,17 @@ import type { Choice, Feature, FeaturePlan, SpeechPlan } from './speechplan'
 import type { SpeechHealth, SpeechResult, SpeechServiceState } from './speechservice'
 import type { TranslationEntry } from './translationlog'
 import type { TranslatorState } from './translator'
+import type { RestyleState } from './restylefiles'
 import type { Learned } from './typist'
 
 export type { Choice, DeviceProfile, DictationEntry, Feature, FeaturePlan, Settings, SpeechHealth, SpeechPackState, SpeechPart, SpeechPlan, SpeechResult }
 
 /**
  * What the card is for, and where the text came from: shown as it is with its
- * translation, From and To, like DeepL: `translate` (selected), `text` (read from the screen).
+ * translation, From and To, like DeepL: `translate` (selected), `text` (read from the screen);
+ * `restyle`, a selection rewritten in a style with no window to paste it into.
  */
-export type CardKind = 'translate' | 'text'
+export type CardKind = 'translate' | 'text' | 'restyle'
 
 /** The translation under a text shown as it is (a `translate` or `text` card), asked for with `translateText`. */
 export type TextResult =
@@ -51,6 +53,8 @@ export type CardState =
   /** Windows has no text recognition installed for any language the card could use. */
   | { status: 'no-ocr' }
   | { status: 'failed'; message: string }
+  /** A selection rewritten in a style (main.ts restyleSelection) whose window was left meanwhile: the text and its rewrite, to copy. */
+  | { status: 'restyled'; text: string; answer: string }
 
 export type CardView = {
   /** A new id is a new text: the card scrolls to the top. */
@@ -153,7 +157,7 @@ export type AppView = {
   /** The languages a person may name as their own: English name and own name. */
   languages: { name: string; native: string }[]
   /** Each shortcut is registered (false: another program holds it). */
-  keysOk: { translate: boolean; text: boolean; inPlace: boolean; type: boolean; pause: boolean; window: boolean }
+  keysOk: { translate: boolean; text: boolean; inPlace: boolean; type: boolean; pause: boolean; window: boolean; restyle: boolean }
   /** What Tyts learned from the person's typing (learning.ts): words fixed always, words of theirs. */
   learned: { alwaysFix: Learned[]; myWords: Learned[] }
   /** A program that runs as administrator was in front lately: its keys never reach Tyts. */
@@ -183,6 +187,8 @@ export type AppView = {
   translatorState: TranslatorState
   /** What Tyts keeps on this computer, measured once the Storage page was opened. */
   storage?: StorageView
+  /** Rewrite in style's files (restylefiles.ts): here, downloading, or to be downloaded on the Text style page. */
+  restyle: RestyleState
 }
 
 /**
@@ -323,6 +329,8 @@ export type ToHost =
   | { type: 'installSpeech'; parts: SpeechPart[]; models?: string[] }
   /** The first-run setup: the translator for the person's language and its word dictionary, downloaded ahead of use. */
   | { type: 'prepareTranslator' }
+  /** The Text style page's Download: Rewrite in style's engine and model. */
+  | { type: 'prepareRestyle' }
   /** Run the speed test (the person agreed), or not now. */
   | { type: 'testSpeech' }
   | { type: 'declineSpeechTest' }

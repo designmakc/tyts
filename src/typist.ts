@@ -63,6 +63,7 @@ export type KeyAction =
   | 'meeting'
   | 'pause'
   | 'window'
+  | 'restyle'
   | 'menu'
 
 /** The parts of the keyboard helper a program can be left out of: fixing as one types, the switch and layout keys, the badge, every key of Tyts's, the bar by a selection. */

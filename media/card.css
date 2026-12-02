@@ -278,6 +278,15 @@ svg.glyph {
   line-height: 1.55;
 }
 
+/* A selection's rewrite with no window to go to: to read and copy. */
+.restyle-answer {
+  color: var(--strong);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .empty .download {
   padding: 0;
 }

@@ -231,7 +231,8 @@ export class LlamaServer {
   }
 
   private launch(target: LlamaTarget, cpu: boolean): Running {
-    const r: Running = { ...target, cpu, key: keyOf(target), cpu, stopped: false, isReady: false, ready: Promise.resolve('') }
+    // `cpu` here is the effective choice (the caller's `target.cpu` or the cpuOnly fallback), overriding the target's.
+    const r: Running = { ...target, cpu, key: keyOf(target), stopped: false, isReady: false, ready: Promise.resolve('') }
     r.ready = (async () => {
       const port = await (this.o.freePort ?? freePort)()
       if (r.stopped) throw new Error('llama.cpp was stopped')

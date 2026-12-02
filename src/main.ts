@@ -60,7 +60,8 @@ import { setMacLogin } from './loginmac'
 import { recognize, recognizeMac } from './ocr'
 import { pickLines } from './ocrpick'
 import { paragraphsOf } from './ocrtext'
-import { menuGroups, type BarAction, type MenuAction } from './menu'
+import { STANDARD_STYLES } from './restyle'
+import { menuGroups, restyleGroups, type BarAction, type MenuAction } from './menu'
 import { TytsMenu } from './menuwindow'
 import { SelectionBar, type BarSelection } from './barwindow'
 import { placeByTray, placeNear, resize, type Point } from './placement'
@@ -1983,6 +1984,9 @@ function runMenu(action: MenuAction): void {
       return snip(via)
     case 'dictate':
       return dictation.press(via)
+    case 'restyle':
+    default: // restyle:<id>
+      return log('rewrite in style: not wired yet') // Task 6 wires the flow
     case 'fix':
       return keyboard.fixNow()
     case 'awake':
@@ -3050,7 +3054,11 @@ function start(): void {
     query: pageQuery,
     background: cardColor,
     border: borderColor,
-    groups: () => menuGroups(settings.uiLanguage, !!speech?.installed),
+    groups: () => menuGroups(settings.uiLanguage, !!speech?.installed, restyleFiles.state().status === 'ready'),
+    sub: action =>
+      action === 'restyle'
+        ? restyleGroups([...STANDARD_STYLES.map(id => ({ id, name: t(`restyle.style.${id}`) })), ...settings.restyleStyles.map(s => ({ id: s.id, name: s.name }))])
+        : undefined,
     caret: () => {
       const front = foreground()
       return front.tid ? caretOf(front.tid) : undefined

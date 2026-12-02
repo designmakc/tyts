@@ -8,14 +8,14 @@
 import type { UiLanguage } from './i18n'
 
 /** What an item of the menu does (main.ts runMenu). */
-export type MenuAction = 'translate' | 'inPlace' | 'screen' | 'dictate' | 'fix' | 'awake'
+export type MenuAction = 'translate' | 'inPlace' | 'screen' | 'restyle' | `restyle:${string}` | 'dictate' | 'fix' | 'awake'
 
-/** An item: what it does, the letter shown, and the key that picks it. */
-export type MenuItem = { id: MenuAction; letter: string; code: string }
+/** An item: what it does, the letter shown, and the key that picks it; `label` in place of the action's name (a style of the list). */
+export type MenuItem = { id: MenuAction; letter: string; code: string; label?: string }
 
 type Row = [MenuAction, string, string]
 
-/** The groups, each item's letter and key, per interface language: the translating, the voice, the layout, keeping the computer awake. */
+/** The groups, each item's letter and key, per interface language: the translating, the rewriting, the voice, the layout, keeping the computer awake. */
 const MENU: Readonly<Record<UiLanguage, readonly (readonly Row[])[]>> = {
   ru: [
     [
@@ -23,6 +23,7 @@ const MENU: Readonly<Record<UiLanguage, readonly (readonly Row[])[]>> = {
       ['inPlace', 'З', 'KeyP'],
       ['screen', 'Э', 'Quote'],
     ],
+    [['restyle', 'С', 'KeyC']],
     [['dictate', 'Г', 'KeyU']],
     [['fix', 'И', 'KeyB']],
     [['awake', 'Н', 'KeyY']],
@@ -33,6 +34,7 @@ const MENU: Readonly<Record<UiLanguage, readonly (readonly Row[])[]>> = {
       ['inPlace', 'З', 'KeyP'],
       ['screen', 'Е', 'KeyT'],
     ],
+    [['restyle', 'С', 'KeyC']],
     [['dictate', 'Г', 'KeyU']],
     [['fix', 'В', 'KeyD']],
     [['awake', 'Н', 'KeyY']],
@@ -43,22 +45,30 @@ const MENU: Readonly<Record<UiLanguage, readonly (readonly Row[])[]>> = {
       ['inPlace', 'P', 'KeyP'],
       ['screen', 'S', 'KeyS'],
     ],
+    [['restyle', 'R', 'KeyR']],
     [['dictate', 'V', 'KeyV']],
     [['fix', 'F', 'KeyF']],
     [['awake', 'K', 'KeyK']],
   ],
 }
 
-/** The menu's groups for this language; dictation only once the speech engine is installed. */
-export function menuGroups(lang: UiLanguage, speech: boolean): MenuItem[][] {
-  return MENU[lang].map(group => group.filter(([id]) => speech || id !== 'dictate').map(([id, letter, code]) => ({ id, letter, code }))).filter(group => group.length > 0)
+/** The menu's groups for this language; dictation only once the speech engine is installed, rewriting only once its model is ready. */
+export function menuGroups(lang: UiLanguage, speech: boolean, restyle = false): MenuItem[][] {
+  return MENU[lang]
+    .map(group => group.filter(([id]) => (speech || id !== 'dictate') && (restyle || id !== 'restyle')).map(([id, letter, code]) => ({ id, letter, code })))
+    .filter(group => group.length > 0)
 }
 
+/** "Rewrite in style…"'s own list, shown in the menu in place of its groups: the styles, picked by the digits 1-9; later ones by click only. */
+export const restyleGroups = (styles: { id: string; name: string }[]): MenuItem[][] => [
+  styles.map((s, i) => ({ id: `restyle:${s.id}` as const, letter: i < 9 ? String(i + 1) : '', code: i < 9 ? `Digit${i + 1}` : '', label: s.name })),
+]
+
 /** What a button of the bar by a selection does: the menu's actions on a selection (main.ts runMenu), Copy, leaving this program out, the setting's page. */
-export type BarAction = 'translate' | 'copy' | 'notHere' | 'settings'
+export type BarAction = 'translate' | 'restyle' | 'copy' | 'notHere' | 'settings'
 
 /** The pill's buttons, after the dot; "…" opens the list (`BAR_LIST`). */
-export const BAR_ROW: readonly BarAction[] = ['translate', 'copy']
+export const BAR_ROW: readonly BarAction[] = ['translate', 'restyle', 'copy']
 
 /** "…"'s list: leaving this program out and the settings. */
 export const BAR_LIST: readonly (readonly BarAction[])[] = [

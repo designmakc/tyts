@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { barTick, isBarAction, menuGroups, menuKeyOf, type BarClock } from './menu'
+import { barTick, isBarAction, menuGroups, menuKeyOf, restyleGroups, type BarClock } from './menu'
 import { placeMenu } from './placement'
 
 describe('the items', () => {
@@ -25,6 +25,30 @@ describe('the items', () => {
     expect(code('ru', 'screen')).toBe('Quote')
     expect(code('uk', 'fix')).toBe('KeyD')
     expect(code('ru', 'awake')).toBe('KeyY')
+  })
+})
+
+describe('rewrite in style', () => {
+  test('its letter is С, С, R, and only when the model is ready', () => {
+    const letter = (lang: 'en' | 'uk' | 'ru') => menuGroups(lang, true, true).flat().find(i => i.id === 'restyle')?.letter
+    expect([letter('ru'), letter('uk'), letter('en')]).toEqual(['С', 'С', 'R'])
+    for (const lang of ['en', 'uk', 'ru'] as const) {
+      expect(menuGroups(lang, true, false).flat().some(i => i.id === 'restyle')).toBe(false)
+      const items = menuGroups(lang, true, true).flat()
+      expect(new Set(items.map(i => i.code)).size).toBe(items.length)
+      expect(new Set(items.map(i => i.letter)).size).toBe(items.length)
+    }
+  })
+
+  test('the list: digits 1-9, the rest by click only', () => {
+    const items = restyleGroups(Array.from({ length: 11 }, (_, i) => ({ id: `s${i}`, name: `S${i}` }))).flat()
+    expect(items.slice(0, 9).map(i => i.letter)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9'])
+    expect(items[8]).toEqual({ id: 'restyle:s8', letter: '9', code: 'Digit9', label: 'S8' })
+    expect(items.slice(9)).toEqual([{ id: 'restyle:s9', letter: '', code: '', label: 'S9' }, { id: 'restyle:s10', letter: '', code: '', label: 'S10' }])
+  })
+
+  test('the bar has its button', () => {
+    expect(isBarAction('restyle')).toBe(true)
   })
 })
 

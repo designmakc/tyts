@@ -58,6 +58,12 @@ describe('budget', () => {
     expect(budget(2500, 50, true)).toBe(90_000)
     expect(budget(4500, 50, true)).toBeUndefined()
   })
+
+  it('gives whole milliseconds, which AbortSignal.timeout takes (a fraction throws RangeError)', () => {
+    const wait = budget(148, 97.3, true)
+    expect(Number.isInteger(wait)).toBe(true)
+    expect(() => AbortSignal.timeout(wait as number)).not.toThrow()
+  })
 })
 
 describe('createRestyler', () => {

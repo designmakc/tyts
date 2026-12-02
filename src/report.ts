@@ -21,7 +21,7 @@ export const REPORT_EMAIL = 'designmakc@gmail.com'
 export const ISSUES = 'https://github.com/designmakc/tyts/issues/new'
 
 /** The logs a report takes from Tyts's folder, each with its `.old.log`. */
-export const LOGS = ['tyts.log', 'speech.log'] as const
+export const LOGS = ['tyts.log', 'speech.log', 'llama.log'] as const
 /** The end of each log: the lines before a problem, not the whole history. */
 const TAIL = 512_000
 /** The settings that are the person's own lists: counted, never copied. */

@@ -2097,7 +2097,8 @@ async function restyleSelection(text: string, style: Style, at: Point, window: b
   try {
     out = await createRestyler({ server: llama, target: () => target }).rewrite(text, style, AbortSignal.timeout(wait))
   } catch (error) {
-    log(`${head}, gave up after ${secs()} s: ${error instanceof Error ? error.name : 'failed'}`)
+    // The error's own words hold no text of the person's (a status, the server's last lines); a report cleans the Windows name.
+    log(`${head}, gave up after ${secs()} s: ${error instanceof Error ? `${error.name}: ${error.message.slice(0, 300)}` : 'failed'}`)
     return say(`restyle.${failureSay(error)}`)
   }
   log(`${head}, ${secs()} s${out.doubt ? `, left as it was (${out.doubt})` : ''}`)

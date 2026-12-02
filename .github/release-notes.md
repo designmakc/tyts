@@ -4,7 +4,7 @@
 - Four styles to start with: **Neat** (typos, commas and capitals only; the default), **Business**, **Friendly** and **Shorter**.
 - Your own styles: a name and a few words on how to write, such as "briefly, polite, no emoji". Up to 20.
 - Pick the style on the new **Text style** page; the menu on one key lists every style for a one-off rewrite in another one.
-- It works on this computer, with one small model (Gemma 4 E2B, 2.9 GB), downloaded only when you press **Download** on the Text style page. It starts when you ask for a rewrite and lets go of the memory after 3 idle minutes. It uses the graphics card only when the whole model fits there, otherwise the processor.
+- It works on this computer, with one small model of 2.9 GB (Gemma 4 E2B), downloaded only when you press **Download** on the Text style page. It starts when you ask for a rewrite and lets go of the memory after 3 idle minutes. It uses the graphics card only when the whole model fits there, otherwise the processor.
 - Your text is never lost: if the rewrite looks wrong (another language, a question that stopped being one, far too long or short), the selection stays as it was and the badge says why. A text too long for this computer is refused before it starts. If you switched windows meanwhile, the rewrite opens in the card to copy.
 - Written for Russian and Ukrainian; the language of the text never changes.
 

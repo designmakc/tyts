@@ -80,7 +80,7 @@ Landing (`site/index.html`, 2026-10-31, the first concept, which the owner judge
 
 The owner's decision: the language model came back for one job, rewriting a selection in a chosen style, because people write in ru and uk all day and want a typo-free, polite or business version in place. Why it is allowed now: the model is Gemma 4 E2B Q4_0 (2.84 GB), far lighter than the removed Gemma 4 E4B/12B (5-7 GB of disk, 3-7 GB of the card), and it does nothing else. **Five jobs now**; there is still no other model feature.
 
-**Screens.** The menu on one key and the bar by a selection get the action: ru «Переписать в стиле…» (С), uk «Переписати в стилі…», en "Rewrite in style…" (R); the bar's button is «Стиль» / "Style". The page in the app window is «Стиль текста» (uk «Стиль тексту», en "Text style"): download or remove the model, the key, the style chosen, the person's own styles. The key is none by default and is never Ctrl+C twice.
+**Screens.** The menu on one key and the bar by a selection get the action: ru «Переписать в стиле…» (С), uk «Переписати в стилі…», en "Rewrite in style…" (R); the bar's button is «Стиль» / "Style". The page in the app window is «Стиль текста» (uk «Стиль тексту», en "Text style"): download the model (removed on Storage), the key, the style chosen, the person's own styles. The key is none by default and is never Ctrl+C twice.
 
 **Styles.** Four standard: Neat (typos, commas, capitals only), Business, Friendly, Shorter. Custom ones: at most 20, a name up to 40 characters and an instruction up to 500 (`settings.ts`). The menu lists them as `restyle:<id>`. The selection is limited to 4000 characters.
 
@@ -100,7 +100,7 @@ Every model followed a custom "answer in English" instruction, so the prompt put
 
 **Guards** (`guardRewrite`): the text is never addressed to the model (tags, never answered); an answer is dropped, and the selection stays as it was, when it is empty, the same, too long or too short for its style (`length`), in other letters (`alphabet`), Ukrainian turned Russian or the reverse (`language`: і ї є ґ against ы э ъ ё; a Ukrainian text of two such letters or more answered with none counts too), or a question that no longer asks (`question`). The rewrite is pasted over the selection and undone with Ctrl+Z.
 
-**Files and privacy.** Everything in `%LOCALAPPDATA%\Tyts\restyle` (the server, the model), removed by the person on Storage or the Text style page. The log gets the style's kind, the length, the seconds and the doubt, never the text or a custom instruction. The problem report gets the model's state, how many custom styles and the default, only counts. Clipboard borrowing goes through `ClipboardGuard` as everywhere.
+**Files and privacy.** Everything in `%LOCALAPPDATA%\Tyts\restyle` (the server, the model), removed by the person on Storage. The log gets the style's kind, the length, the seconds and the doubt, never the text or a custom instruction. The problem report gets the model's state, how many custom styles and the default, only counts. Clipboard borrowing goes through `ClipboardGuard` as everywhere.
 
 ## 2026-12-01: Tyts slimmed to four jobs
 

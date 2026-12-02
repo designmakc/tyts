@@ -8,6 +8,7 @@ import type { Press } from './winkbd'
 const KBD_DEFAULTS: KbdConfig = {
   keys: {},
   layoutKeys: {},
+  restyleKeys: {},
   autoFix: false,
   fixTwoCaps: true,
   fixCapsLock: true,
@@ -870,6 +871,15 @@ describe('the switch key', () => {
 })
 
 describe('keys of the main process', () => {
+  test('a style\'s own key asks for a rewrite in that style; the key does not reach the program', () => {
+    const desk = new Desk({ restyleKeys: { neat: 'Pause', a1: 'RightControl' } })
+    desk.tap(VK_PAUSE)
+    expect(desk.sent).toContainEqual({ type: 'hotkey', action: 'restyle', style: 'neat' })
+    desk.tap(0xa3)
+    expect(desk.sent).toContainEqual({ type: 'hotkey', action: 'restyle', style: 'a1' })
+    expect(desk.text).toBe('')
+  })
+
   test('Ctrl tapped twice translates the selection; the first tap\'s layout switch is taken back', () => {
     const desk = new Desk({ keys: { switch: 'LeftControl', translate: 'LeftControl*2' } })
     desk.tap(VK_LCONTROL)

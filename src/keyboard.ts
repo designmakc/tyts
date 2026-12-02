@@ -55,7 +55,7 @@ export type KeyboardEvents = {
   /** The fix key with a selection: convert it into the next of `cycle`; `layout` is the window's now. */
   selection(cycle: string[], layout: string): void
   /** A key Electron's shortcuts cannot hold, for selecting, snipping or a snip's text, was pressed. */
-  hotkey(action: MainAction): void
+  hotkey(action: MainAction, style?: string): void
   /** The dictation key went up again (hold to talk). */
   hotkeyUp(): void
   /** The program in front lately; whether it runs as administrator. */
@@ -159,14 +159,16 @@ export class KeyboardHelper {
     }
     const on = !s.paused
     const layoutKeys = on && s.switchOn ? s.layoutKeys : {}
+    const restyleKeys = on ? s.restyleKeys : {}
     const apps = Object.fromEntries(s.apps.map(a => [a.exe, { off: a.off, layout: a.layout }]))
     const bar = on && s.selectionBar
-    const watched = on && (bar || s.autoFix || s.layoutBadge || s.trayLayout || s.switchSound || Object.keys(layoutKeys).length > 0 || s.apps.some(a => a.layout))
+    const watched = on && (bar || s.autoFix || s.layoutBadge || s.trayLayout || s.switchSound || Object.keys(layoutKeys).length > 0 || Object.keys(restyleKeys).length > 0 || s.apps.some(a => a.layout))
     this.needed = Object.keys(keys).length > 0 || watched
     if (!this.needed && !this.recording) return this.stop()
     const config: KbdConfig = {
       keys,
       layoutKeys,
+      restyleKeys,
       autoFix: on && s.autoFix,
       fixTwoCaps: s.fixTwoCaps,
       fixCapsLock: s.fixCapsLock,
@@ -355,7 +357,7 @@ export class KeyboardHelper {
         this.events.selection(message.cycle, message.layout)
         return
       case 'hotkey':
-        this.events.hotkey(message.action)
+        this.events.hotkey(message.action, message.style)
         return
       case 'hotkeyUp':
         this.events.hotkeyUp()

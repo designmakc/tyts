@@ -150,6 +150,9 @@ const KEYBOARD_SETTINGS: readonly (keyof Settings)[] = [
   'languages',
   'switchOn',
   'layoutKeys',
+  // A style's own key; a style deleted takes its key along (normalize).
+  'restyleKeys',
+  'restyleStyles',
   'autoFix',
   'fixTwoCaps',
   'fixCapsLock',
@@ -3092,7 +3095,7 @@ function start(): void {
     notLearned: why =>
       log(why === 'field' ? 'learn: a word fixed by hand, not learned: the field said it is a password, or would not say' : 'learn: a word fixed by hand, not learned: it made no word of a word'),
     selection: (cycle, layout) => void convertSelection(cycle, layout).catch(error => console.warn('Tyts: could not convert the selection', error)),
-    hotkey: action => {
+    hotkey: (action, style) => {
       if (action === 'pause') return togglePause()
       // Paused, the thread keeps the pause key alone; a key on its way meanwhile does nothing.
       if (settings.paused) return
@@ -3104,7 +3107,7 @@ function start(): void {
       else if (action === 'type') typeInto(settings.typeKey)
       else if (action === 'text') snip(settings.textKey)
       else if (action === 'window') openApp()
-      else if (action === 'restyle') restyle(settings.restyleStyle, settings.restyleKey)
+      else if (action === 'restyle') style ? restyle(style, settings.restyleKeys[style] ?? '') : restyle(settings.restyleStyle, settings.restyleKey)
       else if (action === 'menu') menuPressed()
     },
     hotkeyUp: () => dictation.release(),

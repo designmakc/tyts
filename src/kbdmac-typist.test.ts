@@ -43,7 +43,7 @@ test('ghbdtn and Space typed in ABC become привет', () => {
     doubleClickMs: 500,
   })
   const s = { ...DEFAULTS, autoFix: true, languages: ['ru'], native: 'Ukrainian' }
-  const config: Partial<KbdConfig> = { keys: {}, layoutKeys: {}, autoFix: true, cycle: [], languages: myLanguages(s), apps: {}, keepWords: [], learn: false, quietFullScreen: false }
+  const config: Partial<KbdConfig> = { keys: {}, layoutKeys: {}, restyleKeys: {}, autoFix: true, cycle: [], languages: myLanguages(s), apps: {}, keepWords: [], learn: false, quietFullScreen: false }
   const lexicons: Record<string, Lexicon> = {}
   for (const lang of ['en', 'uk', 'ru']) lexicons[lang] = lexiconOf(fs.readFileSync(path.join(__dirname, '..', 'media', 'layout', `${lang}.txt`), 'utf8').split('\n').filter(Boolean))
   typist.configure({ ...(typist as unknown as { config: KbdConfig }).config, ...config }, lexicons)

@@ -320,12 +320,13 @@ export function addKept(list: readonly string[], text: string): string[] | undef
  * What Reset all settings keeps: the person's languages, and what they wrote or taught and no switch gives back
  * (the words to spell, the remembered fixes of dictation, the words kept as typed).
  */
-const KEPT_ON_RESET = ['native', 'languages', 'uiLanguage', 'vocabulary', 'corrections', 'keepWords'] as const
+const KEPT_ON_RESET = ['native', 'languages', 'uiLanguage', 'vocabulary', 'corrections', 'keepWords', 'restyleStyles'] as const
 
 /** The settings after Reset all settings: every key, switch and list as it came, the person's own things as they are. */
 export function resetAll(s: Settings): Settings {
   const kept = Object.fromEntries(KEPT_ON_RESET.map(key => [key, s[key]])) as Pick<Settings, (typeof KEPT_ON_RESET)[number]>
-  return { ...DEFAULTS, ...kept, setupDone: true, introSeen: true, leftoversGone: s.leftoversGone }
+  const own = kept.restyleStyles.some(c => c.id === s.restyleStyle) ? { restyleStyle: s.restyleStyle } : {}
+  return { ...DEFAULTS, ...kept, ...own, setupDone: true, introSeen: true, leftoversGone: s.leftoversGone }
 }
 
 /** What the speech engine is told of the calls' switches: voices are remembered only while speakers are told apart. */

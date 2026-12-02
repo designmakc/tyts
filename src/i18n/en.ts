@@ -602,6 +602,7 @@ export const en = {
   'restyle.style.shorter': 'Shorter',
   'restyle.done': 'Rewritten · Ctrl+Z to undo',
   'restyle.noModel': 'Download the model on the Text style page',
+  'restyle.downloading': 'The model is still downloading',
   'restyle.tooLong': 'Too long: select up to 4000 characters',
   'restyle.tooSlow': 'Too long for this computer: select less',
   'restyle.busy': 'Still rewriting the previous text',

@@ -101,9 +101,10 @@ export function guardRewrite(text: string, answer: string, style: Style): Rewrit
 /** ms to wait, or undefined: too long for this computer. `charsPerSec` (answer characters) undefined = not measured yet. */
 export function budget(chars: number, charsPerSec: number | undefined, loaded: boolean): number | undefined {
   if (charsPerSec === undefined) return RESTYLE_CEILING_MS
-  // The factor 3 is headroom against a slower spell.
-  const ms = (loaded ? 0 : 20_000) + (3 * 1000 * chars) / charsPerSec + 3000
-  return ms <= RESTYLE_CEILING_MS ? ms : undefined
+  // Refused only when the estimate itself is over the ceiling; the wait has the factor 3 as headroom against a slower spell.
+  const load = loaded ? 0 : 20_000
+  if (load + (1000 * chars) / charsPerSec + 3000 > RESTYLE_CEILING_MS) return undefined
+  return Math.min(load + (3 * 1000 * chars) / charsPerSec + 3000, RESTYLE_CEILING_MS)
 }
 
 export type Restyler = {

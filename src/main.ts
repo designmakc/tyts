@@ -554,7 +554,7 @@ async function importBackup(): Promise<void> {
   translationLog.merge(read.translations)
   dictationLog.merge(read.dictation)
   // All of the settings saved: the keys and the keyboard are applied again, the learned words with them; this computer's window places stay.
-  saveSettings(normalize({ ...settings, ...read.settings, dictationBadge: settings.dictationBadge, setupDone: true }, settings.native))
+  saveSettings(normalize({ ...settings, ...read.settings, dictationBadge: settings.dictationBadge, restyleSpeed: settings.restyleSpeed, setupDone: true }, settings.native))
   postApp()
 }
 
@@ -1774,7 +1774,15 @@ function endSnip(): void {
 function showText(text: string, purpose: Purpose, at: Point, window?: bigint, via?: string, field?: unknown): void {
   if (purpose === 'translate') return translateWindow(text, at, window, via, field)
   releaseField(field)
-  if (purpose === 'restyle') return void restyleSelection(text, restyleStyleNow, at, window, via)
+  if (purpose === 'restyle') {
+    restyleSelection(text, restyleStyleNow, at, window, via)
+      .catch(error => {
+        console.warn(`Tyts: rewrite in style failed: ${error instanceof Error ? error.name : 'unknown'}`)
+        keyboard.say(t('restyle.failed'), RESTYLE_SAY_MS)
+      })
+      .finally(() => (restyleSince = 0))
+    return
+  }
   if (purpose === 'inPlace' && window) void translateInPlace(text, at, window, via)
   else translateWindow(text, at, window, via)
 }
@@ -2012,7 +2020,9 @@ const isStylePick = (action: MenuAction): action is `restyle:${string}` => actio
 /** The style of the rewrite being asked for: showText reads it once the selection is copied. */
 let restyleStyleNow: Style = { kind: 'neat' }
 /** A rewrite is under way: the next one is refused, not queued. */
-let restyling = false
+/** When a rewrite was asked for (0: none under way); set at the key, before any await, so a second press is `busy`. A press never answered stops counting after RESTYLE_BUSY_MS. */
+let restyleSince = 0
+const RESTYLE_BUSY_MS = 100_000
 
 /** How long the badge says what a rewrite did, or why it did not. */
 const RESTYLE_SAY_MS = 3500
@@ -2028,14 +2038,20 @@ function styleOf(id: string): Style {
 /** Rewrite in style on the selection, in the style of `id`; settings.restyleStyle stays as it is. */
 function restyle(id: string, via: string): void {
   // No model: said at once, the clipboard never borrowed; an app window that is open shows where to download it, without taking the focus.
-  if (restyleFiles.state().status !== 'ready') {
-    log('rewrite in style: not asked (noModel)')
-    keyboard.say(t('restyle.noModel'), RESTYLE_SAY_MS)
+  const model = restyleFiles.state().status
+  if (model !== 'ready') {
+    log(`rewrite in style: not asked (${model === 'downloading' ? 'downloading' : 'noModel'})`)
+    keyboard.say(t(model === 'downloading' ? 'restyle.downloading' : 'restyle.noModel'), RESTYLE_SAY_MS)
     if (appWin && appReady && !appWin.isDestroyed() && appWin.isVisible()) appWin.webContents.send('to-view', { type: 'appTab', tab: 'restyle' } satisfies ToView)
     return
   }
+  if (restyleSince && Date.now() - restyleSince < RESTYLE_BUSY_MS) return void keyboard.say(t('restyle.busy'), RESTYLE_SAY_MS)
+  restyleSince = Date.now()
   restyleStyleNow = styleOf(id)
-  selection('restyle', via, () => keyboard.say(t('restyle.nothing'), NOTHING_SAY_MS))
+  selection('restyle', via, () => {
+    restyleSince = 0
+    keyboard.say(t('restyle.nothing'), NOTHING_SAY_MS)
+  })
 }
 
 /** Whether Rewrite in style's model runs on the processor: as its server runs now, else on the card only when the card holds it whole (llama.ts onCard). */
@@ -2068,13 +2084,12 @@ async function restyleSelection(text: string, style: Style, at: Point, window: b
   const target = ready ? restyleFiles.target(cpu) : undefined
   const where = cpu ? 'cpu' : 'card'
   const wait = budget(text.length, settings.restyleSpeed[where], llama.loaded !== undefined && llama.loaded === target?.model)
-  const refusal = precheck({ ready, chars: text.length, wait, busy: restyling })
+  const refusal = precheck({ ready, chars: text.length, wait, busy: false })
   if (refusal) {
     log(`${head}, not asked (${refusal})`)
     return say(`restyle.${refusal}`)
   }
   if (!target || wait === undefined) return
-  restyling = true
   keyboard.say('…', wait)
   const began = Date.now()
   const secs = () => ((Date.now() - began) / 1000).toFixed(1)
@@ -2084,8 +2099,6 @@ async function restyleSelection(text: string, style: Style, at: Point, window: b
   } catch (error) {
     log(`${head}, gave up after ${secs()} s: ${error instanceof Error ? error.name : 'failed'}`)
     return say(`restyle.${failureSay(error)}`)
-  } finally {
-    restyling = false
   }
   log(`${head}, ${secs()} s${out.doubt ? `, left as it was (${out.doubt})` : ''}`)
   if (out.doubt) return say(out.doubt === 'same' ? 'restyle.same' : 'restyle.doubt')

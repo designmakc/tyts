@@ -596,6 +596,7 @@ export const ru: Record<Key, Phrase> = {
   'restyle.style.shorter': 'Короче',
   'restyle.done': 'Переписано · Ctrl+Z — отменить',
   'restyle.noModel': 'Скачайте модель на странице «Стиль текста»',
+  'restyle.downloading': 'Модель ещё скачивается',
   'restyle.tooLong': 'Слишком длинный текст: выделите до 4000 символов',
   'restyle.tooSlow': 'Слишком длинный текст для этого компьютера: выделите меньше',
   'restyle.busy': 'Ещё переписываю предыдущий текст',

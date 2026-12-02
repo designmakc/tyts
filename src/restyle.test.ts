@@ -55,6 +55,8 @@ describe('budget', () => {
     expect(budget(1000, 100, true)).toBe(33_000)
     expect(budget(1000, 100, false)).toBe(53_000)
     expect(budget(4000, 50, false)).toBeUndefined()
+    expect(budget(2500, 50, true)).toBe(90_000)
+    expect(budget(4500, 50, true)).toBeUndefined()
   })
 })
 

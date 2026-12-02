@@ -114,6 +114,9 @@ describe('Reset all settings', () => {
     const after = resetAll(mine)
     for (const key of ['native', 'languages', 'uiLanguage', 'vocabulary', 'corrections', 'keepWords'] as const) expect(after[key]).toEqual(mine[key])
     expect(after.dictateKey).toBe(DEFAULTS.dictateKey)
+    const styles = [{ id: 'c1', name: 'Mine', instruction: 'Write like me' }]
+    expect(resetAll({ ...mine, restyleStyles: styles, restyleStyle: 'c1' })).toMatchObject({ restyleStyles: styles, restyleStyle: 'c1' })
+    expect(resetAll({ ...mine, restyleStyles: styles, restyleStyle: 'shorter' })).toMatchObject({ restyleStyles: styles, restyleStyle: 'neat' })
     expect(after.autoFix).toBe(DEFAULTS.autoFix)
     expect(after.apps).toEqual([])
     expect(after.setupDone).toBe(true)

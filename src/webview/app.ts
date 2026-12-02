@@ -1688,7 +1688,7 @@ function restyleModelRow(v: AppView): HTMLElement {
     case 'downloading':
       return row(label, [bar(r.progress)], pct(r.progress))
     case 'failed':
-      return row(label, [bad(r.message ? `${t('restyle.notDownloaded')}: ${r.message}` : t('restyle.notDownloaded'))], btn(t('common.tryAgain'), get, 'primary'))
+      return row(label, [bad(t('restyle.notDownloaded'))], btn(t('common.tryAgain'), get, 'primary'))
     case 'absent':
       return row(label, [], btn([lucide('download', 's'), t('restyle.download')], get, 'primary'))
   }

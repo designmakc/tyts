@@ -1,6 +1,6 @@
 # Fix a selection in a chosen style: design
 
-Date: 2026-12-02. Status: approved by the owner in conversation, before the builder check.
+Date: 2026-12-02. Status: approach, behaviour and names agreed with the owner; awaiting approval of this document.
 
 ## Intent
 
@@ -82,9 +82,18 @@ Restore and trim the code removed in commit `8c736e5` instead of writing it anew
 - **Where the model runs.** Windows: on the card only when free card memory can be measured (NVIDIA through nvidia-smi, as the removed `device.ts cardMemoryFree` did) and is at least the model plus 512 MB. Otherwise, including an unknown amount on AMD, Intel or integrated chips, it runs on the processor (`--device none`). Mac (Apple silicon): Metal always, because its memory is shared and Metal is much faster than the processor there. The whole-or-nothing rule holds because Metal takes the model whole.
 - **Time limit and length.** The time limit is not fixed at 45 s. It is loading plus the length of the text at the measured speed of this computer (measured at the first Fix and kept, as `bench.py` does for speech), with a ceiling of 90 s. The 4000-character limit stays. If the estimated time for a selection is over the ceiling, Fix refuses before it starts and the badge says "too long for this computer, select less", so the person never waits only to get nothing. The builder reports the real seconds for 300, 1000 and 4000 characters on a weak processor in `docs/history.md`.
 
-## Open: the owner's question
+## Names on screen (the owner, 2026-12-02)
 
-- The name on screen (sidebar, page, bar button, menu item and its letter, badge) in uk/ru/en, given that «Исправить» already means the layout fixer.
+«Исправить» already means the layout fixer, so the feature is called:
+
+| Where | ru | uk | en |
+|---|---|---|---|
+| Menu item (letter) | Переписать в стиле… (С) | Переписати в стилі… (С) | Rewrite in style… (R) |
+| Bar button | Стиль | Стиль | Style |
+| Page and sidebar | Стиль текста | Стиль тексту | Text style |
+| Badge after the paste | Переписано · Ctrl+Z — отменить | Переписано · Ctrl+Z — скасувати | Rewritten · Ctrl+Z to undo |
+
+The menu letters are the key under that letter in each layout (ru/uk С = `KeyC`, en R = `KeyR`). The builder checks they are free in `menu.ts`. Where this document says "Fix" or "Fixed" as a visible word, use these names.
 
 ## Left to the builder
 

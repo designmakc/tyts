@@ -2,18 +2,18 @@
   "engine": {
     "files": [
       {
-        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12921/llama-b12921-bin-win-vulkan-x64.zip",
-        "size": 38095523,
-        "sha256": "b81aca8bbebc6f1f8992e4c528e9251a56074cf8ee3d50f72bc7054b661f82c7"
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11929/llama-b11929-bin-win-vulkan-x64.zip",
+        "size": 37156292,
+        "sha256": "5b0bfec979a97102e9d8cacbedc37444c5bb8d1b90b5ecdec92098776097b5bb"
       }
     ],
     "mac": {
       "strip": 1,
       "files": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12921/llama-b12921-bin-macos-arm64.tar.gz",
-          "size": 17052279,
-          "sha256": "426a9bceb1570d1f7c9022ddba56f33d0ac0d3e8299eb8ddf4cf78f093b8fbde"
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11929/llama-b11929-bin-macos-arm64.tar.gz",
+          "size": 16306378,
+          "sha256": "f5e74fddd486ef39565ef00fa718f68f5068665b8c403598efda7192a63cc741"
         }
       ]
     }

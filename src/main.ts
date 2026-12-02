@@ -623,7 +623,7 @@ async function resetKeys(): Promise<void> {
   const { response } = appWin ? await dialog.showMessageBox(appWin, options) : await dialog.showMessageBox(options)
   if (response !== 0) return
   const keys = Object.fromEntries([...ACTION_KEYS, ...DICTATION_KEYS].map(k => [k, DEFAULTS[k]]))
-  saveSettings({ ...keys, layoutKeys: {}, switchOn: true, fixKeyOn: true })
+  saveSettings({ ...keys, layoutKeys: {}, restyleKeys: {}, switchOn: true, fixKeyOn: true })
 }
 
 // ---------------------------------------------------------------- the card

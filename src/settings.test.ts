@@ -145,6 +145,12 @@ describe('normalize: Rewrite in style', () => {
   it('falls back to neat for a style that is gone, keeps a custom one that exists', () => {
     expect(normalize({ restyleStyle: 'gone', restyleStyles: [] }).restyleStyle).toBe('neat')
     expect(normalize({ restyleStyle: 'c1', restyleStyles: [custom(1)] }).restyleStyle).toBe('c1')
+  })
+
+  it('keeps a key per existing style only, trimmed, none by default', () => {
+    expect(normalize({}).restyleKeys).toEqual({})
+    const s = normalize({ restyleStyles: [{ id: 'a', name: 'A', instruction: 'x' }], restyleKeys: { neat: ' Alt+1 ', a: 'Alt+2', gone: 'Alt+3', business: '' } })
+    expect(s.restyleKeys).toEqual({ neat: 'Alt+1', a: 'Alt+2' })
     expect(normalize({ restyleStyle: 'shorter' }).restyleStyle).toBe('shorter')
   })
   it('keeps 20 custom styles, with unique ids, whole entries, trimmed', () => {

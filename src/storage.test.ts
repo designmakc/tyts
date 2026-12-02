@@ -93,6 +93,7 @@ test('each part says what uses it; a part nothing uses is marked, a reserve for 
       part('speechModel', 'large-v3'),
       part('speechModel', 'small'),
       part('speakers'),
+      part('restyle'),
       part('yours'),
     ],
     context,
@@ -105,6 +106,7 @@ test('each part says what uses it; a part nothing uses is marked, a reserve for 
     ['speechModel:large-v3', '', 'unused'],
     ['speechModel:small', '', 'reserve Dictate'],
     ['speakers', 'Transcribe', ''],
+    ['restyle', 'Text style', ''],
     ['yours', '-', ''],
   ])
 })

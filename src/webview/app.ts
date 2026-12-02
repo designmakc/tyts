@@ -2190,12 +2190,13 @@ const STORED: Record<StorageId, { title: string; note: string }> = {
   gpu: { title: t('storage.gpu'), note: t('storage.gpuNote') },
   speakers: { title: t('transcribe.speakers'), note: t(onMac ? 'storage.speakersNoteMac' : 'storage.speakersNote') },
   speakersOld: { title: t('storage.speakersOld'), note: t('storage.speakersOldNote') },
+  restyle: { title: t('storage.restyle'), note: t('storage.restyleNote') },
   yours: { title: t('storage.yours'), note: t('storage.yoursNote') },
   transcripts: { title: t('tray.transcripts'), note: t('storage.transcriptsNote') },
 }
 
 /** The models, and the programs that run them: everything Tyts downloads, in its one folder. */
-const MODEL_PARTS: readonly StorageId[] = ['fast', 'speechModel']
+const MODEL_PARTS: readonly StorageId[] = ['fast', 'speechModel', 'restyle']
 const PROGRAM_PARTS: readonly StorageId[] = ['speech', 'gpu', 'speakers', 'speakersOld']
 const DOWNLOADED: readonly StorageId[] = [...MODEL_PARTS, ...PROGRAM_PARTS]
 const downloadsMb = (s: StorageView) => s.parts.filter(p => DOWNLOADED.includes(p.id)).reduce((mb, p) => mb + p.bytes / 1e6, 0)

@@ -5,7 +5,7 @@ import * as path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 
 import { unzip } from './download'
-import { cleanText, fitEncoded, issueUrl, mailUrl, makeReport, reportName, settingsSummary } from './report'
+import { cleanText, fitEncoded, issueUrl, mailUrl, makeReport, reportName, reportText, settingsSummary } from './report'
 
 const names = { you: ['creoo', 'creoo'], computer: 'DESKTOP-K7' }
 const facts = { version: '0.11.2', build: '', electron: '39.0.0', windows: '10.0.26300', arch: 'x64' }
@@ -97,5 +97,26 @@ describe('makeReport', () => {
     expect(report).toContain('It broke')
     expect(report).toContain('"keepWords": "1 not shown"')
     expect(report).not.toContain('secret')
+  })
+})
+
+describe('reportText: Rewrite in style', () => {
+  it('counts the custom styles and never shows their name or instruction', () => {
+    const text = reportText({
+      message: '',
+      facts,
+      status: [],
+      settings: { restyleStyle: 'neat', restyleStyles: [{ id: 'a', name: 'Секрет', instruction: 'тайное' }] },
+      names,
+      at: new Date(),
+      restyle: 'ready',
+    })
+    expect(text).not.toContain('Секрет')
+    expect(text).not.toContain('тайное')
+    expect(text).toContain('Rewrite in style: model ready, 1 custom styles, default neat')
+  })
+  it("says 'custom' when the default is a custom style", () => {
+    const text = reportText({ message: '', facts, status: [], settings: { restyleStyle: 'a', restyleStyles: [{ id: 'a', name: 'X', instruction: 'Y' }] }, names, at: new Date() })
+    expect(text).toContain('model absent, 1 custom styles, default custom')
   })
 })

@@ -15,6 +15,7 @@ import * as path from 'node:path'
 import { t } from './i18n'
 import { oldLog } from './log'
 import { systemTar } from './download'
+import { STANDARD_STYLES } from './restyle'
 
 export const REPORT_EMAIL = 'designmakc@gmail.com'
 export const ISSUES = 'https://github.com/designmakc/tyts/issues/new'
@@ -24,7 +25,7 @@ export const LOGS = ['tyts.log', 'speech.log'] as const
 /** The end of each log: the lines before a problem, not the whole history. */
 const TAIL = 512_000
 /** The settings that are the person's own lists: counted, never copied. */
-const OWN_LISTS = ['keepWords', 'vocabulary', 'corrections', 'apps'] as const
+const OWN_LISTS = ['keepWords', 'vocabulary', 'corrections', 'apps', 'restyleStyles'] as const
 /** How long a link may be: a mailto Windows hands over whole, a GitHub address GitHub takes. */
 const MAIL_MOST = 1800
 const ISSUE_MOST = 6000
@@ -89,6 +90,16 @@ export type ReportInput = {
   settings: object
   names: Names
   at: Date
+  /** The rewrite model's state (restylefiles.ts), absent when not given. */
+  restyle?: string
+}
+
+/** One line on Rewrite in style: the model, how many styles are the person's own (never their words), and the default. */
+function restyleLine(settings: object, model: string): string {
+  const s = settings as { restyleStyle?: unknown; restyleStyles?: unknown }
+  const own = Array.isArray(s.restyleStyles) ? s.restyleStyles.length : 0
+  const standard = typeof s.restyleStyle === 'string' && (STANDARD_STYLES as readonly string[]).includes(s.restyleStyle)
+  return `Rewrite in style: model ${model}, ${own} custom styles, default ${standard ? s.restyleStyle : 'custom'}`
 }
 
 /** report.txt: what happened, Tyts and Windows, the parts, the settings. */
@@ -102,6 +113,7 @@ export function reportText(i: Omit<ReportInput, 'dir' | 'out'>): string {
     factsLine(i.facts),
     '',
     ...i.status.map(line => cleanText(line, i.names)),
+    restyleLine(i.settings, i.restyle ?? 'absent'),
     '',
     'Settings (your own lists only counted)',
     cleanText(JSON.stringify(settingsSummary(i.settings), null, 2), i.names),

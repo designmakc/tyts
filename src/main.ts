@@ -66,6 +66,8 @@ import { SelectionBar, type BarSelection } from './barwindow'
 import { placeByTray, placeNear, resize, type Point } from './placement'
 import type { AppTab, AppView, CardKind, CardState, HostCall, Refused, StorageId, StorageView, TextResult, ToHost, ToView, TrayCommand, TrayView } from './protocol'
 import { textOutHtml } from './render'
+import { LlamaServer } from './llama'
+import { createRestyleFiles } from './restylefiles'
 import { issueUrl, mailUrl, makeReport, namesHere, reportName, type ReportFacts } from './report'
 import { addKept, CARD_WIDTH, DEFAULTS, keptForm, myLanguages, normalize, resetAll, TARGET, type Settings } from './settings'
 import { SpeechHost } from './speechhost'
@@ -511,7 +513,7 @@ async function reportProblem(via: 'email' | 'github', text: string): Promise<voi
   log(`report: made for ${via}`)
   const out = path.join(app.getPath('documents'), 'Tyts', 'Reports', reportName(at))
   const facts = reportFacts()
-  await makeReport({ dir: userDir(), out, message: text, facts, status: reportStatus(), settings, names: namesHere(), at })
+  await makeReport({ dir: userDir(), out, message: text, facts, status: reportStatus(), settings, names: namesHere(), at, restyle: restyleFiles.state().status })
   shell.showItemInFolder(out)
   await shell.openExternal(via === 'email' ? mailUrl(text, facts, path.basename(out)) : issueUrl(text, facts, path.basename(out)))
   appWin?.webContents.send('to-view', { type: 'reported', file: out } satisfies ToView)
@@ -795,6 +797,7 @@ function storagePlaces(): Place[] {
           { id: 'gpu' as const, path: speechDir, only: inSite(packages.gpu) },
           { id: 'speakers' as const, path: speechDir, only: [...inSite(packages.speakers), voices] },
         ]),
+    { id: 'restyle', path: path.join(localDir(), 'restyle') },
     { id: 'yours', path: userDir() },
     ...(transcripts ? [{ id: 'transcripts' as const, path: transcripts }] : []),
   ]
@@ -880,6 +883,9 @@ async function removeStored(id: StorageId, item?: string): Promise<void> {
       return
     case 'speakersOld':
       await speech.removeOldSpeakers()
+      return
+    case 'restyle':
+      await restyleFiles.remove()
       return
     case 'yours':
     case 'transcripts':
@@ -1488,6 +1494,9 @@ function onMessage(message: ToHost, page: Page): void {
 
 /** Firefox's models, on the processor. */
 let translator: Translator
+/** Rewrite in style's server and files; nothing runs or downloads until the first rewrite or the page's Download. */
+const llama = new LlamaServer({ log: path.join(userDir(), 'llama.log') })
+const restyleFiles = createRestyleFiles(path.join(localDir(), 'restyle'), llama)
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -3132,6 +3141,7 @@ if (!theOnlyOne) {
       ['call', () => (stopMicWatch?.(), capture?.dispose())],
       ['clipboard', () => stopWatching?.()],
       ['translator', () => translator?.dispose()],
+      ['rewrite', () => llama.dispose()],
       ['keyboard', () => keyboard?.dispose()],
       ['learning', () => learned?.flush()],
     ]

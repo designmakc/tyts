@@ -911,6 +911,8 @@ export const en = {
   'storage.speakersNoteMac': 'tells the voices of a recording apart, on this Mac’s own chip',
   'storage.speakersOld': 'Who spoke when, the old way',
   'storage.speakersOldNote': 'left from an older Tyts; this Mac tells the voices apart without it now (pyannote)',
+  'storage.restyle': 'Text style',
+  'storage.restyleNote': 'the model that rewrites a selection in a style (Gemma 4 E2B)',
   'storage.yours': 'Your settings and lists',
   'storage.yoursNote': 'your lists, what Tyts learned, logs',
   'storage.transcriptsNote': 'yours: the text and a small copy of the sound',

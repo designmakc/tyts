@@ -905,6 +905,8 @@ export const ru: Record<Key, Phrase> = {
   'storage.speakersNoteMac': 'различает голоса в записи, на собственном чипе этого Mac',
   'storage.speakersOld': 'Кто когда говорил, старый способ',
   'storage.speakersOldNote': 'осталось от старой версии Тиць; этот Mac теперь различает голоса без него (pyannote)',
+  'storage.restyle': 'Стиль текста',
+  'storage.restyleNote': 'модель, которая переписывает выделенное в стиле (Gemma 4 E2B)',
   'storage.yours': 'Ваши настройки и списки',
   'storage.yoursNote': 'ваши списки, выученное Тиць, журналы',
   'storage.transcriptsNote': 'ваши: текст и небольшая копия звука',

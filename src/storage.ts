@@ -109,6 +109,9 @@ function usersOf(p: StoragePart, c: UseContext): string[] | undefined {
     // A Mac's pyannote left from before 2026-11-09: nothing uses it, Clean up removes it.
     case 'speakersOld':
       return []
+    // The rewrite model is kept for the page's Text style; removed only by the person, never by Clean up.
+    case 'restyle':
+      return ['Text style']
     case 'yours':
     case 'transcripts':
       return undefined

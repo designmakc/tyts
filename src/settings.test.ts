@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, it, test } from 'vitest'
 
 import { addKept, DEFAULTS, KEYS_VERSION, keptForm, myLanguages, normalize, resetAll, speakerChoices } from './settings'
 
@@ -130,5 +130,30 @@ describe('the calls\' switches for speakers and voices', () => {
     expect(speakerChoices({ callSpeakers: true, callVoices: true })).toEqual({ speakers: true, voices: true })
     expect(speakerChoices({ callSpeakers: true, callVoices: false })).toEqual({ speakers: true, voices: false })
     expect(speakerChoices({ callSpeakers: false, callVoices: true })).toEqual({ speakers: false, voices: false })
+  })
+})
+
+describe('normalize: Rewrite in style', () => {
+  const custom = (n: number) => ({ id: `c${n}`, name: `N${n}`, instruction: `do ${n}` })
+  it('has no key and the neat style by default', () => {
+    expect(normalize({}).restyleKey).toBe('')
+    expect(normalize({}).restyleStyle).toBe('neat')
+  })
+  it('falls back to neat for a style that is gone, keeps a custom one that exists', () => {
+    expect(normalize({ restyleStyle: 'gone', restyleStyles: [] }).restyleStyle).toBe('neat')
+    expect(normalize({ restyleStyle: 'c1', restyleStyles: [custom(1)] }).restyleStyle).toBe('c1')
+    expect(normalize({ restyleStyle: 'shorter' }).restyleStyle).toBe('shorter')
+  })
+  it('keeps 20 custom styles, with unique ids, whole entries, trimmed', () => {
+    expect(normalize({ restyleStyles: Array.from({ length: 25 }, (_, i) => custom(i)) }).restyleStyles).toHaveLength(20)
+    expect(normalize({ restyleStyles: [custom(1), custom(1)] }).restyleStyles).toHaveLength(1)
+    expect(normalize({ restyleStyles: [{ id: 'a', name: 'A', instruction: '  ' }, { id: 'b', name: 'B' }, 'x', custom(2)] }).restyleStyles).toEqual([custom(2)])
+    const long = normalize({ restyleStyles: [{ id: 'a', name: ' ' + 'n'.repeat(60), instruction: 'x'.repeat(600) }] }).restyleStyles[0]
+    expect(long?.instruction).toHaveLength(500)
+    expect(long?.name).toHaveLength(40)
+  })
+  it('drops a speed that is not a positive number', () => {
+    expect(normalize({ restyleSpeed: { cpu: -1 } }).restyleSpeed).toEqual({})
+    expect(normalize({ restyleSpeed: { card: 30, cpu: Infinity } }).restyleSpeed).toEqual({ card: 30 })
   })
 })

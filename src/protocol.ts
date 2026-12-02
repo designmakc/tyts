@@ -190,7 +190,7 @@ export type AppView = {
  * each speech model, the speech engine's program and its
  * graphics card's and speakers' parts, the person's own things.
  */
-export type StorageId = 'fast' | 'speechModel' | 'speech' | 'gpu' | 'speakers' | 'speakersOld' | 'yours' | 'transcripts'
+export type StorageId = 'fast' | 'speechModel' | 'speech' | 'gpu' | 'speakers' | 'speakersOld' | 'restyle' | 'yours' | 'transcripts'
 /**
  * Its place, its bytes, and how many of them are files linked from elsewhere too (a developer's uv cache), which a removal does not free.
  * `item`: the language's code (fast), the speech model's name. `users`: the actions it serves now;

@@ -104,7 +104,8 @@ export function budget(chars: number, charsPerSec: number | undefined, loaded: b
   // Refused only when the estimate itself is over the ceiling; the wait has the factor 3 as headroom against a slower spell.
   const load = loaded ? 0 : 20_000
   if (load + (1000 * chars) / charsPerSec + 3000 > RESTYLE_CEILING_MS) return undefined
-  return Math.min(load + (3 * 1000 * chars) / charsPerSec + 3000, RESTYLE_CEILING_MS)
+  // Whole milliseconds: AbortSignal.timeout throws RangeError on a fraction.
+  return Math.min(Math.ceil(load + (3 * 1000 * chars) / charsPerSec + 3000), RESTYLE_CEILING_MS)
 }
 
 export type Restyler = {

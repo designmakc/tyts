@@ -1,22 +1,14 @@
-## Tyts 0.6.0
+## Tyts 0.7.0
 
-**Tyts is lighter and does four things.** It fixes the keyboard layout, types what you say, records and transcribes calls, and translates a selection or a piece of the screen. Everything else is gone, so Tyts takes less memory and disk and leaves a weak computer alone.
+**Rewrite in style (new).** Select a message you wrote in any program and press **Style** on the bar by the selection, **Rewrite in style…** in the menu on one key, or a key of your own. Tyts rewrites it in your style and puts it in place of the selection; Ctrl+Z brings the text back.
+- Four styles to start with: **Neat** (typos, commas and capitals only; the default), **Business**, **Friendly** and **Shorter**.
+- Your own styles: a name and a few words on how to write, such as "briefly, polite, no emoji". Up to 20.
+- Pick the style on the new **Text style** page; the menu on one key lists every style for a one-off rewrite in another one.
+- It works on this computer, with one small model (Gemma 4 E2B, 2.9 GB), downloaded only when you press **Download** on the Text style page. It starts when you ask for a rewrite and lets go of the memory after 3 idle minutes. It uses the graphics card only when the whole model fits there, otherwise the processor.
+- Your text is never lost: if the rewrite looks wrong (another language, a question that stopped being one, far too long or short), the selection stays as it was and the badge says why. A text too long for this computer is refused before it starts. If you switched windows meanwhile, the rewrite opens in the card to copy.
+- Written for Russian and Ukrainian; the language of the text never changes.
 
-**Gone in this version:**
-- English practice: Check my English, Talk to the duck, the word notebook and word hints.
-- Reading aloud: the voices, the player and the card's Listen half with its keys. If your Listen key was Ctrl+C twice and Translate had no key, Translate gets it.
-- The local language model (Gemma): Accurate and Most accurate translation, call summaries, questions to recordings and notes, editing of dictated text and Rewrite. Translation is Firefox's translator on the processor. Summaries made earlier stay inside their transcript files.
-- Notes and the knowledge base, dictation into English, the clipboard history, the words of a call while it records, call screenshots, and the panel and look at the top of the screen.
-
-At its first start this version deletes the files only those parts used: the voices, the language model and its program, the word dictionary, and the lists of practice and the clipboard history. Your settings, learned words, dictionary of names and terms, dictation log, transcripts and recordings stay.
-
-**Two switches for calls (new).** On the Calls page: **Tell speakers apart** (who said what) and **Remember voices** (a voice you named is offered by name in later calls). Both are on. With the first off, nothing is loaded or downloaded for speakers, and a call still tells "Me" from the others.
-
-**Lighter when idle:**
-- The speech engine stops after 30 minutes with nothing to do and starts again when it is needed. A phrase you dictate meanwhile waits for it.
-- A closed window is gone a few seconds later instead of hiding, and the tray panel is made at the first click.
-- The computer's hardware is looked at once a week, not at every start.
-- A transcript on a computer with four cores or fewer leaves one core to other programs.
+**Fixes:** Reset all settings keeps your own styles, as it keeps your words.
 
 ## Install
 

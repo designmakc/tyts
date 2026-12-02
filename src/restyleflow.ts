@@ -14,6 +14,11 @@ export function precheck(o: { ready: boolean; chars: number; wait: number | unde
   return undefined
 }
 
+/** The badge after a rewrite that threw: `slow` when its time ran out (AbortSignal.timeout), else `failed`. */
+export function failureSay(error: unknown): 'slow' | 'failed' {
+  return (error as { name?: unknown } | null)?.name === 'TimeoutError' ? 'slow' : 'failed'
+}
+
 /** Where the answer goes: paste over the selection, or the card when the window changed or there is none. */
 export function pasteTarget(selectedIn: bigint | undefined, frontNow: bigint | undefined): 'paste' | 'card' {
   return selectedIn !== undefined && selectedIn === frontNow ? 'paste' : 'card'

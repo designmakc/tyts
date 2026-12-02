@@ -253,8 +253,8 @@ export const DEFAULTS: Settings = {
 }
 
 export const RESTYLE_STYLES_MOST = 20
-const RESTYLE_NAME_MOST = 40
-const RESTYLE_INSTRUCTION_MOST = 500
+export const RESTYLE_NAME_MOST = 40
+export const RESTYLE_INSTRUCTION_MOST = 500
 
 /** The person's own styles: whole entries only, trimmed, unique ids, the first 20. */
 function customStyles(v: unknown): CustomStyle[] {

@@ -61,7 +61,7 @@ import { recognize, recognizeMac } from './ocr'
 import { pickLines } from './ocrpick'
 import { paragraphsOf } from './ocrtext'
 import { budget, createRestyler, STANDARD_STYLES, type StandardStyle, type Style } from './restyle'
-import { nextSpeed, pasteTarget as restyleGoesTo, precheck } from './restyleflow'
+import { failureSay, nextSpeed, pasteTarget as restyleGoesTo, precheck } from './restyleflow'
 import { menuGroups, restyleGroups, type BarAction, type MenuAction } from './menu'
 import { TytsMenu } from './menuwindow'
 import { SelectionBar, type BarSelection } from './barwindow'
@@ -2027,6 +2027,13 @@ function styleOf(id: string): Style {
 
 /** Rewrite in style on the selection, in the style of `id`; settings.restyleStyle stays as it is. */
 function restyle(id: string, via: string): void {
+  // No model: said at once, the clipboard never borrowed; an app window that is open shows where to download it, without taking the focus.
+  if (restyleFiles.state().status !== 'ready') {
+    log('rewrite in style: not asked (noModel)')
+    keyboard.say(t('restyle.noModel'), RESTYLE_SAY_MS)
+    if (appWin && appReady && !appWin.isDestroyed() && appWin.isVisible()) appWin.webContents.send('to-view', { type: 'appTab', tab: 'restyle' } satisfies ToView)
+    return
+  }
   restyleStyleNow = styleOf(id)
   selection('restyle', via, () => keyboard.say(t('restyle.nothing'), NOTHING_SAY_MS))
 }
@@ -2076,7 +2083,7 @@ async function restyleSelection(text: string, style: Style, at: Point, window: b
     out = await createRestyler({ server: llama, target: () => target }).rewrite(text, style, AbortSignal.timeout(wait))
   } catch (error) {
     log(`${head}, gave up after ${secs()} s: ${error instanceof Error ? error.name : 'failed'}`)
-    return say('restyle.slow')
+    return say(`restyle.${failureSay(error)}`)
   } finally {
     restyling = false
   }

@@ -72,7 +72,7 @@ export type CardView = {
 }
 
 /**
- * The app window's places: Home (always first), the five action pages, the person's lists, Settings, Models,
+ * The app window's places: Home (always first), the action pages, the person's lists, Settings, Models,
  * Disk space, About; 'checkModel' is Models › the local model. The names before 2026-11-04 still come (a second
  * start, an older page): 'listen' and 'screen' Translate, 'dictate' Voice typing,
  * 'transcribe' Recordings and meetings, 'keyboard' Keyboard layout, 'howto' Home.
@@ -83,6 +83,7 @@ export type AppTab =
   | 'voice'
   | 'recordings'
   | 'layout'
+  | 'restyle'
   | 'transcripts'
   | 'vocabulary'
   | 'kept'

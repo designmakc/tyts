@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { nextSpeed, pasteTarget, precheck } from './restyleflow'
+import { failureSay, nextSpeed, pasteTarget, precheck } from './restyleflow'
 
 describe('before asking the model', () => {
   const fine = { ready: true, chars: 100, wait: 30_000, busy: false }
@@ -13,6 +13,18 @@ describe('before asking the model', () => {
   test('4000 characters still go; all fine goes on', () => {
     expect(precheck({ ...fine, chars: 4000 })).toBeUndefined()
     expect(precheck(fine)).toBeUndefined()
+  })
+})
+
+describe('after a failed rewrite', () => {
+  test('a timeout is slow; anything else failed', async () => {
+    // What fetch rejects with when the signal of AbortSignal.timeout fires.
+    const signal = AbortSignal.timeout(1)
+    await new Promise(done => signal.addEventListener('abort', done))
+    expect(failureSay(signal.reason)).toBe('slow')
+    expect(failureSay(new Error('The rewriter answered 500'))).toBe('failed')
+    expect(failureSay(new DOMException('aborted', 'AbortError'))).toBe('failed')
+    expect(failureSay(undefined)).toBe('failed')
   })
 })
 

@@ -1,9 +1,8 @@
-## Tyts 0.7.1
+## Tyts 0.7.2
 
-**Rewrite in style works every time.** In 0.7.0 only the first rewrite worked; every later one said "Could not rewrite: the text is as it was" at once. Fixed.
+**A key for each style (new).** On the **Text style** page, under **Keys of the styles**, give any style its own key: one of the four, or one of your own. Press it on a selection and the text is rewritten in that style at once; your default style stays as it is. No key is set until you set one. A key that is already used somewhere else is refused, and Tyts says what it is for. Deleting a style of your own removes its key too.
 
-- When a rewrite fails, Tyts's log now says why, and Report a problem also takes the rewriting model's own log.
-- The first rewrite after a start takes longer (on one computer, half a minute with the graphics card): the model loads and the graphics card gets ready once. After that a short text takes under a second on a graphics card, until 3 idle minutes let the model go.
+**On a Mac the rewrite replaces the selection.** Before, a Mac always showed the rewrite in a window to copy by hand. Now it is pasted over the text you selected, as on Windows. If you switched to another program meanwhile, it still opens in the window, so nothing is pasted in the wrong place.
 
 ## Install
 

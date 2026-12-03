@@ -61,7 +61,7 @@ import { recognize, recognizeMac } from './ocr'
 import { pickLines } from './ocrpick'
 import { paragraphsOf } from './ocrtext'
 import { budget, createRestyler, STANDARD_STYLES, type StandardStyle, type Style } from './restyle'
-import { failureSay, nextSpeed, pasteTarget as restyleGoesTo, precheck } from './restyleflow'
+import { failureSay, nextSpeed, pasteTarget as restyleGoesTo, pidOf, precheck } from './restyleflow'
 import { menuGroups, restyleGroups, type BarAction, type MenuAction } from './menu'
 import { TytsMenu } from './menuwindow'
 import { SelectionBar, type BarSelection } from './barwindow'
@@ -150,6 +150,9 @@ const KEYBOARD_SETTINGS: readonly (keyof Settings)[] = [
   'languages',
   'switchOn',
   'layoutKeys',
+  // A style's own key; a style deleted takes its key along (normalize).
+  'restyleKeys',
+  'restyleStyles',
   'autoFix',
   'fixTwoCaps',
   'fixCapsLock',
@@ -623,7 +626,7 @@ async function resetKeys(): Promise<void> {
   const { response } = appWin ? await dialog.showMessageBox(appWin, options) : await dialog.showMessageBox(options)
   if (response !== 0) return
   const keys = Object.fromEntries([...ACTION_KEYS, ...DICTATION_KEYS].map(k => [k, DEFAULTS[k]]))
-  saveSettings({ ...keys, layoutKeys: {}, switchOn: true, fixKeyOn: true })
+  saveSettings({ ...keys, layoutKeys: {}, restyleKeys: {}, switchOn: true, fixKeyOn: true })
 }
 
 // ---------------------------------------------------------------- the card
@@ -1944,13 +1947,16 @@ function selection(purpose: Purpose, via?: string, nothing?: () => void): void {
 
 /**
  * A Mac's selection: Cmd+C sent through System Events (macOS asks once for
- * Accessibility access), the clipboard read a moment after. In place has no
- * window to paste back into here and shows the card instead.
+ * Accessibility access), the clipboard read a moment after. In place shows the
+ * card here; a rewrite notes the program in front (`macFront`) and is pasted back
+ * over the selection while that program is still in front.
  */
 // ponytail: the copy is left on the clipboard; snapshot and restore it as pasteText does if people mind
 async function macSelection(purpose: Purpose, via?: string, nothing?: () => void): Promise<void> {
   if (purpose === 'restyle') warmRestyle()
   const at = screen.getCursorScreenPoint()
+  // A rewrite is pasted back over the selection: where it was copied, taken now, before Tyts's own keys.
+  const front = purpose === 'restyle' ? await macFront() : undefined
   const before = await clipboard.readText()
   // Tyts's own Cmd+C is pressed with Command down: never half of a Cmd+C twice.
   macOwnWrites(150)
@@ -1959,7 +1965,7 @@ async function macSelection(purpose: Purpose, via?: string, nothing?: () => void
   macOwnWrites(150)
   await new Promise(resolve => setTimeout(resolve, 150))
   const text = (await clipboard.readText()).trim()
-  if (text) return showText(text, purpose, at, undefined, via)
+  if (text) return showText(text, purpose, at, front, via)
   clipboard.writeText(before)
   if (nothing) nothing()
   else tray?.displayBalloon({ title: t('app.name'), content: t('main.nothingCopied') })
@@ -1976,6 +1982,15 @@ const MAC_KEY_CODES = { c: 8, v: 9 } as const
 /** A Cmd+letter sent to the program in front through System Events. */
 function macKeystroke(letter: keyof typeof MAC_KEY_CODES): Promise<void> {
   return new Promise(resolve => execFile('osascript', ['-e', `tell application "System Events" to key code ${MAC_KEY_CODES[letter]} using command down`], () => resolve()))
+}
+
+/** A Mac's program in front, by its process id (System Events), so a rewrite pastes back only into the program it was copied from. */
+function macFront(): Promise<bigint | undefined> {
+  return new Promise(resolve =>
+    execFile('osascript', ['-e', 'tell application "System Events" to unix id of first application process whose frontmost is true'], { timeout: 3000 }, (error, stdout) =>
+      resolve(error ? undefined : pidOf(stdout)),
+    ),
+  )
 }
 
 /** How long the badge says there is nothing selected. */
@@ -2108,10 +2123,12 @@ async function restyleSelection(text: string, style: Style, at: Point, window: b
     keyboard.say('')
     openCard('restyle', { status: 'restyled', text, answer: out.text }, at, via)
   }
-  if (!window || restyleGoesTo(window, foreground().hwnd) === 'card') return card()
+  if (!window || restyleGoesTo(window, onMac ? await macFront() : foreground().hwnd) === 'card') return card()
   try {
     await keysLetGo()
-    await pasteInto(window, undefined, out.text)
+    // A Mac pastes into the program in front, still the one the selection was copied from (checked just above).
+    if (onMac) await borrowClipboard(() => pasteText(out.text))
+    else await pasteInto(window, undefined, out.text)
     say('restyle.done')
   } catch (error) {
     console.warn('Tyts: could not paste the rewrite', error)
@@ -3092,7 +3109,7 @@ function start(): void {
     notLearned: why =>
       log(why === 'field' ? 'learn: a word fixed by hand, not learned: the field said it is a password, or would not say' : 'learn: a word fixed by hand, not learned: it made no word of a word'),
     selection: (cycle, layout) => void convertSelection(cycle, layout).catch(error => console.warn('Tyts: could not convert the selection', error)),
-    hotkey: action => {
+    hotkey: (action, style) => {
       if (action === 'pause') return togglePause()
       // Paused, the thread keeps the pause key alone; a key on its way meanwhile does nothing.
       if (settings.paused) return
@@ -3104,7 +3121,7 @@ function start(): void {
       else if (action === 'type') typeInto(settings.typeKey)
       else if (action === 'text') snip(settings.textKey)
       else if (action === 'window') openApp()
-      else if (action === 'restyle') restyle(settings.restyleStyle, settings.restyleKey)
+      else if (action === 'restyle') style ? restyle(style, settings.restyleKeys[style] ?? '') : restyle(settings.restyleStyle, settings.restyleKey)
       else if (action === 'menu') menuPressed()
     },
     hotkeyUp: () => dictation.release(),

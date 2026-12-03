@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { failureSay, nextSpeed, pasteTarget, precheck } from './restyleflow'
+import { failureSay, nextSpeed, pasteTarget, pidOf, precheck } from './restyleflow'
 
 describe('before asking the model', () => {
   const fine = { ready: true, chars: 100, wait: 30_000, busy: false }
@@ -41,5 +41,14 @@ describe('the measured speed', () => {
   test('the first measure as it is, then the mean with the old', () => {
     expect(nextSpeed(undefined, 500, 10_000)).toBe(50)
     expect(nextSpeed(50, 300, 3000)).toBe(75)
+  })
+})
+
+describe('pidOf', () => {
+  test('reads the process id osascript prints, nothing else', () => {
+    expect(pidOf('512\n')).toBe(512n)
+    expect(pidOf('')).toBeUndefined()
+    expect(pidOf('execution error')).toBeUndefined()
+    expect(pidOf('0\n')).toBeUndefined()
   })
 })

@@ -172,6 +172,8 @@ export type Settings = {
   restyleStyle: string
   /** The person's own styles: at most 20, a name and an instruction each. */
   restyleStyles: CustomStyle[]
+  /** A key of each style's own, by style id (standard or custom): it rewrites in that style at once; none by default. */
+  restyleKeys: Record<string, string>
   /** How fast the model answered here, in characters a second, on the card and on the processor; measured, never asked. */
   restyleSpeed: { card?: number; cpu?: number }
   /**
@@ -248,6 +250,7 @@ export const DEFAULTS: Settings = {
   restyleKey: '',
   restyleStyle: 'neat',
   restyleStyles: [],
+  restyleKeys: {},
   restyleSpeed: {},
   setupDone: true,
 }
@@ -359,6 +362,16 @@ function appRules(raw: unknown, old: unknown): AppRule[] {
   return out
 }
 
+/** Each style's own key, by style id: only styles that exist (`ids`), empty keys dropped. */
+export function restyleKeys(raw: unknown, ids: ReadonlySet<string>): Record<string, string> {
+  if (!raw || typeof raw !== 'object') return {}
+  const out: Record<string, string> = {}
+  for (const [id, key] of Object.entries(raw as Record<string, unknown>)) {
+    if (ids.has(id) && typeof key === 'string' && key.trim()) out[id] = key.trim()
+  }
+  return out
+}
+
 /** Each layout's own key, by layout id; empty keys dropped. */
 function layoutKeys(raw: unknown): Record<string, string> {
   if (!raw || typeof raw !== 'object') return {}
@@ -458,6 +471,7 @@ export function normalize(raw: unknown, native = DEFAULTS.native): Settings {
     restyleStyle:
       typeof r.restyleStyle === 'string' && ((STANDARD_STYLES as readonly string[]).includes(r.restyleStyle) || restyleStyles.some(c => c.id === r.restyleStyle)) ? r.restyleStyle : DEFAULTS.restyleStyle,
     restyleStyles,
+    restyleKeys: restyleKeys(r.restyleKeys, new Set([...STANDARD_STYLES, ...restyleStyles.map(c => c.id)])),
     restyleSpeed: restyleSpeed(r.restyleSpeed),
     keysVersion: KEYS_VERSION,
   }

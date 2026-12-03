@@ -128,6 +128,8 @@ export type KbdConfig = {
   hold?: boolean
   /** A key per layout (id → key), for going to that layout at once. */
   layoutKeys: Record<string, string>
+  /** Each rewriting style's own key, by style id: a press asks main for a rewrite in that style. */
+  restyleKeys: Record<string, string>
   autoFix: boolean
   /** Fixing as one types also sets right two capitals at a word's start, and a word typed with Caps Lock left on. */
   fixTwoCaps: boolean
@@ -216,7 +218,7 @@ export type KbdOut =
   /** The program in front, by its .exe name, when it changes; `elevated`: it runs as administrator, so its keys never reach the hooks. */
   | { type: 'app'; exe: string; elevated: boolean }
   /** A key of the main process's was pressed. */
-  | { type: 'hotkey'; action: Exclude<KeyAction, 'switch' | 'fix' | 'layout'> }
+  | { type: 'hotkey'; action: Exclude<KeyAction, 'switch' | 'fix' | 'layout'>; style?: string }
   /** A dictation key (not a tap of a modifier) went up again: held to talk, its phrase finishes (holdtalk.ts). */
   | { type: 'hotkeyUp' }
   /** Another program pressed keys by itself, for the first time since the thread started. */
@@ -327,7 +329,7 @@ const FIELD_WAIT_MS = 300
 
 type Typed = Stroke & { end: boolean }
 type Span = { start: number; end: number }
-type Bound = { action: KeyAction; spec: HotkeySpec; layout?: string }
+type Bound = { action: KeyAction; spec: HotkeySpec; layout?: string; style?: string }
 type Fix = {
   erase: number
   text: string
@@ -350,6 +352,7 @@ export class Typist {
   private config: KbdConfig = {
     keys: {},
     layoutKeys: {},
+    restyleKeys: {},
     autoFix: false,
     fixTwoCaps: false,
     fixCapsLock: false,
@@ -468,6 +471,10 @@ export class Typist {
     for (const [layout, key] of Object.entries(config.layoutKeys)) {
       const spec = parseHotkey(key)
       if (spec) keys.push({ action: 'layout', spec, layout })
+    }
+    for (const [style, key] of Object.entries(config.restyleKeys)) {
+      const spec = parseHotkey(key)
+      if (spec) keys.push({ action: 'restyle', spec, style })
     }
     this.keys = keys
     this.keep = new Set(config.keepWords.map(w => w.toLowerCase()))
@@ -888,7 +895,7 @@ export class Typist {
     } else if (action === 'fix') this.fixKey()
     else {
       if (action === 'dictate' && key.spec.kind === 'key') this.holdKey = key.spec.vk
-      this.env.send({ type: 'hotkey', action })
+      this.env.send(key.style ? { type: 'hotkey', action, style: key.style } : { type: 'hotkey', action })
     }
   }
 

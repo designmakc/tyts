@@ -22,7 +22,7 @@ import { missing } from '../access'
 import type { AppTab, AppView, Feature, KeyboardLayout, Settings, StorageId, StoragePart, StorageView, ToView, TutorHost } from '../protocol'
 import { LANGUAGES } from '../languages'
 import { CALL_PROGRAMS, COPY_TWICE_KEYS, DEFAULTS, keptForm, myLanguages, RESTYLE_INSTRUCTION_MOST, RESTYLE_NAME_MOST, RESTYLE_STYLES_MOST, SWITCH_SOUNDS, type AppRule, type CallAuto, type ThemeMode } from '../settings'
-import { STANDARD_STYLES } from '../restyle'
+import { STANDARD_STYLES, type StandardStyle } from '../restyle'
 import type { AppPart } from '../typist'
 // app.ts has a languageName of its own (a code's English name); the interface's is langName here.
 import { formatDate, languageName as langName, setUiLanguage, t, uiLanguage, type Key } from '../i18n'
@@ -1206,7 +1206,38 @@ function keyTakenBy(key: string, self: string): string | undefined {
   const other = (Object.keys(KEY_USE) as KeyName[]).find(n => n !== self && s[n] === key)
   if (other) return KEY_USE[other]
   const layout = Object.entries(s.layoutKeys).find(([id, k]) => id !== self && k === key)?.[0]
-  return layout ? t('keys.toLayout', { layout: view?.layouts.find(l => l.id === layout)?.name ?? t('keys.aLayout') }) : undefined
+  if (layout) return t('keys.toLayout', { layout: view?.layouts.find(l => l.id === layout)?.name ?? t('keys.aLayout') })
+  const style = Object.entries(s.restyleKeys).find(([id, k]) => `style:${id}` !== self && k === key)?.[0]
+  return style ? t('keys.toStyle', { style: styleName(style) }) : undefined
+}
+
+/** A rewriting style's name as the page shows it: a standard one's in the interface's language, a custom one's as the person wrote it. */
+function styleName(id: string): string {
+  if ((STANDARD_STYLES as readonly string[]).includes(id)) return t(`restyle.style.${id as StandardStyle}`)
+  return view?.settings.restyleStyles.find(c => c.id === id)?.name ?? id
+}
+
+/** A style's own key, which rewrites the selection in that style at once; never Ctrl+C twice, never a key another use has. */
+function styleKeyRow(id: string): HTMLElement {
+  const self = `style:${id}`
+  const keys = () => view?.settings.restyleKeys ?? {}
+  const saveIt = (key: string) => {
+    if (key === COPY_TWICE) {
+      keyTrouble = { name: self, text: t('keys.copyTwiceOnly') }
+      return renderBody()
+    }
+    const other = key ? keyTakenBy(key, self) : undefined
+    if (other) {
+      keyTrouble = { name: self, text: t('keys.taken', { key: said(key), use: other }) }
+      return renderBody()
+    }
+    keyTrouble = undefined
+    const next = { ...keys() }
+    if (key) next[id] = key
+    else delete next[id]
+    save({ restyleKeys: next })
+  }
+  return keyRecorder(self, keys()[id] ?? '', saveIt, styleName(id), t('restyle.styleKeyNote'))
 }
 
 /** Saves a key unless another use has it already; Ctrl+C twice only for an action on the selected text. */
@@ -1636,6 +1667,8 @@ function restylePage(v: AppView): HTMLElement[] {
           [full ? t('restyle.limit') : t('restyle.example')],
           ib('plus', t('restyle.add'), () => edit(undefined, '', ''), full),
         ),
+    grp(t('restyle.styleKeys')),
+    ...[...STANDARD_STYLES, ...s.restyleStyles.map(c => c.id)].map(styleKeyRow),
     grp(t('nav.settings')),
     restyleModelRow(v),
     keyRow('restyleKey', t('restyle.key'), t('restyle.keyNote'), !v.keysOk.restyle),

@@ -10,7 +10,7 @@ import { BrowserWindow, desktopCapturer, screen, type Session } from 'electron'
 
 import { pageOf } from './bridge'
 import { frameWindow } from './dwm'
-import { badgeOffset, placeBadge } from './placement'
+import { badgeOffset, onEverySpace, placeBadge } from './placement'
 import type { CallState, ToHost, ToView } from './protocol'
 
 const PANEL = { width: 360, height: 96 }
@@ -222,6 +222,7 @@ export class CallCapture {
       hasShadow: false,
       webPreferences: { preload: this.o.preload, contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false },
     })
+    onEverySpace(win)
     frameWindow(win, { corner: 'square', border: 'none' })
     win.setAlwaysOnTop(true, 'pop-up-menu')
     win.removeMenu()

@@ -12,7 +12,7 @@ import { loadLib } from './native'
 
 import { isAccelerator, isCopyTwice } from './hotkey'
 import type { LearnedConfig } from './learning'
-import type { Rect } from './placement'
+import { onEverySpace, type Rect } from './placement'
 import { RECORD_MS, type Caret, type KbdConfig, type KbdIn, type KbdOut, type KeyAction, type Learned } from './typist'
 import type { KeyboardLayout } from './protocol'
 import { myLanguages, type Settings } from './settings'
@@ -471,6 +471,7 @@ export class KeyboardHelper {
       alwaysOnTop: true,
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
     })
+    onEverySpace(win)
     win.setAlwaysOnTop(true, 'screen-saver')
     win.setIgnoreMouseEvents(true)
     void win.loadFile(path.join(path.dirname(this.wordsDir), 'badge.html'))

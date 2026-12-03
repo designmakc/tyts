@@ -13,7 +13,7 @@ import { frameWindow } from './dwm'
 import { HoldToTalk } from './holdtalk'
 import { t } from './i18n'
 import { log } from './log'
-import { badgeOffset, flightPoint, placeBadge, type Rect } from './placement'
+import { badgeOffset, flightPoint, onEverySpace, placeBadge, type Rect } from './placement'
 import type { ToHost, ToView } from './protocol'
 import type { Settings } from './settings'
 import type { SpeechHost } from './speechhost'
@@ -349,6 +349,7 @@ export class Dictation {
       hasShadow: false,
       webPreferences: { preload: this.o.preload, contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false },
     })
+    onEverySpace(b)
     // No edge of Windows 11's around it either: a square ghost behind the pill's round corners.
     frameWindow(b, { corner: 'square', border: 'none' })
     b.setAlwaysOnTop(true, 'pop-up-menu')

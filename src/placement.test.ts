@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { badgeOffset, flightPoint, placeBadge, placeBar, placeByTray, placeDot, placeNear, resize } from './placement'
+import { badgeOffset, flightPoint, onEverySpace, placeBadge, placeBar, placeByTray, placeDot, placeNear, resize } from './placement'
 
 const area = { x: 0, y: 0, width: 1920, height: 1040 }
 const size = { width: 440, height: 200 }
@@ -106,5 +106,16 @@ describe('the bar by a selection', () => {
     const box = { x: 292, y: 118, width: 36, height: 36 }
     expect(placeBar(box, { width: 320, height: 300 }, area)).toEqual({ window: { x: 292, y: 118, width: 320, height: 300 }, listAbove: false })
     expect(placeBar({ ...box, y: 900 }, { width: 320, height: 300 }, area)).toEqual({ window: { x: 292, y: 636, width: 320, height: 300 }, listAbove: true })
+  })
+})
+
+describe('onEverySpace', () => {
+  test('a Mac shows a window over other programs on whichever Space is in front, a full-screen one too; Windows has no Spaces', () => {
+    const calls: unknown[][] = []
+    const win = { setVisibleOnAllWorkspaces: (...a: unknown[]) => void calls.push(a) }
+    onEverySpace(win, 'darwin')
+    expect(calls).toEqual([[true, { visibleOnFullScreen: true, skipTransformProcessType: true }]])
+    onEverySpace(win, 'win32')
+    expect(calls).toHaveLength(1)
   })
 })

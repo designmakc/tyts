@@ -16,7 +16,7 @@ import { BrowserWindow, screen } from 'electron'
 
 import { t } from './i18n'
 import { BAR_LIST, BAR_ROW, barTick, isBarAction, type BarAction, type BarClock } from './menu'
-import { BAR_BOX, placeBar, placeDot, type Rect } from './placement'
+import { BAR_BOX, onEverySpace, placeBar, placeDot, type Rect } from './placement'
 import type { BarView, ToHost, ToView } from './protocol'
 import { handleOf } from './winclip'
 import { putOnTop } from './winkbd'
@@ -231,6 +231,7 @@ export class SelectionBar {
       title: t('app.name'),
       webPreferences: { preload: this.o.preload, contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false },
     })
+    onEverySpace(win)
     win.setAlwaysOnTop(true, 'pop-up-menu')
     // No click is the window's: the keyboard thread keeps them and says where.
     win.setIgnoreMouseEvents(true)

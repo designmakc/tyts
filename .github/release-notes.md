@@ -4,6 +4,8 @@
 
 **On a Mac the rewrite replaces the selection.** Before, a Mac always showed the rewrite in a window to copy by hand. Now it is pasted over the text you selected, as on Windows. If you switched to another program meanwhile, it still opens in the window, so nothing is pasted in the wrong place.
 
+**On a Mac Tyts stays on your desktop.** Translating with Control+C twice (or any key) no longer jumps to another desktop (Space), hiding the translation and the window you were in. The translation, the bar, the menu and the badges now open on the desktop you are on, a full-screen program's too.
+
 ## Install
 
 **Windows:** download `Tyts-Setup-<version>.exe` and run it. The installer is not signed, so Windows warns: **More info → Run anyway**. Tyts starts with Windows and lives in the tray.

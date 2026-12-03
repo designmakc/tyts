@@ -65,7 +65,7 @@ import { failureSay, nextSpeed, pasteTarget as restyleGoesTo, pidOf, precheck } 
 import { menuGroups, restyleGroups, type BarAction, type MenuAction } from './menu'
 import { TytsMenu } from './menuwindow'
 import { SelectionBar, type BarSelection } from './barwindow'
-import { placeByTray, placeNear, resize, type Point } from './placement'
+import { onEverySpace, placeByTray, placeNear, resize, type Point } from './placement'
 import type { AppTab, AppView, CardKind, CardState, HostCall, Refused, StorageId, StorageView, TextResult, ToHost, ToView, TrayCommand, TrayView } from './protocol'
 import { textOutHtml } from './render'
 import { LlamaServer, onCard } from './llama'
@@ -657,6 +657,7 @@ function createCard(): BrowserWindow {
       backgroundThrottling: false,
     },
   })
+  onEverySpace(win)
   frameWindow(win, { corner: 'round', border: borderColor() })
   // A drag of an edge (never the card's own growing) sets the width, or how tall a card may grow.
   win.on('will-resize', () => {
@@ -2737,6 +2738,7 @@ function createTrayPanel(): BrowserWindow {
       backgroundThrottling: false, // a hidden panel keeps painting, so its first show is not blank on a Mac
     },
   })
+  onEverySpace(win)
   frameWindow(win, { corner: 'round', border: borderColor() })
   win.setAlwaysOnTop(true, 'pop-up-menu')
   win.removeMenu()

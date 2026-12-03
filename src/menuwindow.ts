@@ -9,7 +9,7 @@ import { BrowserWindow, screen } from 'electron'
 import { frameWindow } from './dwm'
 import { t } from './i18n'
 import { menuKeyOf, type MenuAction, type MenuItem } from './menu'
-import { placeMenu, type Rect } from './placement'
+import { onEverySpace, placeMenu, type Rect } from './placement'
 
 // Windows' hooks and caret count physical pixels; on a Mac they already are Electron's points (and its screen has no dipToScreenRect).
 const MAC = process.platform === 'darwin'
@@ -228,6 +228,7 @@ export class TytsMenu {
       backgroundColor: this.o.background(),
       webPreferences: { preload: this.o.preload, contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false, backgroundThrottling: false },
     })
+    onEverySpace(win)
     frameWindow(win, { corner: 'round', border: this.o.border() })
     win.setAlwaysOnTop(true, 'pop-up-menu')
     win.removeMenu()

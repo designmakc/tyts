@@ -137,3 +137,14 @@ export function placeBar(box: Rect, size: { width: number; height: number }, are
   const y = listAbove ? box.y + BAR_BOX - height : box.y
   return { window: { x: Math.round(x), y: Math.round(Math.max(y, area.y)), width, height }, listAbove }
 }
+
+/**
+ * A window over other programs (the card, the bar, the menu, the badges, the call's panel, the tray's panel) on a Mac:
+ * shown on whichever Space is in front, a full-screen program's too. Without it a window belongs to the Space it was
+ * first shown on, and showing it again takes the person there, away from the window they were working in.
+ * `skipTransformProcessType`: Tyts is an agent app already (LSUIElement); Electron's switch of the process type would
+ * hide and show its windows. Windows has no Spaces.
+ */
+export function onEverySpace(win: { setVisibleOnAllWorkspaces(visible: boolean, options?: { visibleOnFullScreen?: boolean; skipTransformProcessType?: boolean }): void }, platform: NodeJS.Platform = process.platform): void {
+  if (platform === 'darwin') win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+}

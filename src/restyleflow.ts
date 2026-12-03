@@ -29,3 +29,9 @@ export function nextSpeed(old: number | undefined, answerChars: number, ms: numb
   const now = answerChars / (ms / 1000)
   return old === undefined ? now : (old + now) / 2
 }
+
+/** A Mac's program in front, by the process id osascript prints for it; undefined when it printed none. */
+export function pidOf(out: string): bigint | undefined {
+  const text = out.trim()
+  return /^[1-9]\d*$/.test(text) ? BigInt(text) : undefined
+}

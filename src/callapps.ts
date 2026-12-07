@@ -17,6 +17,7 @@ const CALL_APPS: Record<string, string> = {
   teams: 'Microsoft Teams',
   'microsoft teams': 'Microsoft Teams',
   telegram: 'Telegram',
+  telegramdesktop: 'Telegram',
   discord: 'Discord',
   slack: 'Slack',
   facetime: 'FaceTime',

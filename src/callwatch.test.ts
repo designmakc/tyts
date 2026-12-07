@@ -108,6 +108,9 @@ describe('the call and its title', () => {
     expect(title('Telegram', ['Anna'])).toBe('Telegram')
     expect(title('C:\\Users\\x\\AppData\\Roaming\\Zoom\\bin\\Zoom.exe', [])).toBe('Zoom')
     expect(title('MSTeams_8wekyb3d8bbwe', [])).toBe('Microsoft Teams')
+    // Store (MSIX) apps: the registry names the package family, publisher first.
+    expect(title('91750D7E.Slack_8she8kybcnzg4', [])).toBe('Slack')
+    expect(title('TelegramMessengerLLP.TelegramDesktop_t4vj0pshhgkwm', [])).toBe('Telegram')
   })
   test('a browser counts only on Meet, Zoom or Teams', () => {
     expect(title('Google Chrome', ['Meet – Планёрка'])).toBe('Google Meet · Планёрка')

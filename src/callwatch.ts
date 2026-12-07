@@ -101,7 +101,9 @@ function appTopic(app: string, titles: string[]): string | null {
 
 /** The call a program on the microphone is, with its window's topic; null when it is no known call (a browser counts only with Meet, Zoom or Teams in a title). */
 export function callOf(user: MicUser): { app: string; topic: string | null } | null {
-  const app = appOf(user.name) ?? appOf(own(user.name).split('_')[0] ?? '')
+  // A Store (MSIX) app comes as its package family, "Publisher.Name_hash": "91750D7E.Slack_8she8kybcnzg4".
+  const family = own(user.name).split('_')[0] ?? ''
+  const app = appOf(user.name) ?? appOf(family) ?? appOf(family.split('.').pop() ?? '')
   if (app) return { app, topic: appTopic(app, user.titles) }
   return BROWSERS.has(own(user.name)) ? webCall(user.titles) : null
 }

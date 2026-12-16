@@ -6,6 +6,7 @@
 // prototype's table.
 
 import type { UiLanguage } from './i18n'
+import { STANDARD_STYLES } from './restyle'
 
 /** What an item of the menu does (main.ts runMenu). */
 export type MenuAction = 'translate' | 'inPlace' | 'screen' | 'restyle' | `restyle:${string}` | 'dictate' | 'fix' | 'awake'
@@ -86,10 +87,16 @@ export type BarPick = BarAction | `restyle:${string}`
 /** A line of the chevron's list; `on`: the style the wand itself rewrites in. */
 export type BarStyle = { id: `restyle:${string}`; label: string; on: boolean }
 
-/** The chevron's list by the wand: the menu's list of styles (`restyleGroups`), the chosen one marked (Neat when the chosen one is no longer there, as main.ts styleOf). */
+/**
+ * The chevron's list by the wand: the menu's list of styles (`restyleGroups`) in its order, the standard ones and then the
+ * person's own as a second group (a hairline between them; either may be empty), the chosen one marked (Neat when the chosen
+ * one is no longer there, as main.ts styleOf).
+ */
 export function barStyles(styles: { id: string; name: string }[], chosen: string): BarStyle[][] {
   const on = `restyle:${styles.some(s => s.id === chosen) ? chosen : 'neat'}`
-  return restyleGroups(styles).map(group => group.map(item => ({ id: item.id as `restyle:${string}`, label: item.label ?? '', on: item.id === on })))
+  const all = restyleGroups(styles).flat().map(item => ({ id: item.id as `restyle:${string}`, label: item.label ?? '', on: item.id === on }))
+  const standard = (s: BarStyle) => (STANDARD_STYLES as readonly string[]).includes(s.id.slice('restyle:'.length))
+  return [all.filter(standard), all.filter(s => !standard(s))]
 }
 
 /** Whether a page's word names something the bar does now: a button, or a style of the list it was given. */

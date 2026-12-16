@@ -102,13 +102,13 @@ describe('the bar by a selection', () => {
     { id: 'c1', name: 'Mine' },
   ]
 
-  test("the chevron's list: the menu's styles by its action ids, the chosen one marked", () => {
+  test("the chevron's list: the menu's styles by its action ids, the person's own a group of their own, the chosen one marked", () => {
     expect(barStyles(styles, 'c1')).toEqual([
       [
         { id: 'restyle:neat', label: 'Neat', on: false },
         { id: 'restyle:shorter', label: 'Shorter', on: false },
-        { id: 'restyle:c1', label: 'Mine', on: true },
       ],
+      [{ id: 'restyle:c1', label: 'Mine', on: true }],
     ])
     expect(barStyles(styles, 'c1').flat().map(s => s.id)).toEqual(restyleGroups(styles).flat().map(s => s.id))
     // The chosen style was deleted: the wand rewrites in Neat (main.ts styleOf).

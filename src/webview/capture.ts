@@ -3,8 +3,9 @@
 // loopback sound, its picture dropped here at once) and the microphone, each a
 // MediaRecorder of 10 s chunks sent to the speech engine as a meeting's are
 // (tracks `system` and `mic`); a chunk that never goes is counted as `lost`.
-// The panel: a red dot, "Call", the time, Pause, Stop and a chevron that hides
-// it, the recording going on; under them the source, or what is wrong.
+// The panel: a red dot, "Call", the time, Pause, a red Stop with its word, and
+// past a hairline a chevron that hides it, the recording going on; under them
+// the source, or what is wrong.
 // The transcript comes after the call.
 
 import { t } from '../i18n'
@@ -90,6 +91,10 @@ function button(icon: Parameters<typeof lucide>[0], label: string, onclick: () =
 
 const link = (label: string, onclick: () => void) => el('button', { class: 'link', onclick }, label)
 
+/** A button with its word: Stop (red), Record (the accent), Not now (quiet). */
+const worded = (cls: string, label: string, onclick: () => void, icon?: Parameters<typeof lucide>[0]) =>
+  el('button', { class: `wb ${cls}`, onclick }, icon ? lucide(icon, 's') : null, el('span', {}, label))
+
 /** "Copy a phrase for the chat" (main copies call.phrase), "Copied" for a moment after. */
 let copied: number | undefined
 function copyPhrase(): HTMLElement {
@@ -115,7 +120,7 @@ function draw(): void {
     root.className = 'panel asking'
     root.replaceChildren(
       el('div', { class: 'line' }, el('i', { class: 'dot still' }), el('span', { class: 'what' }, t('call.askTitle')), el('span', { class: 'gap' }), button('chevron-down', t('call.hide'), () => post({ type: 'captureHide' }), 'tuck')),
-      el('div', { class: 'note' }, t('call.askNote', { app: asking }), link(t('call.askRecord'), () => answer(true)), link(t('call.askLater'), () => answer(false))),
+      el('div', { class: 'ask' }, el('span', { class: 'note' }, t('call.askNote', { app: asking })), worded('quiet', t('call.askLater'), () => answer(false)), worded('go', t('call.askRecord'), () => answer(true))),
     )
     return
   }
@@ -124,13 +129,16 @@ function draw(): void {
     'div',
     { class: 'line' },
     el('i', { class: `dot ${state === 'recording' ? '' : 'still'}` }),
-    el('span', { class: 'what' }, t('call.panel')),
-    el('span', { class: 'time' }, state === 'starting' ? t('call.starting') : state === 'stopping' ? t('call.saving') : state === 'paused' ? `${clock(seconds())} · ${t('call.paused')}` : clock(seconds())),
+    // Paused, the time and the word take the label's place: the row holds an hour's time in any language.
+    state === 'paused' ? null : el('span', { class: 'what' }, t('call.panel')),
+    busy ? el('span', { class: 'state' }, state === 'starting' ? t('call.starting') : t('call.saving')) : el('span', { class: 'time' }, clock(seconds())),
+    state === 'paused' ? el('span', { class: 'state' }, `· ${t('call.paused')}`) : null,
     el('span', { class: 'gap' }),
     ...(state === 'recording' || state === 'paused'
       ? [
           state === 'paused' ? button('play', t('call.resume'), resume) : button('pause', t('call.pause'), pause),
-          button('square', t('call.stopShort'), () => void stop(), 'stop'),
+          worded('stop', t('call.stopShort'), () => void stop(), 'square'),
+          el('i', { class: 'rule' }),
         ]
       : []),
     button('chevron-down', t('call.hide'), () => post({ type: 'captureHide' }), 'tuck'),

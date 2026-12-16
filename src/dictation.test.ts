@@ -18,6 +18,7 @@ vi.mock('electron', () => {
       this.heard[event] = listener
     }
     setAlwaysOnTop() {}
+    setVisibleOnAllWorkspaces() {}
     removeMenu() {}
     loadFile() {
       return Promise.resolve()

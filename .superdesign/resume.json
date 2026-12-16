@@ -1,0 +1,88 @@
+{
+  "projectId": "36a1f451-d7a4-410a-a9c2-ae987006ad6c",
+  "canvas": "https://superdesign.dev/teams/f4861af4-0060-4d28-850b-cdbc402c6abb/projects/36a1f451-d7a4-410a-a9c2-ae987006ad6c",
+  "targets": {
+    "app-dashboard": {
+      "baselineDraftId": "a6462ec9-ab92-4a4a-8ab0-f832fa4f3ec4",
+      "activeDraftId": "559791a9-af99-4a1f-bf10-b431263b9426",
+      "branches": [
+        {
+          "draftId": "559791a9-af99-4a1f-bf10-b431263b9426",
+          "name": "A, Quiet tool: current tokens, job cards"
+        },
+        {
+          "draftId": "49ae39e2-cf3d-4860-a7d4-081eb8792f39",
+          "name": "B, Duck: ink sidebar, duck yellow, bento tiles"
+        }
+      ],
+      "model": "gemini-3.1-pro",
+      "contextFiles": [
+        ".superdesign/design-system.md",
+        ".superdesign/init/theme.md:1:60",
+        "src/webview/app.ts:191:297",
+        "src/webview/app.ts:317:443",
+        "media/app.css:86:666",
+        "media/app.css:1106:1210",
+        "media/app.css:2166:2199",
+        "media/app.css:2277:2321",
+        "media/theme.css"
+      ],
+      "chosen": "A (the owner, 2026-12-16)"
+    },
+    "app-calls": {
+      "activeDraftId": "88ccff0f-ec61-4c42-b06a-94721f4e777d",
+      "name": "Calls page",
+      "flowSource": "559791a9-af99-4a1f-bf10-b431263b9426",
+      "model": "gemini-3.1-pro",
+      "contextFiles": [
+        ".superdesign/design-system.md",
+        ".superdesign/init/theme.md:1:60",
+        "media/theme.css"
+      ]
+    },
+    "app-text-style": {
+      "activeDraftId": "b1c49efd-1fe4-423f-b833-476b23ea92ac",
+      "name": "Text style page",
+      "flowSource": "559791a9-af99-4a1f-bf10-b431263b9426",
+      "model": "gemini-3.1-pro",
+      "contextFiles": [
+        ".superdesign/design-system.md",
+        ".superdesign/init/theme.md:1:60",
+        "media/theme.css"
+      ]
+    },
+    "app-settings": {
+      "activeDraftId": "053aee47-1a54-4f62-a7db-4bdde0b0826a",
+      "name": "Settings page",
+      "flowSource": "559791a9-af99-4a1f-bf10-b431263b9426",
+      "model": "gemini-3.1-pro",
+      "contextFiles": [
+        ".superdesign/design-system.md",
+        ".superdesign/init/theme.md:1:60",
+        "media/theme.css"
+      ]
+    },
+    "small-call-tray": {
+      "activeDraftId": "e00e9f2d-7416-41a1-a128-537e69d4c88d",
+      "name": "Call panel states and tray panel",
+      "flowSource": "559791a9-af99-4a1f-bf10-b431263b9426",
+      "model": "gemini-3.1-pro",
+      "contextFiles": [
+        ".superdesign/design-system.md",
+        ".superdesign/init/theme.md:1:60",
+        "media/theme.css"
+      ]
+    },
+    "small-selection-menu-card": {
+      "activeDraftId": "c506237f-9da5-4ef6-83cf-433faa7520fe",
+      "name": "Selection bar, style list, one-key menu, translation card, badges",
+      "flowSource": "559791a9-af99-4a1f-bf10-b431263b9426",
+      "model": "gemini-3.1-pro",
+      "contextFiles": [
+        ".superdesign/design-system.md",
+        ".superdesign/init/theme.md:1:60",
+        "media/theme.css"
+      ]
+    }
+  }
+}

@@ -26,3 +26,8 @@ CLAUDE.local.md
 .claude/settings.local.json
 # release/ above is the installers' folder; the /release skill is kept
 !.claude/skills/release/
+
+# Superdesign: the repo analysis and temporary files are made again when needed; resume.json and design-system.md are kept.
+.superdesign/init/
+.superdesign/tmp/
+.superdesign/website/

@@ -94,7 +94,7 @@ button {
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--muted);
 }
@@ -134,7 +134,7 @@ svg.glyph {
   height: 30px;
   padding: 0 14px;
   border: 0;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-sm);
   background: var(--accent);
   color: var(--on-accent);
   font-size: 13px;
@@ -156,23 +156,23 @@ svg.glyph {
   text-decoration-color: currentColor;
 }
 
-/* Copy: quiet, a word and its icon. */
+/* Copy: quiet, a framed word and its icon. */
 .quiet-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
-  padding: 0 10px 0 8px;
-  border: 0;
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--muted);
+  height: 32px;
+  padding: 0 12px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--strong);
   font-size: 13px;
+  font-weight: 500;
 }
 
 .quiet-btn:hover {
-  background: var(--hover);
-  color: var(--text);
+  background: var(--raised);
 }
 
 .quiet-btn .codicon {
@@ -193,8 +193,7 @@ svg.glyph {
 }
 
 .quiet-btn:disabled:hover {
-  background: transparent;
-  color: var(--muted);
+  background: var(--surface);
 }
 
 /* ------------------------------------------------------------ header */
@@ -467,7 +466,7 @@ body.maximized .text-field {
   height: 30px;
   padding: 0 28px 0 12px;
   border: 1px solid var(--border);
-  border-radius: var(--r-pill);
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--strong);
   font-size: 13px;
@@ -512,7 +511,7 @@ body.maximized .text-field {
   height: 30px;
   padding: 0 12px 0 10px;
   border: 1px solid var(--border);
-  border-radius: var(--r-pill);
+  border-radius: var(--r-sm);
   background: var(--raised);
   color: var(--strong);
   font-size: 13px;
@@ -580,7 +579,7 @@ body.maximized .text-field {
   margin-top: 10px;
 }
 
-/* Paste: the one blue button, over the selection the text came from; Enter does the same. */
+/* Paste: the one filled button, over the selection the text came from; Enter does the same. */
 .paste-btn {
   display: inline-flex;
   align-items: center;
@@ -588,7 +587,7 @@ body.maximized .text-field {
   height: 32px;
   padding: 0 6px 0 14px;
   border: 0;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-sm);
   background: var(--accent);
   color: var(--on-accent);
   font-size: 13px;

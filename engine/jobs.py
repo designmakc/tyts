@@ -19,6 +19,7 @@ import os
 import queue
 import re
 import shutil
+import sys
 import threading
 import time
 from datetime import datetime
@@ -263,10 +264,12 @@ class Worker:
         self.parakeet.unload()
         self.diarizer.unload()
         gc.collect()
+        # Only a torch already here has a card's cache to empty: importing it for that would bring all of its
+        # CUDA libraries into an engine that never split speakers, to stay until the engine stops.
+        torch = sys.modules.get("torch")
         try:
-            import torch
-
-            torch.cuda.empty_cache()
+            if torch is not None:
+                torch.cuda.empty_cache()
         except Exception:
             pass
 

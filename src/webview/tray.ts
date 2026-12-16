@@ -1,6 +1,6 @@
 // The tray's panel, in place of Windows' menu, drawn as the window's sidebar
 // and given air (P1, 2026-10-30): the way into the app window at the top (the
-// brand with the version, or Open, a yellow button) with Tyts's state, then
+// brand with the version, or Open, a quiet button) with Tyts's state, then
 // Actions (the copied text, a text to type or check, a piece of the screen,
 // with their keys as quiet text; the note and Transcripts once the engine is
 // in), Quick settings, Your words ("Keep a word as typed…", which opens into a
@@ -46,6 +46,14 @@ function command(id: string, icon: LucideName, label: string, run: TrayCommand, 
     el('span', { class: 'l' }, label),
     hotkey ? keyText(hotkey) : null,
   )
+}
+
+/** The call's row while one is recorded: the same command, drawn live (red, a pulsing dot in the icon's place); it stops the recording. */
+function stopCall(hotkey: string): HTMLElement {
+  const row = command('call', 'video', t('call.stop'), 'call', hotkey)
+  row.classList.add('live')
+  row.firstElementChild?.replaceWith(el('i', { class: 'rec' }))
+  return row
 }
 
 type Switch = 'autoFix' | 'switchOn' | 'layoutBadge' | 'trayLayout' | 'paused'
@@ -232,7 +240,7 @@ function render(v: TrayView): void {
       command('translateCopied', 'languages', t('tray.translateCopied'), 'translateCopied', v.keys.translateCopied),
       command('typeToTranslate', 'pencil-line', t('tray.typeToTranslate'), 'typeToTranslate', v.keys.typeToTranslate),
       command('translateScreen', 'scan-text', t('tray.translateScreen'), 'translateScreen', v.keys.snipTranslate),
-      v.speech.installed ? command('call', 'video', v.call ? t('call.stop') : t('call.record'), 'call', v.keys.call) : null,
+      v.speech.installed ? (v.call ? stopCall(v.keys.call) : command('call', 'video', t('call.record'), 'call', v.keys.call)) : null,
       v.speech.installed ? command('transcripts', 'file-text', t('tray.transcripts'), 'transcripts') : null,
     ),
     group(

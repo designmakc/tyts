@@ -1,7 +1,7 @@
 /* The bar by a selection, in a transparent window that never takes the keyboard
    (barwindow.ts): a duck-yellow dot under the selection's start; under the pointer
    it opens to the right into a pill of named buttons; "…" adds a list under it
-   (over it where the screen ends). Colors and faces are theme.css's. */
+   (over it where the screen ends), the chevron by the wand the list of styles. Colors and faces are theme.css's. */
 
 * {
   box-sizing: border-box;
@@ -15,7 +15,7 @@ body {
   overflow: hidden;
   user-select: none;
   cursor: default;
-  font: 500 var(--t-small) / 1.2 var(--font);
+  font: 500 var(--t-body) / 1.2 var(--font);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
 }
@@ -67,7 +67,7 @@ body {
   height: 36px;
   padding: 0 4px 0 8px;
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: var(--r-pill);
   background: var(--surface);
   white-space: nowrap;
   transition: background-color 120ms, border-color 120ms;
@@ -98,9 +98,9 @@ body {
   height: 28px;
   padding: 0 10px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--r-pill);
   background: none;
-  color: var(--text);
+  color: var(--strong);
   font: inherit;
   transition: opacity 120ms;
 }
@@ -108,11 +108,38 @@ body {
 .pill button .lu {
   width: 16px;
   height: 16px;
+}
+
+.pill button.pick .lu {
+  width: 14px;
+  height: 14px;
   color: var(--muted);
 }
 
 .pill button.more {
   padding: 0 8px;
+}
+
+/* The chevron by the wand: one button with it to the eye (tight to the word, lit together, one rounded shape),
+   its own to the pointer (the wand rewrites, the chevron opens the styles). */
+.pill button:has(+ .pick) {
+  padding-right: 3px;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.pill button.pick {
+  margin-left: -2px;
+  padding: 0 7px 0 2px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.pill button:has(+ .pick.on),
+.pill button.on + .pick,
+.sb.p-styles .pill button:has(+ .pick),
+.sb.p-styles .pill button.pick {
+  background: var(--hover);
 }
 
 .pill button.on,
@@ -142,29 +169,45 @@ body {
   min-width: 200px;
   padding: 4px;
   border: 1px solid var(--border);
-  border-radius: var(--r-sm);
+  border-radius: var(--r-md);
   background: var(--surface);
 }
 
-.sb.p-list .list {
+.sb.p-list .list,
+.sb.p-styles .list {
   display: flex;
 }
 
 .list button {
   display: block;
-  height: 28px;
-  padding: 0 10px;
+  height: 32px;
+  padding: 0 8px;
   border: 0;
   border-radius: var(--r-sm);
   background: none;
   color: var(--text);
-  font: 400 var(--t-small) / 1 var(--font);
+  font: 400 var(--t-body) / 1 var(--font);
   text-align: left;
   white-space: nowrap;
 }
 
+/* A style: its name, and a check by the one the wand rewrites in. */
+.list button[role='menuitemradio'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.list button .lu {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2;
+  color: var(--strong);
+}
+
 .list .kd {
   height: 1px;
-  margin: 4px 6px;
-  background: var(--border);
+  margin: 4px;
+  background: var(--border-soft);
 }

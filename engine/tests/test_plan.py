@@ -214,6 +214,24 @@ def make_worker(s, monkeypatch, cuda=True):
     return jobs.Worker(s, lambda: None)
 
 
+def test_unloading_everything_never_brings_torch_in(s, monkeypatch, tmp_path):
+    import sys
+    from types import SimpleNamespace
+
+    # A torch that is installed but not imported stays out: the speed test unloads first on every computer.
+    (tmp_path / "torch.py").write_text("")
+    monkeypatch.syspath_prepend(tmp_path)
+    monkeypatch.delitem(sys.modules, "torch", raising=False)
+    w = make_worker(s, monkeypatch, cuda=False)
+    w.unload_all()
+    assert "torch" not in sys.modules
+    # One that speakers already brought in gives the card's cache back, as before.
+    emptied = []
+    monkeypatch.setitem(sys.modules, "torch", SimpleNamespace(cuda=SimpleNamespace(empty_cache=lambda: emptied.append(1))))
+    w.unload_all()
+    assert emptied == [1]
+
+
 def test_worker_follows_the_plan_and_shares_one_model(s, monkeypatch):
     w = make_worker(s, monkeypatch)
     s.update({"plan": {"threads": 6, "cuda": {"dictation": {"model": "large-v3-turbo"}, "transcripts": {"model": "large-v3-turbo"}}, "cpu": {"dictation": {"model": "base"}, "transcripts": {"model": "small"}}}})

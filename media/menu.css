@@ -1,7 +1,8 @@
 /* The menu on one key: a small frameless window by the text cursor, which never
    takes the keyboard. The window is as tall as the panel (menu.ts); Windows 11
    draws its edge, shadow and corners (dwm.ts). Colors, faces and the keycap are
-   theme.css's; its rows are the owner's prototype of 2026-11-04. */
+   theme.css's; its rows are the owner's prototype of 2026-11-04, with each
+   letter's keycap at the row's end (direction A, 2026-12-16). */
 
 * {
   box-sizing: border-box;
@@ -30,12 +31,13 @@ body {
 }
 
 .km {
-  padding: 6px;
+  padding: 4px;
 }
 
 .kh {
-  padding: 4px 8px 6px;
-  font-size: 13px;
+  padding: 6px 8px;
+  margin-bottom: 2px;
+  font-size: 15px;
 }
 
 .ki {
@@ -48,7 +50,13 @@ body {
   white-space: nowrap;
 }
 
+/* The keycap at the end of the row: the names start in one column, with or without a key. */
+.ki .key {
+  order: 1;
+}
+
 .ki .l {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -60,7 +68,7 @@ body {
 }
 
 .ki.on {
-  background: var(--selected);
+  background: var(--hover);
   color: var(--strong);
 }
 
@@ -72,14 +80,12 @@ body {
 
 .kd {
   height: 1px;
-  margin: 5px 6px;
-  background: var(--border);
+  margin: 4px;
+  background: var(--border-soft);
 }
 
 .kf {
-  margin-top: 5px;
-  padding: 7px 8px 3px;
-  border-top: 1px solid var(--border);
-  font-size: var(--t-caption);
+  padding: 8px 8px 4px;
+  font-size: var(--t-small);
   color: var(--muted);
 }

@@ -2,7 +2,7 @@
 
 You are the owner and long-term maintainer of this codebase, and its design is up to you.
 
-Tyts (Тиць): a tray app for Windows and Mac (Apple silicon, the `mac` branch and `npm run dist:mac`), Electron + TypeScript, with a local Python speech engine. It does five jobs and is kept light for weak computers (the owner, 2026-12-01): it fixes keyboard layouts and learns from the typing, types what you say, records and transcribes calls, translates a selection or a piece of the screen, and rewrites a selection in a chosen style with one small local model. Everything runs on this computer: no cloud, no account.
+Tyts (Тиць): a tray app for Windows and Mac (Apple silicon, `npm run dist:mac`), Electron + TypeScript, with a local Python speech engine. It does five jobs and is kept light for weak computers (the owner, 2026-12-01): it fixes keyboard layouts and learns from the typing, types what you say, records and transcribes calls, translates a selection or a piece of the screen, and rewrites a selection in a chosen style with one small local model. Everything runs on this computer: no cloud, no account.
 
 **`docs/history.md` is the full record** (every owner decision with its date, measurements, reasons, the details of each module). Read the part you need there before changing a feature; this file is only the map and the rules that always hold. Other docs: `docs/backlog.md` (backlog, bugs, the resource contract), `docs/roadmap.md`, `docs/meetings-tz.md`, `docs/adr/`.
 
@@ -24,7 +24,6 @@ npm run test:engine
 
 - A shell from VS Code or Claude Code may carry `ELECTRON_RUN_AS_NODE=1`: run `env -u ELECTRON_RUN_AS_NODE npm start`.
 - One Tyts at a time (single-instance lock): quit the installed one before `npm start` or a test run. `TYTS_TEST_HOME=<folder>` gives a run its own settings and engine folder, `TYTS_TEST_PORT` its port.
-- Known failures on a Mac: setup `recommendedModels`, storage (Windows paths).
 
 ## Release and updates
 

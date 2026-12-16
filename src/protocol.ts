@@ -278,8 +278,20 @@ export type ToView =
 /** The menu on one key: its groups of items by letter and name, the one lit, and the one just picked (-1 for none); both count through all the groups. */
 export type MenuView = { groups: { letter: string; label: string }[][]; lit: number; fired: number }
 
-/** The bar by a selection: the dot alone, the pill, or the pill and "…"'s list (over it when `listAbove`); the pill's buttons and the list's lines by name. */
-export type BarView = { phase: 'dot' | 'pill' | 'list'; row: { id: string; label: string }[]; more: string; list: { id: string; label: string }[][]; listAbove: boolean; n: number }
+/**
+ * The bar by a selection: the dot alone, the pill, or the pill and a list (over it when `listAbove`): "…"'s ('list') or the
+ * chevron's styles ('styles'; `list` holds the open one's lines, `on` marks the style the wand rewrites in). The pill's buttons
+ * and the list's lines by name; `styles` names the chevron by the wand, absent when there is none.
+ */
+export type BarView = {
+  phase: 'dot' | 'pill' | 'list' | 'styles'
+  row: { id: string; label: string }[]
+  more: string
+  styles?: string
+  list: { id: string; label: string; on?: boolean }[][]
+  listAbove: boolean
+  n: number
+}
 
 export type ToHost =
   | { type: 'ready' }
@@ -313,7 +325,7 @@ export type ToHost =
   | { type: 'menuHeight'; px: number }
   | { type: 'menuHover'; index: number }
   | { type: 'menuPick'; index: number }
-  // The bar by a selection (barwindow.ts): its page is ready; its pill (with the list when open) is this big, in CSS pixels; a button was clicked ('more': "…").
+  // The bar by a selection (barwindow.ts): its page is ready; its pill (with the list when open) is this big, in CSS pixels; a button was clicked ('more': "…", 'styles': the chevron by the wand, 'restyle:<id>': a style of its list).
   | { type: 'barReady' }
   | { type: 'barSize'; width: number; height: number }
   | { type: 'barPick'; id: string }

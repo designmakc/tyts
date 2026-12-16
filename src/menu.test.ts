@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { barTick, isBarAction, menuGroups, menuKeyOf, restyleGroups, type BarClock } from './menu'
+import { barOpen, barStyles, barTick, isBarAction, isBarPick, menuGroups, menuKeyOf, restyleGroups, type BarClock } from './menu'
 import { placeMenu } from './placement'
 
 describe('the items', () => {
@@ -94,6 +94,50 @@ describe('the bar by a selection', () => {
   test('takes its buttons and its list from its page, nothing else', () => {
     for (const id of ['translate', 'copy', 'notHere', 'settings']) expect(isBarAction(id), id).toBe(true)
     for (const id of ['listen', 'shorten', 'explain', 'fix', 'dictate', 'awake', 'clipboard', 'screen', 'inPlace', 'rewrite', '']) expect(isBarAction(id), id).toBe(false)
+  })
+
+  const styles = [
+    { id: 'neat', name: 'Neat' },
+    { id: 'shorter', name: 'Shorter' },
+    { id: 'c1', name: 'Mine' },
+  ]
+
+  test("the chevron's list: the menu's styles by its action ids, the person's own a group of their own, the chosen one marked", () => {
+    expect(barStyles(styles, 'c1')).toEqual([
+      [
+        { id: 'restyle:neat', label: 'Neat', on: false },
+        { id: 'restyle:shorter', label: 'Shorter', on: false },
+      ],
+      [{ id: 'restyle:c1', label: 'Mine', on: true }],
+    ])
+    expect(barStyles(styles, 'c1').flat().map(s => s.id)).toEqual(restyleGroups(styles).flat().map(s => s.id))
+    // The chosen style was deleted: the wand rewrites in Neat (main.ts styleOf).
+    expect(barStyles(styles, 'gone').flat().filter(s => s.on).map(s => s.id)).toEqual(['restyle:neat'])
+    expect(barStyles([], 'neat').flat()).toEqual([])
+  })
+
+  test('a pick is a button or a style of the list given, nothing else', () => {
+    const list = barStyles(styles, 'neat')
+    expect(isBarPick('restyle:c1', list)).toBe(true)
+    expect(isBarPick('copy', list)).toBe(true)
+    for (const id of ['restyle:c2', 'restyle:', 'styles', 'more', 'dictate']) expect(isBarPick(id, list), id).toBe(false)
+    // No model, no list: no style is taken.
+    expect(isBarPick('restyle:neat', [])).toBe(false)
+  })
+
+  test('"…" and the chevron each open their list, in place of the other, and close it', () => {
+    expect(barOpen('pill', 'more')).toBe('list')
+    expect(barOpen('list', 'more')).toBe('pill')
+    expect(barOpen('pill', 'styles')).toBe('styles')
+    expect(barOpen('styles', 'styles')).toBe('pill')
+    expect(barOpen('list', 'styles')).toBe('styles')
+    expect(barOpen('styles', 'more')).toBe('list')
+  })
+
+  test('the open list of styles folds and goes as the pill does', () => {
+    expect(barTick({ phase: 'styles', away: undefined }, true, 100)).toEqual({ phase: 'styles', away: undefined })
+    expect(barTick({ phase: 'styles', away: 100 }, false, 699)).toEqual({ phase: 'styles', away: 100 })
+    expect(barTick({ phase: 'styles', away: 100 }, false, 700)).toEqual({ phase: 'dot', away: 700 })
   })
 
   test('the dot opens under the pointer, folds back 0.6 s after it leaves, and goes 4 s later', () => {

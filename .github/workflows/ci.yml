@@ -4,9 +4,10 @@
 # the steps run code from npm and PyPI. Actions pinned by commit, as in release.yml.
 name: CI
 
+# A branch is checked through its pull request; a push runs only on main (both at once doubled every run).
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
 
 permissions:
@@ -53,4 +54,5 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm test
       - run: npm run dist:mac -- --publish never

@@ -11,11 +11,13 @@
 // from here, as a window that never takes the keyboard may get no pointer events.
 // A key, a click elsewhere, the wheel or another window ends it (`barGone`); away
 // from the pointer the pill folds back into the dot and the dot goes (menu.ts barTick).
+// The chevron by the wand opens the styles in the place of "…"'s list: the same window,
+// sized and told to the keyboard thread the same way.
 
 import { BrowserWindow, screen } from 'electron'
 
 import { t } from './i18n'
-import { BAR_LIST, BAR_ROW, barTick, isBarAction, type BarAction, type BarClock } from './menu'
+import { BAR_LIST, BAR_ROW, barOpen, barStyles, barTick, isBarPick, type BarAction, type BarClock, type BarPick, type BarStyle } from './menu'
 import { BAR_BOX, onEverySpace, placeBar, placeDot, type Rect } from './placement'
 import type { BarView, ToHost, ToView } from './protocol'
 import { handleOf } from './winclip'
@@ -46,8 +48,10 @@ export type BarOptions = {
   ask: () => Promise<BarSelection>
   /** The keyboard thread learns where the bar is (the hooks' pixels), or that it is gone. */
   keys: (on: boolean, rect?: Rect) => void
-  /** A button was clicked; the bar is gone by now. */
-  run: (action: BarAction) => void
+  /** The styles Rewrite in style has now and the chosen one's id; none while it cannot rewrite (no chevron then). */
+  styles: () => { styles: { id: string; name: string }[]; chosen: string }
+  /** A button was clicked, or a style picked; the bar is gone by now. */
+  run: (action: BarPick) => void
   log: (win: BrowserWindow) => void
 }
 
@@ -59,6 +63,8 @@ export class SelectionBar {
   private open = false
   private clock: BarClock = { phase: 'dot', away: 0 }
   private listAbove = false
+  /** The chevron's list as last sent: a pick is one of these. */
+  private styles: BarStyle[][] = []
   private size = { width: 0, height: 0 }
   private box: Rect = { x: 0, y: 0, width: BAR_BOX, height: BAR_BOX }
   private pointer = { x: -1, y: -1 }
@@ -139,11 +145,16 @@ export class SelectionBar {
     if (!win || win.isDestroyed() || !this.ready) return
     const label = (id: BarAction): string =>
       id === 'notHere' ? t('bar.notHere', { app: this.o.program() || t('bar.thisProgram') }) : id === 'copy' || id === 'settings' || id === 'restyle' ? t(`bar.${id}`) : t(`menu.${id}`)
+    const { styles, chosen } = this.o.styles()
+    this.styles = barStyles(styles, chosen).filter(group => group.length > 0)
+    // The styles went while their list was open (the model removed): back to the pill.
+    if (this.clock.phase === 'styles' && this.styles.length === 0) this.clock = { ...this.clock, phase: 'pill' }
     const view: BarView = {
       phase: this.clock.phase,
       row: BAR_ROW.map(id => ({ id, label: label(id) })),
       more: t('bar.more'),
-      list: BAR_LIST.map(group => group.map(id => ({ id, label: label(id) }))),
+      ...(this.styles.length > 0 ? { styles: t('bar.styles') } : {}),
+      list: this.clock.phase === 'styles' ? this.styles : BAR_LIST.map(group => group.map(id => ({ id, label: label(id) }))),
       listAbove: this.listAbove,
       n: this.shown,
     }
@@ -158,7 +169,7 @@ export class SelectionBar {
     if (this.clock.phase !== 'dot') {
       if (this.size.width <= 0) return
       const area = screen.getDisplayNearestPoint({ x: this.box.x, y: this.box.y }).workArea
-      const height = this.clock.phase === 'list' ? this.size.height : BAR_BOX
+      const height = this.clock.phase === 'pill' ? BAR_BOX : this.size.height
       const placed = placeBar(this.box, { width: this.size.width, height }, area)
       bounds = placed.window
       if (placed.listAbove !== this.listAbove) {
@@ -194,13 +205,13 @@ export class SelectionBar {
         return true
       case 'barPick':
         if (!this.open) return true
-        if (message.id === 'more') {
-          this.clock = { phase: this.clock.phase === 'list' ? 'pill' : 'list', away: undefined }
+        if (message.id === 'more' || (message.id === 'styles' && this.styles.length > 0)) {
+          this.clock = { phase: barOpen(this.clock.phase, message.id), away: undefined }
           this.send()
           this.place()
           return true
         }
-        if (!isBarAction(message.id)) return true
+        if (!isBarPick(message.id, this.styles)) return true
         this.gone()
         this.o.run(message.id)
         return true

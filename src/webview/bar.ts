@@ -1,5 +1,6 @@
 // The bar by a selection: a dot under the start of a text selected in another
-// program, opening into a pill of named buttons, and "…"'s list. The window never
+// program, opening into a pill of named buttons, and a list under it: "…"'s, or the
+// styles of the chevron by the wand. The window never
 // takes the keyboard, and even a click on it never reaches it: the keyboard thread
 // keeps the click from every window (so the program keeps its selection) and main
 // says where it was (`barClick`), as it says where the pointer is (`barPointer`);
@@ -29,13 +30,21 @@ function draw(view: BarView): void {
   pill.replaceChildren(
     el('span', { class: 'dot-mark' }),
     el('span', { class: 'sep' }),
-    ...view.row.map(item => el('button', { type: 'button', 'data-id': item.id }, lucide(ICONS[item.id] ?? 'sparkles'), item.label)),
+    ...view.row.flatMap(item => [
+      el('button', { type: 'button', 'data-id': item.id }, lucide(ICONS[item.id] ?? 'sparkles'), item.label),
+      // The wand rewrites in the chosen style; the chevron by it opens the others.
+      ...(item.id === 'restyle' && view.styles ? [el('button', { type: 'button', class: 'pick', 'data-id': 'styles', 'aria-label': view.styles, title: view.styles }, lucide('chevron-down'))] : []),
+    ]),
     el('button', { type: 'button', class: 'more', 'data-id': 'more', 'aria-label': view.more }, lucide('ellipsis')),
   )
   list.replaceChildren(
     ...view.list.flatMap((group, g) => [
       ...(g > 0 ? [el('div', { class: 'kd' })] : []),
-      ...group.map(item => el('button', { type: 'button', role: 'menuitem', 'data-id': item.id }, item.label)),
+      ...group.map(item =>
+        item.on === undefined
+          ? el('button', { type: 'button', role: 'menuitem', 'data-id': item.id }, item.label)
+          : el('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(item.on), 'data-id': item.id }, el('span', {}, item.label), ...(item.on ? [lucide('check')] : [])),
+      ),
     ]),
   )
 }
@@ -66,13 +75,13 @@ window.addEventListener('message', (event: MessageEvent<ToView>) => {
   }
   if (m.type !== 'bar') return
   const view = m.view
-  const content = JSON.stringify([view.row, view.list, view.more])
+  const content = JSON.stringify([view.row, view.list, view.more, view.styles])
   if (content !== drawn) {
     drawn = content
     draw(view)
     lit = null
   }
-  for (const phase of ['dot', 'pill', 'list'] as const) root.classList.toggle(`p-${phase}`, view.phase === phase)
+  for (const phase of ['dot', 'pill', 'list', 'styles'] as const) root.classList.toggle(`p-${phase}`, view.phase === phase)
   root.classList.toggle('above', view.listAbove)
   if (view.phase === 'dot') light(null)
   if (view.n !== shown) {

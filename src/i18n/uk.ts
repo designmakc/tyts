@@ -998,6 +998,7 @@ export const uk: Record<Key, Phrase> = {
   'bar.settingNote': 'виділіть текст мишею в будь-якій програмі: жовта крапка під ним розгортається в дії — перекласти або скопіювати',
   'bar.restyle': 'Стиль',
   'bar.copy': 'Копіювати',
+  'bar.styles': 'Вибрати стиль',
   'bar.more': 'Ще',
   'bar.notHere': 'Не показувати в {app}',
   'bar.thisProgram': 'цій програмі',

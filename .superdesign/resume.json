@@ -1,0 +1,26 @@
+{
+  "projectId": "36a1f451-d7a4-410a-a9c2-ae987006ad6c",
+  "canvas": "https://superdesign.dev/teams/f4861af4-0060-4d28-850b-cdbc402c6abb/projects/36a1f451-d7a4-410a-a9c2-ae987006ad6c",
+  "targets": {
+    "app-dashboard": {
+      "baselineDraftId": "a6462ec9-ab92-4a4a-8ab0-f832fa4f3ec4",
+      "activeDraftId": "a6462ec9-ab92-4a4a-8ab0-f832fa4f3ec4",
+      "branches": [
+        { "draftId": "559791a9-af99-4a1f-bf10-b431263b9426", "name": "A, Quiet tool: current tokens, job cards" },
+        { "draftId": "49ae39e2-cf3d-4860-a7d4-081eb8792f39", "name": "B, Duck: ink sidebar, duck yellow, bento tiles" }
+      ],
+      "model": "gemini-3.1-pro",
+      "contextFiles": [
+        ".superdesign/design-system.md",
+        ".superdesign/init/theme.md:1:60",
+        "src/webview/app.ts:191:297",
+        "src/webview/app.ts:317:443",
+        "media/app.css:86:666",
+        "media/app.css:1106:1210",
+        "media/app.css:2166:2199",
+        "media/app.css:2277:2321",
+        "media/theme.css"
+      ]
+    }
+  }
+}

@@ -2446,7 +2446,15 @@ async function screenAllowed(): Promise<boolean> {
 }
 
 /** The reminder that the others must agree to be recorded, once: before the first recording, or when recording by itself is turned on. */
-async function consentOnce(): Promise<boolean> {
+function consentOnce(): Promise<boolean> {
+  // Asked from two places at once (a key pressed twice, recording by itself turned on meanwhile): one question, one answer for both.
+  consentAsking ??= askConsent().finally(() => (consentAsking = undefined))
+  return consentAsking
+}
+
+let consentAsking: Promise<boolean> | undefined
+
+async function askConsent(): Promise<boolean> {
   if (settings.callConsentSeen) return true
   const { response } = await dialog.showMessageBox({
     type: 'info',
@@ -2464,18 +2472,26 @@ async function consentOnce(): Promise<boolean> {
 
 /** Starts a call recording, once the others' consent was mentioned and the system lets Tyts have the sound; named after the call program running, if one is. `auto`: started by itself for this call (callwatch.ts). */
 export async function startCall(auto?: { app: string; title: string | null }): Promise<void> {
-  if (!capture || capture.busy) return
+  // A second press while the first still asks (the consent, the system's permissions): one question, one recording.
+  if (!capture || capture.busy || callStarting) return
   // No engine to record into: its page offers it.
   if (!speech?.installed) return openApp('recordings')
-  // An engine put to rest starts now, while the consent and the system's permissions are asked.
-  speech.wake()
-  if (!(await consentOnce())) return
-  if (!(await screenAllowed())) return
-  // Without the microphone the others are still recorded (the panel says so).
-  if (onMac) await systemPreferences.askForMediaAccess('microphone').catch(() => false)
-  const known = auto?.app ?? callApp(await runningProcessNames())
-  capture.start(auto?.title ?? callTitle(known, new Date()), known ?? undefined, !!auto)
+  callStarting = true
+  try {
+    // An engine put to rest starts now, while the consent and the system's permissions are asked.
+    speech.wake()
+    if (!(await consentOnce())) return
+    if (!(await screenAllowed())) return
+    // Without the microphone the others are still recorded (the panel says so).
+    if (onMac) await systemPreferences.askForMediaAccess('microphone').catch(() => false)
+    const known = auto?.app ?? callApp(await runningProcessNames())
+    capture.start(auto?.title ?? callTitle(known, new Date()), known ?? undefined, !!auto)
+  } finally {
+    callStarting = false
+  }
 }
+
+let callStarting = false
 
 // ---------------------------------------------------------------- a call that starts by itself
 
@@ -2533,17 +2549,33 @@ export async function stopCall(): Promise<string | null> {
   return (await capture?.stop()) ?? null
 }
 
-/** Quitting while a call is recorded asks first; stopped, it is saved before Tyts goes. */
+/** When the system last said the session ends (sign-out, shutdown, restart). */
+let sessionEndAt = 0
+
+/**
+ * The session ends, or the computer sleeps: the call is stopped and saved now, nobody asked. A question
+ * here would hold the sign-out up, or go unanswered and lose the recording's end. Should Tyts be closed
+ * before the page has handed the recording over, the engine transcribes what reached it at its next start.
+ */
+function saveCallNow(sessionEnds = false): void {
+  if (sessionEnds) sessionEndAt = Date.now()
+  if (capture?.busy) void stopCall()
+}
+
+/** Quitting while a call is recorded asks first, unless the session is ending; stopped, it is saved before Tyts goes. */
 async function quitDuringCall(): Promise<void> {
-  const { response } = await dialog.showMessageBox({
-    type: 'question',
-    title: t('app.name'),
-    message: t('call.quitAsk'),
-    buttons: [t('call.quitStop'), t('common.cancel')],
-    defaultId: 0,
-    cancelId: 1,
-  })
-  if (response !== 0) return
+  // ponytail: a minute after the system's word counts as "the session is ending"; a sign-out cancelled and Tyts quit by hand within it is not asked either.
+  if (Date.now() - sessionEndAt > 60_000) {
+    const { response } = await dialog.showMessageBox({
+      type: 'question',
+      title: t('app.name'),
+      message: t('call.quitAsk'),
+      buttons: [t('call.quitStop'), t('common.cancel')],
+      defaultId: 0,
+      cancelId: 1,
+    })
+    if (response !== 0) return
+  }
   callQuitAsked = true
   // Saved within half a minute, or Tyts goes anyway: the engine closes a recording left open by itself.
   await Promise.race([stopCall(), new Promise(resolve => setTimeout(resolve, 30_000))])
@@ -3191,9 +3223,9 @@ function start(): void {
   // On at start (a setting from before, or a backup): the reminder and the screen's permission come now, not in the middle of a call.
   void callAutoChanged()
   // Asleep, the computer's sound and the microphone stop: what was recorded is saved now.
-  powerMonitor.on('suspend', () => {
-    if (capture?.busy) void stopCall()
-  })
+  powerMonitor.on('suspend', () => saveCallNow())
+  // A Mac's shutdown, restart or sign-out: saved without the question quitting asks (Windows' word comes to the card's window, below).
+  powerMonitor.on('shutdown', () => saveCallNow(true))
   oneKeyMenu = new TytsMenu({
     page: path.join(app.getAppPath(), 'media', 'menu.html'),
     preload: path.join(__dirname, 'preload.js'),
@@ -3225,6 +3257,8 @@ function start(): void {
   })
   applyKeyboard()
   card = createCard()
+  // Windows signs out, shuts down or restarts: it tells every window (the card lives as long as Tyts) and sends no quit, so the call is saved from here.
+  card.on('query-session-end', () => saveCallNow(true))
   // Each page only what it does (bridge.ts): a page that shows text from outside never opens, removes or exports.
   ipcMain.on('to-host', (event, message: ToHost) => {
     const page = pageOf(event.sender.getURL())

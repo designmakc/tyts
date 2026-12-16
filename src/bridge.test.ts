@@ -58,7 +58,8 @@ describe('the bar by a selection', () => {
       expect(messageAllowed('bar', type), type).toBe(true)
       for (const page of ['app', 'card', 'tray', 'dictation', 'menu'] as const) expect(messageAllowed(page, type), `${page} ${type}`).toBe(false)
     }
-    for (const type of ['saveSettings', 'copyText', 'speak', 'tray', 'menuPick', 'openLink']) expect(messageAllowed('bar', type), type).toBe(false)
+    // A style of its list is a barPick too (barwindow.ts checks the id): the menu's and Text style's messages stay closed to it.
+    for (const type of ['saveSettings', 'copyText', 'speak', 'tray', 'menuPick', 'openLink', 'prepareRestyle']) expect(messageAllowed('bar', type), type).toBe(false)
     expect(patchAllowed('bar', { selectionBar: false })).toBe(false)
     expect(callAllowed('bar', { call: 'speech', method: 'POST', route: '/dictate' })).toBe(false)
   })

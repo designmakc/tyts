@@ -1,7 +1,7 @@
 /* The bar by a selection, in a transparent window that never takes the keyboard
    (barwindow.ts): a duck-yellow dot under the selection's start; under the pointer
    it opens to the right into a pill of named buttons; "…" adds a list under it
-   (over it where the screen ends). Colors and faces are theme.css's. */
+   (over it where the screen ends), the chevron by the wand the list of styles. Colors and faces are theme.css's. */
 
 * {
   box-sizing: border-box;
@@ -115,6 +115,16 @@ body {
   padding: 0 8px;
 }
 
+/* The chevron by the wand: one button with it to the eye, its own to the pointer. */
+.pill button.pick {
+  margin-left: -4px;
+  padding: 0 6px;
+}
+
+.sb.p-styles .pill button.pick {
+  background: var(--hover);
+}
+
 .pill button.on,
 .list button.on {
   background: var(--hover);
@@ -146,7 +156,8 @@ body {
   background: var(--surface);
 }
 
-.sb.p-list .list {
+.sb.p-list .list,
+.sb.p-styles .list {
   display: flex;
 }
 
@@ -161,6 +172,20 @@ body {
   font: 400 var(--t-small) / 1 var(--font);
   text-align: left;
   white-space: nowrap;
+}
+
+/* A style: its name, and a check by the one the wand rewrites in. */
+.list button[role='menuitemradio'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.list button .lu {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
 }
 
 .list .kd {

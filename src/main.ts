@@ -62,7 +62,7 @@ import { pickLines } from './ocrpick'
 import { paragraphsOf } from './ocrtext'
 import { budget, createRestyler, STANDARD_STYLES, type StandardStyle, type Style } from './restyle'
 import { failureSay, nextSpeed, pasteTarget as restyleGoesTo, pidOf, precheck } from './restyleflow'
-import { menuGroups, restyleGroups, type BarAction, type MenuAction } from './menu'
+import { menuGroups, restyleGroups, type BarPick, type MenuAction } from './menu'
 import { TytsMenu } from './menuwindow'
 import { SelectionBar, type BarSelection } from './barwindow'
 import { onEverySpace, placeByTray, placeNear, resize, type Point } from './placement'
@@ -2051,6 +2051,9 @@ function styleOf(id: string): Style {
   return id === settings.restyleStyle ? { kind: 'neat' } : styleOf(settings.restyleStyle)
 }
 
+/** The styles there are now, by name: the standard ones, then the person's (the menu's list and the bar's). */
+const stylesNow = (): { id: string; name: string }[] => [...STANDARD_STYLES.map(id => ({ id, name: t(`restyle.style.${id}`) })), ...settings.restyleStyles.map(s => ({ id: s.id, name: s.name }))]
+
 /** Rewrite in style on the selection, in the style of `id`; settings.restyleStyle stays as it is. */
 function restyle(id: string, via: string): void {
   // No model: said at once, the clipboard never borrowed; an app window that is open shows where to download it, without taking the focus.
@@ -2159,7 +2162,7 @@ async function barSelection(): Promise<BarSelection> {
 }
 
 /** A button of the bar by a selection: the menu's own handlers; Copy; the program left out (its rule's `bar` part); the setting's page. */
-function runBar(action: BarAction): void {
+function runBar(action: BarPick): void {
   if (action === 'copy') return copySelection()
   if (action === 'settings') return openApp('settings')
   if (action === 'notHere') {
@@ -3202,9 +3205,7 @@ function start(): void {
     border: borderColor,
     groups: () => menuGroups(settings.uiLanguage, !!speech?.installed, restyleFiles.state().status === 'ready'),
     sub: action =>
-      action === 'restyle'
-        ? restyleGroups([...STANDARD_STYLES.map(id => ({ id, name: t(`restyle.style.${id}`) })), ...settings.restyleStyles.map(s => ({ id: s.id, name: s.name }))])
-        : undefined,
+      action === 'restyle' ? restyleGroups(stylesNow()) : undefined,
     caret: () => {
       const front = foreground()
       return front.tid ? caretOf(front.tid) : undefined
@@ -3219,6 +3220,7 @@ function start(): void {
     query: pageQuery,
     program: () => lastApp ?? '',
     ask: barSelection,
+    styles: () => ({ styles: restyleFiles.state().status === 'ready' ? stylesNow() : [], chosen: settings.restyleStyle }),
     keys: (on, rect) => keyboard.bar(on, rect),
     run: runBar,
     log: win => logPageErrors(win, 'bar'),

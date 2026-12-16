@@ -1004,6 +1004,7 @@ export const en = {
   'bar.settingNote': 'select text with the mouse in any program: a yellow dot under it opens into actions — translate or copy',
   'bar.restyle': 'Style',
   'bar.copy': 'Copy',
+  'bar.styles': 'Choose a style',
   'bar.more': 'More',
   'bar.notHere': 'Don\'t show in {app}',
   'bar.thisProgram': 'this program',

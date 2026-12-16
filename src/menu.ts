@@ -80,8 +80,31 @@ export function isBarAction(id: string): id is BarAction {
   return (BAR_ROW as readonly string[]).includes(id) || BAR_LIST.some(group => (group as readonly string[]).includes(id))
 }
 
-/** The bar's look: the dot alone, the pill, or the pill with "…"'s list. */
-export type BarPhase = 'dot' | 'pill' | 'list'
+/** What the bar's page may name besides its buttons: a style of the chevron's list, for one rewrite (the menu's `restyle:<id>`, main.ts runMenu). */
+export type BarPick = BarAction | `restyle:${string}`
+
+/** A line of the chevron's list; `on`: the style the wand itself rewrites in. */
+export type BarStyle = { id: `restyle:${string}`; label: string; on: boolean }
+
+/** The chevron's list by the wand: the menu's list of styles (`restyleGroups`), the chosen one marked (Neat when the chosen one is no longer there, as main.ts styleOf). */
+export function barStyles(styles: { id: string; name: string }[], chosen: string): BarStyle[][] {
+  const on = `restyle:${styles.some(s => s.id === chosen) ? chosen : 'neat'}`
+  return restyleGroups(styles).map(group => group.map(item => ({ id: item.id as `restyle:${string}`, label: item.label ?? '', on: item.id === on })))
+}
+
+/** Whether a page's word names something the bar does now: a button, or a style of the list it was given. */
+export function isBarPick(id: string, styles: readonly (readonly { id: string }[])[]): id is BarPick {
+  return isBarAction(id) || styles.some(group => group.some(item => item.id === id))
+}
+
+/** The bar's look: the dot alone, the pill, the pill with "…"'s list, or the pill with the chevron's list of styles. */
+export type BarPhase = 'dot' | 'pill' | 'list' | 'styles'
+
+/** The bar's look after a press on "…" ('more') or the chevron ('styles'): its list opens (in place of the other one), or closes when it was open. */
+export function barOpen(phase: BarPhase, button: 'more' | 'styles'): BarPhase {
+  const list = button === 'more' ? 'list' : 'styles'
+  return phase === list ? 'pill' : list
+}
 /** The pill folds back into the dot this long after the pointer left it; the dot goes this long after that (or after it came). */
 export const BAR_FOLD_MS = 600
 export const BAR_DOT_MS = 4000

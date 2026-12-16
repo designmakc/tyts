@@ -998,6 +998,7 @@ export const ru: Record<Key, Phrase> = {
   'bar.settingNote': 'выделите текст мышью в любой программе: жёлтая точка под ним раскрывается в действия — перевести или скопировать',
   'bar.restyle': 'Стиль',
   'bar.copy': 'Копировать',
+  'bar.styles': 'Выбрать стиль',
   'bar.more': 'Ещё',
   'bar.notHere': 'Не показывать в {app}',
   'bar.thisProgram': 'этой программе',

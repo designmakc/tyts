@@ -335,7 +335,7 @@ const HOME_KEYS: readonly HomeKey[] = [
   { key: 'windowKey', title: 'settings.windowKey', page: 'keys' },
 ]
 
-/** How Tyts stands: ready, or paused until Resume, here or in the tray. */
+/** How Tyts stands, as a slim strip: ready, or paused until Resume, here or in the tray. */
 function statusCard(v: AppView): HTMLElement {
   const paused = v.settings.paused
   return el(
@@ -392,6 +392,68 @@ function keyLine(k: HomeKey, s: Settings): HTMLElement {
   )
 }
 
+/** One of the five jobs on Home: the page it opens, its line, and the key that starts it (`chain`: the opening moment lands its key here). */
+type HomeJob = { page: Action; line: Key; key: KeyName; chain?: 'translate' | 'fix' }
+
+const HOME_JOBS: readonly HomeJob[] = [
+  { page: 'translate', line: 'home.job.translate', key: 'translateKey', chain: 'translate' },
+  { page: 'voice', line: 'home.job.voice', key: 'dictateKey' },
+  { page: 'layout', line: 'home.job.layout', key: 'fixKey', chain: 'fix' },
+  { page: 'restyle', line: 'home.job.restyle', key: 'restyleKey' },
+  { page: 'recordings', line: 'home.job.recordings', key: 'meetingKey' },
+]
+
+/** Whether a job can run now, in the words its own page uses: ready, or what is missing (`bad`: a fault, in red). */
+function jobState(v: AppView, page: Action): { text: string; cls?: 'ok' | 'bad' } {
+  const ready = { text: t('translate.chipReady'), cls: 'ok' } as const
+  if (v.settings.paused) return { text: t('tray.paused') }
+  switch (page) {
+    case 'layout':
+      return ready
+    case 'translate':
+      switch (v.translator) {
+        case 'ready':
+          return ready
+        case 'absent':
+          return { text: t('home.downloadsOnce') }
+        case 'downloading':
+          return { text: t('translate.chipDownloading') }
+        case 'failed':
+          return { text: t('translate.chipFailed'), cls: 'bad' }
+        case 'unsupported':
+          return { text: t('translate.chipUnsupported') }
+      }
+    case 'restyle':
+      switch (v.restyle.status) {
+        case 'ready':
+          return ready
+        case 'absent':
+          return { text: t('restyle.noModel') }
+        case 'downloading':
+          return { text: t('translate.chipDownloading') }
+        case 'failed':
+          return { text: t('restyle.notDownloaded'), cls: 'bad' }
+      }
+    case 'voice':
+    case 'recordings':
+      if (v.speech.pack.status === 'installing') return { text: t('transcribe.downloading') }
+      if (!installed(v)) return { text: t('dictate.needsEngine') }
+      return v.speech.service === 'down' ? { text: t('speech.notRunning'), cls: 'bad' } : ready
+  }
+}
+
+/** A job's card: its icon and name, what it does, then whether it can run and its key; the whole card opens the page, as the sidebar does. */
+function jobCard(j: HomeJob, v: AppView): HTMLElement {
+  const state = jobState(v, j.page)
+  return el(
+    'button',
+    { class: 'job', onclick: () => go(j.page) },
+    el('span', { class: 'jh' }, lucide(ICONS[j.page]), TITLES[j.page]),
+    el('span', { class: 'jl' }, t(j.line)),
+    el('span', { class: 'jf' }, el('span', { class: state.cls ? `js ${state.cls}` : 'js' }, state.text), caps(v.settings[j.key], j.chain)),
+  )
+}
+
 function homeNodes(v: AppView): HTMLElement[] {
   const s = v.settings
   const sample = sampleOf(s.native)
@@ -403,6 +465,7 @@ function homeNodes(v: AppView): HTMLElement[] {
       'div',
       { class: 'hsum' },
       statusCard(v),
+      el('div', { class: 'jobs' }, ...HOME_JOBS.map(j => jobCard(j, v))),
       ...homeTrouble(v),
       ...downloadsNow(v).map(d =>
         el(
@@ -414,7 +477,7 @@ function homeNodes(v: AppView): HTMLElement[] {
         ),
       ),
       grp(t('home.yourKeys'), set.length || undefined),
-      ...set.map(k => keyLine(k, s)),
+      set.length ? el('div', { class: 'hkeys' }, ...set.map(k => keyLine(k, s))) : null,
       unset ? el('p', { class: 'unset' }, t('home.unset', { n: unset })) : null,
       el(
         'div',
@@ -558,7 +621,7 @@ function buildMoment(v: AppView, markSeen: boolean): Moment | undefined {
     eyebrow,
     smalls: [sf.small, st.small],
     rail: { fix: sf.keys, translate: st.keys },
-    h: { head, h1, h2, h3, arrows: [...home.querySelectorAll<HTMLElement>('.arr')], replay, replayLabel: replay.querySelector('span') ?? replay, rows: [...home.querySelectorAll<HTMLElement>('.status, .warn, .dl, .hsum > .grp, .hkey, .unset')] },
+    h: { head, h1, h2, h3, arrows: [...home.querySelectorAll<HTMLElement>('.arr')], replay, replayLabel: replay.querySelector('span') ?? replay, rows: [...home.querySelectorAll<HTMLElement>('.status, .job, .warn, .dl, .hsum > .grp, .hkeys, .unset')] },
     flights: [flight(st.keys, kt, 0.06), flight(sf.keys, kf, 0.12)],
     g: {
       t1: rel(t1),

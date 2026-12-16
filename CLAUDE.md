@@ -24,7 +24,6 @@ npm run test:engine
 
 - A shell from VS Code or Claude Code may carry `ELECTRON_RUN_AS_NODE=1`: run `env -u ELECTRON_RUN_AS_NODE npm start`.
 - One Tyts at a time (single-instance lock): quit the installed one before `npm start` or a test run. `TYTS_TEST_HOME=<folder>` gives a run its own settings and engine folder, `TYTS_TEST_PORT` its port.
-- Known failures on a Mac: setup `recommendedModels`, storage (Windows paths).
 
 ## Release and updates
 

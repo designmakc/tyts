@@ -2524,7 +2524,7 @@ function applyCallAuto(): void {
 
 function onMicUsers(users: MicUser[] | null): void {
   if (!capture) return
-  const blocked = settings.paused || !speech?.installed || dictation?.state !== 'idle' || micRecording
+  const blocked = settings.paused ? 'Tyts is paused' : !speech?.installed ? 'no speech engine' : dictation?.state !== 'idle' ? 'dictation is on' : micRecording && 'the Transcribe page records'
   const [next, act] = stepCall(callWatch, { users, now: Date.now(), mode: settings.callAuto, skip: settings.callAutoSkip, blocked, recording: capture.busy, own: { pid: process.pid, exe: process.execPath } })
   callWatch = next
   callAct(act)
@@ -2533,6 +2533,7 @@ function onMicUsers(users: MicUser[] | null): void {
 /** What the watch decided; only the program's name and numbers are logged, never a window's title. */
 function callAct(act: CallAct): void {
   if (!capture || act.do === 'none') return
+  if (act.do === 'missed') return log(`call watch: ${act.app} holds the microphone, not recorded: ${act.why}`)
   log(`call watch: ${act.do}${'app' in act ? ` (${act.app})` : ''}`)
   if (act.do === 'start') void startCall({ app: act.app, title: act.title })
   else if (act.do === 'ask') capture.ask(act.app)

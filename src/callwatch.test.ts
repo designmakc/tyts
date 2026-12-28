@@ -11,12 +11,24 @@ function run(s: CallWatch, from: number, to: number, input: Omit<CallInput, 'now
   for (let now = from; now <= to; now += 2000) {
     const [next, act] = step(s, { ...input, now })
     s = next
-    if (act.do !== 'none') acts.push(`${act.do}@${now / 1000}`)
+    if (act.do !== 'none' && act.do !== 'missed') acts.push(`${act.do}@${now / 1000}`)
   }
   return [s, acts]
 }
 
-const base = { mode: 'record' as const, blocked: false, recording: false, own: OWN }
+const chrome = (...titles: string[]): MicUser => ({ pid: 5, name: 'Google Chrome', titles })
+/** What the log says of a call not recorded. */
+function missed(from: number, to: number, input: Omit<CallInput, 'now'>, s = idleWatch()): string[] {
+  const lines: string[] = []
+  for (let now = from; now <= to; now += 2000) {
+    const [next, act] = step(s, { ...input, now })
+    s = next
+    if (act.do === 'missed') lines.push(`${act.app}@${now / 1000}: ${act.why}`)
+  }
+  return lines
+}
+
+const base = { mode: 'record' as const, blocked: false as const, recording: false, own: OWN }
 
 describe('a call recording that starts by itself', () => {
   test('a program the person unticked neither starts nor asks; the others still do', () => {
@@ -57,7 +69,7 @@ describe('a call recording that starts by itself', () => {
     expect(run(idleWatch(), 0, 30_000, { ...base, users: [{ pid: 3, name: 'Tyts', titles: [] }] })[1]).toEqual([])
     expect(run(idleWatch(), 0, 30_000, { ...base, users: [{ pid: 3, name: 'QuickTime Player', titles: [] }] })[1]).toEqual([])
     expect(run(idleWatch(), 0, 30_000, { ...base, mode: 'off', users: [zoom] })[1]).toEqual([])
-    expect(run(idleWatch(), 0, 30_000, { ...base, blocked: true, users: [zoom] })[1]).toEqual([])
+    expect(run(idleWatch(), 0, 30_000, { ...base, blocked: 'dictation is on', users: [zoom] })[1]).toEqual([])
     expect(run(idleWatch(), 0, 30_000, { ...base, recording: true, users: [zoom] })[1]).toEqual([])
     expect(run(idleWatch(), 0, 30_000, { ...base, users: null })[1]).toEqual([])
   })
@@ -89,6 +101,46 @@ describe('a call recording that starts by itself', () => {
     expect(run(s, 12_000, 40_000, { ...ask, users: [] })[1]).toEqual(['unask@32'])
   })
 
+  test('Meet stays the call when another tab comes to the front, before the 10 s and after', () => {
+    let [s, acts] = run(idleWatch(), 0, 2000, { ...base, users: [chrome('Meet – Daily')] })
+    ;[s, acts] = run(s, 4000, 12_000, { ...base, users: [chrome('Inbox - Gmail 🔊')] })
+    expect(acts).toEqual(['start@10'])
+    expect(s.title).toBe('Google Meet · Daily')
+    // Minutes on the other tab, with a headset changed meanwhile: the recording goes on.
+    ;[s, acts] = run(s, 14_000, 200_000, { ...base, recording: true, users: [chrome('Inbox - Gmail 🔊')] })
+    expect(acts).toEqual([])
+    ;[s] = run(s, 202_000, 206_000, { ...base, recording: true, users: [] })
+    ;[s, acts] = run(s, 208_000, 260_000, { ...base, recording: true, users: [chrome('Inbox - Gmail')] })
+    expect(acts).toEqual([])
+    // The call over, the browser is only a browser again.
+    ;[s, acts] = run(s, 262_000, 290_000, { ...base, recording: true, users: [] })
+    expect(acts).toEqual(['stop@282'])
+    expect(run(s, 292_000, 340_000, { ...base, users: [chrome('Inbox - Gmail')] })[1]).toEqual([])
+  })
+
+  test('dictation in a browser starts nothing, even right after a look at Meet without the microphone', () => {
+    expect(run(idleWatch(), 0, 60_000, { ...base, users: [chrome('Report - Google Docs')] })[1]).toEqual([])
+    let [s] = run(idleWatch(), 0, 4000, { ...base, users: [chrome('Meet')] })
+    ;[s] = run(s, 6000, 6000, { ...base, users: [] })
+    expect(run(s, 8000, 60_000, { ...base, users: [chrome('Report - Google Docs')] })[1]).toEqual([])
+    // Another browser's Meet is not this one's.
+    ;[s] = run(idleWatch(), 0, 4000, { ...base, users: [chrome('Meet')] })
+    expect(run(s, 6000, 60_000, { ...base, users: [{ pid: 6, name: 'Arc', titles: ['Report'] }] })[1]).toEqual([])
+  })
+
+  test('a call not recorded is said once, with the reason and never a title', () => {
+    expect(missed(0, 60_000, { ...base, users: [chrome('Secret plan - Google Docs')] })).toEqual(['google chrome@10: no known call in its window titles (1)'])
+    expect(missed(0, 60_000, { ...base, users: [chrome()] })).toEqual(['google chrome@10: its window titles are not known'])
+    expect(missed(0, 60_000, { ...base, users: [{ pid: 5, name: 'Google Chrome Helper', titles: [] }] })).toEqual(['google chrome helper@10: its window titles are not known'])
+    expect(missed(0, 60_000, { ...base, blocked: 'dictation is on', users: [chrome('Meet')] })).toEqual(['Google Meet@10: dictation is on'])
+    expect(missed(0, 60_000, { ...base, recording: true, users: [chrome('Meet')] })).toEqual(['Google Meet@10: a recording runs already'])
+    // Under 10 s, recorded, unticked, turned off: nothing to say.
+    expect(missed(0, 8000, { ...base, users: [chrome('Inbox')] })).toEqual([])
+    expect(missed(0, 60_000, { ...base, users: [chrome('Meet')] })).toEqual([])
+    expect(missed(0, 60_000, { ...base, skip: ['Google Meet'], users: [chrome('Meet')] })).toEqual([])
+    expect(missed(0, 60_000, { ...base, mode: 'off', users: [chrome('Inbox')] })).toEqual([])
+  })
+
   test('kept from a minute on', () => {
     expect(keepRecording(59)).toBe(false)
     expect(keepRecording(60)).toBe(true)
@@ -115,6 +167,13 @@ describe('the call and its title', () => {
     expect(title('Google Chrome', ['Inbox (3) - Gmail', 'Meet'])).toBe('Google Meet')
     expect(title('Google Chrome', ['Standup | Microsoft Teams'])).toBe('Microsoft Teams · Standup')
     expect(title('Arc', ['Zoom'])).toBe('Zoom')
+    // As Chrome 159 titles its windows on a Mac (browser_view.cc GetWindowTitle): the page's title, then 🔊 or 🔇 while a tab plays sound.
+    expect(title('Google Chrome', ['Meet 🔊'])).toBe('Google Meet')
+    expect(title('Google Chrome', ['Meet – Планёрка 🔊'])).toBe('Google Meet · Планёрка')
+    expect(title('Google Chrome', ['Meet - abc-defg-hij 🔇'])).toBe('Google Meet · abc-defg-hij')
+    expect(title('Google Chrome', ['Zoom Meeting 🔊'])).toBe('Zoom')
+    expect(title('Google Chrome', ['Standup | Microsoft Teams 🔊'])).toBe('Microsoft Teams · Standup')
+    expect(title('Google Chrome', ['Meetup in Kyiv 🔊'])).toBeNull()
     expect(title('Google Chrome', ['YouTube', 'Meeting notes - Google Docs'])).toBeNull()
     expect(title('Google Chrome', [])).toBeNull()
   })

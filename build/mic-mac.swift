@@ -34,10 +34,15 @@ func owner(pid: pid_t, bundle: String) -> NSRunningApplication? {
   return apps.max { ($0.bundleIdentifier ?? "").count < ($1.bundleIdentifier ?? "").count } ?? own
 }
 
-func titles(of pid: pid_t) -> [String] {
+/** The titles of an app's windows, with those of the web apps installed from it: a Chrome app's window belongs to a process of its own ("com.google.Chrome.app.<id>"), while Chrome holds the microphone. */
+func titles(of app: NSRunningApplication?, pid: pid_t) -> [String] {
+  var pids: Set<pid_t> = [pid]
+  if let id = app?.bundleIdentifier, !id.isEmpty {
+    for web in NSWorkspace.shared.runningApplications where web.bundleIdentifier?.hasPrefix(id + ".app.") == true { pids.insert(web.processIdentifier) }
+  }
   guard let list = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return [] }
   return list.compactMap { w in
-    guard (w[kCGWindowOwnerPID as String] as? Int32) == pid, (w[kCGWindowLayer as String] as? Int) == 0,
+    guard let owner = w[kCGWindowOwnerPID as String] as? Int32, pids.contains(owner), (w[kCGWindowLayer as String] as? Int) == 0,
           let name = w[kCGWindowName as String] as? String, !name.isEmpty else { return nil }
     return name
   }
@@ -65,14 +70,18 @@ func inputApps() -> [[String: Any]]? {
     let appPid = app?.processIdentifier ?? pid
     if !seen.insert(appPid).inserted { continue }
     let name = app?.executableURL?.lastPathComponent ?? app?.localizedName ?? bundle
-    out.append(["pid": Int(appPid), "name": name, "bundle": app?.bundleIdentifier ?? bundle, "titles": titles(of: appPid)])
+    out.append(["pid": Int(appPid), "name": name, "bundle": app?.bundleIdentifier ?? bundle, "titles": titles(of: app, pid: appPid)])
   }
   return out
 }
 
 setvbuf(stdout, nil, _IOLBF, 0)
-while true {
+// On the main run loop, never a sleep: NSWorkspace.runningApplications changes only while that loop runs. Asleep between
+// looks, the helper kept the apps of its first look for good, and a Chrome opened anew after it had an old pid and no titles.
+let look = Timer(timeInterval: 2, repeats: true) { _ in
   let report: [String: Any] = ["inUse": inputInUse(), "apps": inputApps() as Any? ?? NSNull(), "named": CGPreflightScreenCaptureAccess()]
   if let data = try? JSONSerialization.data(withJSONObject: report), let line = String(data: data, encoding: .utf8) { print(line) }
-  Thread.sleep(forTimeInterval: 2)
 }
+RunLoop.main.add(look, forMode: .common)
+look.fire()
+RunLoop.main.run()

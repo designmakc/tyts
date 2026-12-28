@@ -79,8 +79,10 @@ jobs:
           npm run build
           export TYTS_TEST_HOME="$RUNNER_TEMP/home"; mkdir -p "$TYTS_TEST_HOME"
           echo '{"trayLayout":true,"selectionBar":true,"setupDone":true,"introSeen":true}' > "$TYTS_TEST_HOME/settings.json"
+          npx electron --version; ls node_modules/electron/dist | head -5
           node_modules/electron/dist/Electron.app/Contents/MacOS/Electron . > out.txt 2>&1 & MAIN=$!
           sleep 12
+          echo '== out'; head -30 out.txt
           kids() { ps -axo pid,ppid,command | awk -v m=$MAIN '$2==m' | sed -E 's/--field.*//' | cut -c1-150; }
           echo "== before the kill"; kids
           kids | grep -E 'type=renderer|vendor/' | awk '{print $1}' | xargs kill -TERM

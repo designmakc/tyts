@@ -56,3 +56,34 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run dist:mac -- --publish never
+
+  # Temporary: Tyts run for real, every process beside the main one killed, before the change and after it.
+  probe:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [before, after]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.ref == 'before' && 'main' || '' }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: |
+          for h in kbd clip mic; do swiftc build/$h-mac.swift -o vendor/$h-mac & done; wait
+          npm run build
+          export TYTS_TEST_HOME="$RUNNER_TEMP/home"; mkdir -p "$TYTS_TEST_HOME"
+          echo '{"trayLayout":true,"selectionBar":true,"setupDone":true,"introSeen":true}' > "$TYTS_TEST_HOME/settings.json"
+          node_modules/electron/dist/Electron.app/Contents/MacOS/Electron . > out.txt 2>&1 & MAIN=$!
+          sleep 12
+          kids() { ps -axo pid,ppid,command | awk -v m=$MAIN '$2==m' | sed -E 's/--field.*//' | cut -c1-150; }
+          echo "== before the kill"; kids
+          kids | grep -E 'type=renderer|vendor/' | awk '{print $1}' | xargs kill -TERM
+          sleep 1; echo "== 1 s after"; kids
+          sleep 14; echo "== 15 s after"; kids
+          echo "== log"; cat "$TYTS_TEST_HOME"/tyts.log; kill $MAIN

@@ -50,19 +50,25 @@ jobs:
       - run: |
           cat > "$RUNNER_TEMP/probe.swift" <<'S'
           import AppKit
-          func sh(_ c: String) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/sh"); p.arguments = ["-c", c]; try! p.run(); p.waitUntilExit() }
-          func list() -> [pid_t] { NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier == "com.apple.TextEdit" }.map { $0.processIdentifier } }
+          let mode = CommandLine.arguments[1]
+          func look() {
+            let apps = NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier == "com.apple.TextEdit" }
+            print(mode, apps.map { $0.processIdentifier })
+          }
           setvbuf(stdout, nil, _IOLBF, 0)
-          sh("sw_vers -productVersion; open -a TextEdit; sleep 5; echo real pid before; pgrep -x TextEdit")
-          print("first look:", list())
-          sh("pkill -x TextEdit; sleep 3; open -a TextEdit; sleep 5; echo real pid after reopening; pgrep -x TextEdit")
-          for _ in 0..<3 { Thread.sleep(forTimeInterval: 2); print("asleep between looks:", list()) }
-          var n = 0
-          let t = Timer(timeInterval: 2, repeats: true) { _ in print("timer on the main run loop:", list()); n += 1; if n == 3 { exit(0) } }
+          if mode == "sleep" { while true { look(); Thread.sleep(forTimeInterval: 2) } }
+          let t = Timer(timeInterval: 2, repeats: true) { _ in look() }
           RunLoop.main.add(t, forMode: .common)
+          t.fire()
           RunLoop.main.run()
           S
-          swiftc "$RUNNER_TEMP/probe.swift" -o "$RUNNER_TEMP/probe" && "$RUNNER_TEMP/probe"
+          swiftc "$RUNNER_TEMP/probe.swift" -o "$RUNNER_TEMP/probe"
+          open -a TextEdit; sleep 5; echo "real $(pgrep -x TextEdit)"
+          "$RUNNER_TEMP/probe" sleep & A=$!
+          "$RUNNER_TEMP/probe" timer & B=$!
+          sleep 5; pkill -x TextEdit; sleep 5; echo "real after quit: $(pgrep -x TextEdit)"
+          open -a TextEdit; sleep 9; echo "real after reopening: $(pgrep -x TextEdit)"
+          kill $A $B
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false

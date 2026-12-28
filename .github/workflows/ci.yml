@@ -46,6 +46,23 @@ jobs:
   mac:
     runs-on: macos-latest
     steps:
+      # Temporary: does NSWorkspace.runningApplications see a reopened app without the main run loop?
+      - run: |
+          cat > "$RUNNER_TEMP/probe.swift" <<'S'
+          import AppKit
+          func sh(_ c: String) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/sh"); p.arguments = ["-c", c]; try! p.run(); p.waitUntilExit() }
+          func list() -> [pid_t] { NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier == "com.apple.TextEdit" }.map { $0.processIdentifier } }
+          setvbuf(stdout, nil, _IOLBF, 0)
+          sh("sw_vers -productVersion; open -a TextEdit; sleep 5; echo real pid before; pgrep -x TextEdit")
+          print("first look:", list())
+          sh("pkill -x TextEdit; sleep 3; open -a TextEdit; sleep 5; echo real pid after reopening; pgrep -x TextEdit")
+          for _ in 0..<3 { Thread.sleep(forTimeInterval: 2); print("asleep between looks:", list()) }
+          var n = 0
+          let t = Timer(timeInterval: 2, repeats: true) { _ in print("timer on the main run loop:", list()); n += 1; if n == 3 { exit(0) } }
+          RunLoop.main.add(t, forMode: .common)
+          RunLoop.main.run()
+          S
+          swiftc "$RUNNER_TEMP/probe.swift" -o "$RUNNER_TEMP/probe" && "$RUNNER_TEMP/probe"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false

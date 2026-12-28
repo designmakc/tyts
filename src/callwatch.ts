@@ -31,19 +31,25 @@ export type CallWatch = {
   auto: boolean
   startedAt: number
   title: string | null
+  /** The call seen in a browser's window title: it stays that browser's call, whatever tab is in front, until the browser lets the microphone go. */
+  web: { pid: number; call: Call } | null
+  /** The microphone held with nothing recorded: by whom, since when, and whether the log has it. */
+  missed: { app: string; since: number; said: boolean } | null
 }
 
-export type CallAct = { do: 'none' } | { do: 'start' | 'ask'; app: string; title: string | null } | { do: 'stop' } | { do: 'unask' }
+type Call = { app: string; topic: string | null }
 
-export const idleWatch = (): CallWatch => ({ app: null, since: 0, freeSince: 0, handled: false, asking: false, auto: false, startedAt: 0, title: null })
+export type CallAct = { do: 'none' } | { do: 'start' | 'ask'; app: string; title: string | null } | { do: 'stop' } | { do: 'unask' } | { do: 'missed'; app: string; why: string }
+
+export const idleWatch = (): CallWatch => ({ app: null, since: 0, freeSince: 0, handled: false, asking: false, auto: false, startedAt: 0, title: null, web: null, missed: null })
 
 export type CallInput = {
   /** The programs taking input now; null when the system cannot say (macOS before 14.4): nothing starts. */
   users: MicUser[] | null
   now: number
   mode: CallAuto
-  /** Tyts itself dictates, talks, records the microphone, is paused, or has no speech engine. */
-  blocked: boolean
+  /** Why nothing may start now, for the log (Tyts dictates, records the microphone, is paused, has no speech engine); false when it may. */
+  blocked: string | false
   /** A call recording runs (any). */
   recording: boolean
   own: { pid: number; exe: string }
@@ -57,10 +63,14 @@ const BROWSERS = new Set(['google chrome', 'chrome', 'microsoft edge', 'msedge',
 
 const own = (name: string) => (name.trim().split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '')
 
+/** A browser, or its helper process when mic-mac could not tell whose it is ("Google Chrome Helper"). */
+const isBrowser = (user: MicUser) => BROWSERS.has(own(user.name).replace(/ helper\b.*$/, ''))
+
 /** The call in a browser, by its window's title: Google Meet, Zoom or Teams on the web; else null. */
-function webCall(titles: string[]): { app: string; topic: string | null } | null {
+function webCall(titles: string[]): Call | null {
   for (const raw of titles) {
-    const title = raw.replace(/\s+[-–—]\s+(Google Chrome|Microsoft Edge|Brave|Arc|Safari|Mozilla Firefox|Opera|Vivaldi|Chromium|Yandex)$/i, '').trim()
+    // Chrome on a Mac gives the page's title alone, and " 🔊" (or " 🔇") after it while a tab of the window plays sound.
+    const title = raw.replace(/\s*[\u{1F50A}\u{1F507}]\s*$/u, '').replace(/\s+[-–—]\s+(Google Chrome|Microsoft Edge|Brave|Arc|Safari|Mozilla Firefox|Opera|Vivaldi|Chromium|Yandex)$/i, '').trim()
     const meet = /^(?:Google\s+)?Meet(?:\s*[-–—:]\s*(.+))?$/i.exec(title)
     if (meet) return { app: 'Google Meet', topic: topicOf(meet[1]) }
     const teams = /^(.*?)\s*\|\s*Microsoft Teams$/i.exec(title)
@@ -100,23 +110,48 @@ function appTopic(app: string, titles: string[]): string | null {
 }
 
 /** The call a program on the microphone is, with its window's topic; null when it is no known call (a browser counts only with Meet, Zoom or Teams in a title). */
-export function callOf(user: MicUser): { app: string; topic: string | null } | null {
+export function callOf(user: MicUser): Call | null {
   const app = appOf(user.name) ?? appOf(own(user.name).split('_')[0] ?? '')
   if (app) return { app, topic: appTopic(app, user.titles) }
-  return BROWSERS.has(own(user.name)) ? webCall(user.titles) : null
+  return isBrowser(user) ? webCall(user.titles) : null
 }
 
 /** "Slack · #design", or null for the dated title (callapps.ts callTitle). */
-export const topicTitle = (call: { app: string; topic: string | null }): string | null => (call.topic ? `${call.app} · ${call.topic}` : null)
+export const topicTitle = (call: Call): string | null => (call.topic ? `${call.app} · ${call.topic}` : null)
 
 /** One look at the microphone: the next state and what to do. */
 export function step(s: CallWatch, input: CallInput): [CallWatch, CallAct] {
+  const users = (input.users ?? []).filter(u => u.pid !== input.own.pid && own(u.name) !== own(input.own.exe))
+  const seen = users.find(u => isBrowser(u) && callOf(u))
+  const web = seen ? { pid: seen.pid, call: callOf(seen)! } : s.web
+  const callNow = (u: MicUser) => callOf(u) ?? (web && isBrowser(u) && u.pid === web.pid ? web.call : null)
+  const held = users.map(callNow).find(c => c !== null && !input.skip?.includes(c.app)) ?? null
+  const [next, act] = decide(s, input, held)
+
+  // Kept over a gap in a call already handled (a headset changed), forgotten with the call.
+  const keepWeb = !!web && (users.some(u => u.pid === web.pid) || (next.handled && next.app === web.call.app))
+  const [missed, line] = missedNow(next, input, held, held ? undefined : users.find(u => isBrowser(u) && !callNow(u)))
+  return [{ ...next, web: keepWeb ? web : null, missed }, act.do === 'none' && line ? line : act]
+}
+
+/** A call, or a browser with no call known in it, on the microphone 10 s and nothing recorded: said once, with the reason and no title. */
+function missedNow(s: CallWatch, input: CallInput, held: Call | null, browser: MicUser | undefined): [CallWatch['missed'], CallAct | null] {
+  if (input.mode === 'off') return [null, null]
+  const stopped = input.blocked || (input.recording && 'a recording runs already')
+  let app = ''
+  let why = ''
+  if (held && !s.handled && stopped) [app, why] = [held.app, stopped]
+  else if (browser) [app, why] = [own(browser.name), browser.titles.length ? `no known call in its window titles (${browser.titles.length})` : 'its window titles are not known']
+  if (!app) return [null, null]
+  const m = s.missed?.app === app ? s.missed : { app, since: input.now, said: false }
+  if (m.said || input.now - m.since < START_AFTER_MS) return [m, null]
+  return [{ ...m, said: true }, { do: 'missed', app, why }]
+}
+
+function decide(s: CallWatch, input: CallInput, held: Call | null): [CallWatch, CallAct] {
   const { now } = input
   // The person stopped (or dropped) the recording started by itself: nothing more for this call.
   if (s.auto && !input.recording && now - s.startedAt > STARTING_MS) s = { ...s, auto: false }
-  const users = (input.users ?? []).filter(u => u.pid !== input.own.pid && own(u.name) !== own(input.own.exe))
-  const held = input.users === null ? null : users.map(callOf).find(c => c !== null && !input.skip?.includes(c.app)) ?? null
-
   if (held) {
     if (s.app !== held.app && !s.handled) s = { ...idleWatch(), app: held.app, since: now }
     s = { ...s, freeSince: 0, title: topicTitle(held) ?? s.title }

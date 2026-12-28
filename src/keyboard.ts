@@ -49,9 +49,9 @@ export type KeyboardEvents = {
   /** The person fixed a word by hand; a word of theirs was typed right again (learning.ts). */
   fixedByHand(learned: Learned): void
   tally(hash: string, count: number, word?: Learned): void
-  /** A learned fix that makes no word of a word, to forget. */
+  /** A learned fix that makes no word of a word, or changes a common one, to forget. */
   unlearn(word: string): void
-  /** A fix by hand was not learned: the field said it is a password or would not say; or it made no word of a word. */
+  /** A fix by hand was not learned: the field said it is a password or would not say; or it made no word of a word, or changed a common one. */
   notLearned(why: 'field' | 'noWord'): void
   /** The fix key with a selection: convert it into the next of `cycle`; `layout` is the window's now. */
   selection(cycle: string[], layout: string): void

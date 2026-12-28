@@ -107,6 +107,16 @@ describe('fixing as one types', () => {
     expect(chooseFix(f.typed, f.others, LEXICONS, new Set(), new Map([['f', 'ru']]))?.text).toBe('а')
   })
 
+  test('a common word is neither learned nor changed by a learned fix: и → b, вы → ds, п → g', () => {
+    const learned = (word: string, lang: string, to: string) => {
+      const { typed, others } = readings(word, lang, ['en', 'ru'])
+      return { may: learnable(typed, others[0] as Reading, LEXICONS), text: chooseFix(typed, others, LEXICONS, new Set(), new Map([[word, to]]))?.text }
+    }
+    for (const w of ['и', 'вы', 'п']) expect(learned(w, 'ru', 'en')).toEqual({ may: false, text: undefined })
+    for (const [w, fixed] of [['ns', 'ты'], ['z', 'я'], ['b', 'и'], ['lf', 'да']] as const) expect(learned(w, 'en', 'ru')).toEqual({ may: true, text: fixed })
+    for (const [w, fixed] of [['ф', 'a'], ['пшерги', 'github'], ['мзы', 'vps']] as const) expect(learned(w, 'ru', 'en')).toEqual({ may: true, text: fixed })
+  })
+
   test('not words, but not to touch: names in camel case, digits, mail, links, kept words', () => {
     expect(coreOf('iPhone')).toBe('iphone')
     expect(fix('iPhone', 'en', ['en', 'ru'])).toBeUndefined()

@@ -95,6 +95,16 @@ def test_a_failure_says_the_helpers_line(mac, monkeypatch, tmp_path):
         diarize.Diarizer().diarize(np.zeros(2 * RATE, dtype=np.float32), "")
 
 
+def test_silence_has_no_speakers_and_is_no_failure(mac, monkeypatch, tmp_path):
+    models, temp = mac
+    (models / "model.mlmodelc").mkdir()
+    helper = fake_helper(tmp_path, 'sys.stderr.write("diarization failed: No speech detected in audio\\n"); sys.exit(1)')
+    monkeypatch.setenv("TYTS_SPEAKERS_HELPER", str(helper))
+    d = diarize.Diarizer()
+    assert d.diarize(np.zeros(2 * RATE, dtype=np.float32), "") == []
+    assert d.voices == {} and list(temp.iterdir()) == []
+
+
 def test_no_key_on_a_mac(mac, monkeypatch, tmp_path):
     models, _ = mac
     monkeypatch.setenv("TYTS_SPEAKERS_HELPER", str(tmp_path / "nowhere"))

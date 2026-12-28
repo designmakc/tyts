@@ -8,6 +8,7 @@ import * as path from 'node:path'
 import { MessageChannel, Worker } from 'node:worker_threads'
 
 import { BrowserWindow, screen } from 'electron'
+import { AGAIN_MS } from './helper'
 import { loadLib } from './native'
 
 import { isAccelerator, isCopyTwice } from './hotkey'
@@ -109,6 +110,8 @@ export class KeyboardHelper {
   private shorts = new Map<string, string>()
   /** A part of the settings needs the thread; a key field waits for a key (and stops waiting by itself after RECORD_MS). */
   private needed = false
+  /** What the thread was last told, for one started again after it ended by itself. */
+  private config: KbdConfig | undefined
   private recording = false
   private recordTimer: NodeJS.Timeout | undefined
 
@@ -193,6 +196,7 @@ export class KeyboardHelper {
     }
     // Kept for a key field alone: no part of it acts (nothing is fixed, so nothing is learned).
     if (!this.needed) config.learn = false
+    this.config = config
     const fresh = !this.worker
     if (fresh) this.start()
     this.post({ type: 'config', config })
@@ -282,6 +286,7 @@ export class KeyboardHelper {
   dispose(): void {
     if (this.recordTimer) clearTimeout(this.recordTimer)
     this.recording = false
+    this.needed = false
     this.stop()
     this.badge?.destroy()
     this.badge = undefined
@@ -303,7 +308,17 @@ export class KeyboardHelper {
       this.worker = undefined
       this.port?.close()
       this.port = undefined
+      // It ended by itself (a Mac's helper killed, a crash): without it no key and no layout works.
+      setTimeout(() => this.revive(), AGAIN_MS)
     })
+  }
+
+  private revive(): void {
+    if (this.worker || !this.needed || !this.config) return
+    console.warn('Tyts keyboard: started again')
+    this.start()
+    this.post({ type: 'config', config: this.config })
+    if (this.dictatingNow) this.post({ type: 'dictating', on: true })
   }
 
   private stop(): void {

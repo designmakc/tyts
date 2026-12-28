@@ -44,7 +44,7 @@ Main process `src/main.ts` (tray, windows, flows). Pages in `src/webview/*` with
 - **Over other programs**: the bar by a selection (`barwindow.ts`, `webview/bar.ts`), the menu on one key, `placement.ts` (where a window opens).
 - **App window**: `webview/app.ts`, `ui.ts`, `speech.ts`, `transcripts.ts`, `setup.ts` (first run); tray panel `webview/tray.ts`. **Look**: `media/theme.css` (tokens), Lucide icons via `npm run glyphs`, `dwm.ts` (Windows 11 frame).
 - **Permissions** (the page that checks what the system allows, before a call needs it): `access.ts`, `accessNow` / `grantAccess` in `main.ts`.
-- **Other**: `settings.ts` (`normalize` reads old settings and drops keys of removed features), `leftovers.ts` (files of removed features, deleted once at the first start), `backup.ts`, `report.ts` (problem report zip), `log.ts`, `storage.ts`, `hardware.ts`, `awake.ts` (keeps the computer awake), `loginmac.ts`, `i18n/`.
+- **Other**: `settings.ts` (`normalize` reads old settings and drops keys of removed features), `leftovers.ts` (files of removed features, deleted once at the first start), `backup.ts`, `report.ts` (problem report zip), `log.ts`, `storage.ts`, `hardware.ts`, `awake.ts` (keeps the computer awake), `helper.ts` (a Mac helper that ended is started again), `loginmac.ts`, `i18n/`.
 - **Landing**: `site/` (not part of the app), uk/ru pages generated, published by `.github/workflows/pages.yml`.
 
 ## Rules that always hold

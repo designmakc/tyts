@@ -488,6 +488,31 @@ async function exportBackup(): Promise<void> {
 }
 
 /** A page's own errors into tyts.log, so a report says what broke there. */
+let pageGoneAt = 0
+
+/**
+ * A page's process ended by itself (killed, crashed): its window would stay blank and dead. The card, the app's windows and
+ * the tray's panel load their page again; the small ones (the bar, the menu, the layout's badge) go and are made anew when next
+ * shown. Dictation's badge and the call panel see to themselves.
+ */
+function pageGone(contents: Electron.WebContents): void {
+  const win = BrowserWindow.fromWebContents(contents)
+  const page = pageOf(contents.getURL())
+  if (quitting || !win || page === 'capture' || page === 'dictation') return
+  if (win === card) cardReady = false
+  else if (win === appWin) appReady = false
+  else if (win === callsWin) callsReady = false
+  else if (win === trayPanel) trayReady = false
+  else return void setImmediate(() => win.destroy())
+  // Several gone at once load at once; a page that keeps dying is not tried again without a pause.
+  const now = Date.now()
+  const wait = now - pageGoneAt > 1000 && now - pageGoneAt < 60_000 ? 10_000 : 0
+  pageGoneAt = now
+  setTimeout(() => {
+    if (!quitting && !win.isDestroyed()) win.webContents.reload()
+  }, wait)
+}
+
 function logPageErrors(win: BrowserWindow, name: string): void {
   win.webContents.on('console-message', m => {
     if (m.level === 'error') log(`${name} page: ${m.message} (${m.sourceId}:${m.lineNumber})`)
@@ -3069,7 +3094,10 @@ function start(): void {
   // What broke where nobody saw it, for a report (report.ts); watched only, so Electron handles each as it did.
   process.on('uncaughtExceptionMonitor', (error, origin) => log(`error (${origin}): ${error?.stack ?? String(error)}`))
   process.on('warning', w => log(`warning: ${w.name}: ${w.message}`))
-  app.on('render-process-gone', (_event, contents, details) => log(`a page's process is gone (${pageOf(contents.getURL())}): ${details.reason}, exit ${details.exitCode}`))
+  app.on('render-process-gone', (_event, contents, details) => {
+    log(`a page's process is gone (${pageOf(contents.getURL())}): ${details.reason}, exit ${details.exitCode}`)
+    pageGone(contents)
+  })
   app.on('child-process-gone', (_event, details) => log(`${details.type}${details.name ? ` (${details.name})` : ''} process is gone: ${details.reason}, exit ${details.exitCode}`))
   log(`start: Tyts ${app.getVersion()}, Electron ${process.versions.electron}, ${onMac ? 'macOS' : 'Windows'} ${process.getSystemVersion()}${TEST_HOME ? ', test home' : ''}`)
   const firstRun = !fs.existsSync(settingsFile())

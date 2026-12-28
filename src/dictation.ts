@@ -94,6 +94,8 @@ export class Dictation {
   private asked: number = BADGE.min
   private flight: NodeJS.Timeout | undefined
   private holding = new HoldToTalk()
+  /** The phrase's sound is with the engine, sent from here: its text comes without the badge. */
+  private handed = false
   /** Let go while the engine was still being asked for a session: finished once it starts. */
   private finishOnStart = false
 
@@ -248,8 +250,10 @@ export class Dictation {
 
   private async typePhrase(audio: Uint8Array): Promise<void> {
     const expected = this.o.expected().slice(0, MOST_EXPECTED).map(encodeURIComponent).join(',')
+    this.handed = true
     // strict: a phrase is never taken for a language the person does not use.
     const r = await this.o.speech.call<{ text: string }>('POST', `/dictate?language=auto&expected=${expected}&strict=1`, audio)
+    this.handed = false
     if (!r.ok) return this.fail(r.error)
     await this.typeHeard(r.data.text)
   }
@@ -377,7 +381,10 @@ export class Dictation {
       log(`badge: hidden, state ${this.state}`)
     })
     b.on('unresponsive', () => log('badge: the page does not answer'))
-    b.webContents.on('render-process-gone', (_event, details) => log(`badge: the page's process is gone: ${details.reason}`))
+    b.webContents.on('render-process-gone', (_event, details) => {
+      log(`badge: the page's process is gone: ${details.reason}`)
+      if (this.badge === b) this.lost()
+    })
     b.webContents.on('did-fail-load', (_event, code, description) => log(`badge: the page did not load: ${code} ${description}`))
     b.webContents.on('console-message', m => log(`badge page: ${m.message} (${m.sourceId}:${m.lineNumber})`))
     void b.loadFile(this.o.page, { query: this.o.query() })
@@ -438,6 +445,16 @@ export class Dictation {
     this.badge = undefined
     this.badgeReady = false
     log(`badge: made again, ${why}`)
+  }
+
+  /** The badge's page died: the next phrase gets a new badge. A phrase it was hearing went with it, and the person is told; one already handed over is typed all the same. */
+  private lost(): void {
+    this.stale = 'as the page of the last one was gone'
+    this.waiting = []
+    this.renew()
+    if (this.state === 'idle' || this.handed) return
+    this.over()
+    this.o.balloon(t('app.name'), t('dict.pageGone'))
   }
 
   /** The interface's language changed: the next phrase gets a badge made in it. */

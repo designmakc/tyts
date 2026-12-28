@@ -279,6 +279,9 @@ def _helper_turns(samples: np.ndarray, speakers: int | None, progress: Callable[
                 raise RuntimeError(f"the speakers helper took longer than {MAC_TIMEOUT // 60} minutes")
             if code == 3:
                 raise NeedsPart(last)
+            # Nobody spoke (a call of silence): no turns, not a failure.
+            if code != 0 and "No speech detected" in last:
+                return [], {}
             if code != 0:
                 raise RuntimeError(last or f"the speakers helper exited with {code}")
             stdout.seek(0)

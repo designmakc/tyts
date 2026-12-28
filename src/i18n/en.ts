@@ -153,6 +153,7 @@ export const en = {
   'dict.nothingTyped': 'Nothing typed',
   'dict.engineStarting': 'The speech engine is starting. Try again in a few seconds.',
   'dict.engineDown': 'The speech engine could not start. Click to report the problem.',
+  'dict.pageGone': 'The dictation window stopped, and the phrase was lost. Please say it again.',
   'dict.tuck': 'Fold into the tray: the recording goes on',
   'badge.longText': 'Long text · the end left as it is',
   'settings.uiLanguage': 'Interface language',

@@ -23,8 +23,12 @@ vi.mock('electron', () => {
     loadFile() {
       return Promise.resolve()
     }
+    gone = false
+    destroy() {
+      this.gone = true
+    }
     isDestroyed() {
-      return false
+      return this.gone
     }
     isVisible() {
       return this.shown > this.hidden
@@ -135,6 +139,27 @@ describe('the panel while a phrase is dictated', () => {
     const heard = (text: string) => (d as unknown as Inside).typeHeard(text)
     return { d, badge, typed, phrase, heard }
   }
+
+  it('its page killed, the phrase is said to be lost and the next one gets a new badge', async () => {
+    const balloon = vi.fn()
+    const { d, badge, phrase } = await started({ balloon })
+    const die = () => {
+      const page = (windows[windows.length - 1] as unknown as { webContents: { on: { mock: { calls: [string, (event: unknown, details: { reason: string }) => void][] } } } }).webContents
+      page.on.mock.calls.find(([event]) => event === 'render-process-gone')![1]({}, { reason: 'killed' })
+    }
+    die()
+    expect(d.state).toBe('idle')
+    expect(balloon).toHaveBeenCalledTimes(1)
+    await phrase()
+    expect(d.state).toBe('recording')
+    expect(windows).toHaveLength(2)
+    expect(windows[1]).not.toBe(badge)
+    expect(windows[1]!.shown).toBe(1)
+    // Between phrases nothing was lost, and nobody is told.
+    d.state = 'idle'
+    die()
+    expect(balloon).toHaveBeenCalledTimes(1)
+  })
 
   it('shows it for a phrase', async () => {
     const { badge } = await started()

@@ -493,7 +493,9 @@ class Worker:
             self.diarizer.load(token)
             started = time.perf_counter()
             turns = self.diarizer.diarize(samples, token, wanted, lambda p: progress("speakers", p))
-            self.bench.speakers(self.diarizer.device, audio.duration(samples), time.perf_counter() - started)
+            # Silence is no measure of the model's speed.
+            if turns:
+                self.bench.speakers(self.diarizer.device, audio.duration(samples), time.perf_counter() - started)
             return turns, "ok"
         except NeedsPart:
             return None, "no-part"

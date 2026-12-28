@@ -4,14 +4,14 @@
 // LastUsedTimeStop through reg.exe (no window titles there, so a call in a
 // browser is not seen). Only states go into the log, never titles.
 
-import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import readline from 'node:readline'
 
 import { parseMicRegistry, type MicUser } from './callwatch'
+import { keepRunning } from './helper'
 import { system32 } from './system32'
 
 const LOOK_MS = 5000
-const RESTART_MS = 10_000
 const MIC_KEY = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\CapabilityAccessManager\\ConsentStore\\microphone'
 
 /** Starts watching; `report` gets the programs on the microphone (null: the system cannot say). Returns the stop. */
@@ -30,12 +30,9 @@ export function watchMic(helper: string | undefined, report: (users: MicUser[] |
     }
   }
   if (process.platform !== 'darwin' || !helper) return () => undefined
-  let child: ChildProcess | undefined
-  let again: NodeJS.Timeout | undefined
   const start = () => {
     const run = spawn(helper, [], { stdio: ['ignore', 'pipe', 'ignore'] })
-    child = run
-    readline.createInterface({ input: run.stdout! }).on('line', line => {
+    readline.createInterface({ input: run.stdout }).on('line', line => {
       try {
         const got = JSON.parse(line) as { apps: { pid: number; name: string; titles: string[] }[] | null }
         report(got.apps ? got.apps.map(a => ({ pid: a.pid, name: a.name, titles: a.titles ?? [] })) : null)
@@ -44,16 +41,7 @@ export function watchMic(helper: string | undefined, report: (users: MicUser[] |
       }
     })
     run.on('error', error => log(`call watch: the microphone helper did not start: ${error.message}`))
-    run.on('exit', code => {
-      if (stopped) return
-      log(`call watch: the microphone helper ended (${code ?? 'signal'}), started again in ${RESTART_MS / 1000} s`)
-      again = setTimeout(start, RESTART_MS)
-    })
+    return run
   }
-  start()
-  return () => {
-    stopped = true
-    clearTimeout(again)
-    child?.kill()
-  }
+  return keepRunning(start, why => log(`call watch: the microphone helper ended: ${why}`))
 }

@@ -5,6 +5,7 @@
 
 import { spawn } from 'node:child_process'
 import type { BrowserWindow } from 'electron'
+import { keepRunning } from './helper'
 import { loadLib } from './native'
 
 import { MAIN_KEYS } from './winkbd'
@@ -80,27 +81,23 @@ export function macConcealed(): boolean {
 
 /** A Mac's clipboard changes, from build/clip-mac.swift: one line a change, 1 when Command was held, " concealed" after it for a password manager's copy. */
 function watchClipboardMac(exe: string, onChange: () => void): () => void {
-  const child = spawn(exe, [], { stdio: ['pipe', 'pipe', 'ignore'] })
-  let rest = ''
-  child.stdout.on('data', (chunk: Buffer) => {
-    const lines = (rest + chunk.toString()).split('\n')
-    rest = lines.pop() ?? ''
-    for (const line of lines) {
-      const [command, mark] = line.trim().split(' ')
-      commandAtChange = command === '1'
-      concealedAtChange = mark === 'concealed'
-      onChange()
-    }
-  })
-  let stopped = false
-  child.on('error', error => console.warn('Tyts: the clipboard watcher did not start', error))
-  child.on('exit', code => {
-    if (!stopped) console.warn(`Tyts: the clipboard watcher stopped (${code})`)
-  })
-  return () => {
-    stopped = true
-    child.kill()
+  const start = () => {
+    const child = spawn(exe, [], { stdio: ['pipe', 'pipe', 'ignore'] })
+    let rest = ''
+    child.stdout.on('data', (chunk: Buffer) => {
+      const lines = (rest + chunk.toString()).split('\n')
+      rest = lines.pop() ?? ''
+      for (const line of lines) {
+        const [command, mark] = line.trim().split(' ')
+        commandAtChange = command === '1'
+        concealedAtChange = mark === 'concealed'
+        onChange()
+      }
+    })
+    child.on('error', error => console.warn('Tyts: the clipboard watcher did not start', error))
+    return child
   }
+  return keepRunning(start, why => console.warn(`Tyts: the clipboard watcher ended: ${why}`))
 }
 
 /** Ctrl held now; on a Mac, Command held at the clipboard's last change (its own reading, not the key now). */

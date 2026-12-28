@@ -323,6 +323,7 @@ Over the paragraphs of Architecture and the landing above where they differ. The
 
 - A word fixed by hand is learned on the second time, as before (the owner: "оставить то, что если пару раз был перевод, мы запоминали"); a word in Kept as typed leaves it then too. Pause right after a fix Tyts made by itself takes it back and keeps the word as typed at once.
 - A learned fix never turns a word of its language into no word ("привет" → "ghbdtn" was learned by testing and turned the Russian greeting into Latin letters); such a rule is forgotten by itself.
+- Nor does it change a common word into another (2026-12-28, the owner's lists had "и" → "b" and "вы" → "ds", so "кошки и собаки" came out "кошки b собаки"): `learnable` holds the word as typed to `RARE`, the ranks `meantThere` uses, without its "ten times rarer", which would drop useful rules. Those learned before are forgotten at the start. The price: "DS" typed in the Russian layout is fixed by the key each time.
 - A layout switch can sound: four sounds picked by ear from twelve (`design-lab/2026-11-02-switch-sound/`, out of git): Glass (the default, the owner's pick), Pluck, String, Duck; English a note higher than the other layouts. Chosen by Claude, open to the owner: off until turned on (every keyboard part is), it sounds for Windows' own switch keys too, and never for Tyts's own fixes (they have their click) or another window coming in front.
 
 ## Product rules (owner decisions, 2026-11-01): the interface in three languages

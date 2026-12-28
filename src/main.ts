@@ -3168,12 +3168,12 @@ function start(): void {
     },
     unlearn: word => {
       if (!learned.unlearn(word)) return
-      log('learn: forgot a learned fix that made no word of a word')
+      log('learn: forgot a learned fix that made no word of a word, or changed a common word')
       applyKeyboard()
       postApp()
     },
     notLearned: why =>
-      log(why === 'field' ? 'learn: a word fixed by hand, not learned: the field said it is a password, or would not say' : 'learn: a word fixed by hand, not learned: it made no word of a word'),
+      log(why === 'field' ? 'learn: a word fixed by hand, not learned: the field said it is a password, or would not say' : 'learn: a word fixed by hand, not learned: it made no word of a word, or the word as typed is a common one'),
     selection: (cycle, layout) => void convertSelection(cycle, layout).catch(error => console.warn('Tyts: could not convert the selection', error)),
     hotkey: (action, style) => {
       if (action === 'pause') return togglePause()

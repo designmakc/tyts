@@ -771,6 +771,40 @@ describe('learning from the person\'s typing', () => {
     expect(desk.text).toBe('привет ')
   })
 
+  test('a common word fixed by hand is not learned: вы → ds', () => {
+    const desk = new Desk({ learn: true, keys: { fix: 'Pause' } })
+    for (const _ of [1, 2]) {
+      desk.layout = 'ru'
+      desk.keys('вы', 'ru')
+      desk.tap(VK_PAUSE)
+      desk.keys(' x ')
+    }
+    expect(desk.text).toBe('ds x ds x ')
+    expect(desk.sent.filter(m => m.type === 'fixedByHand')).toEqual([])
+    expect(desk.sent.filter(m => m.type === 'notLearned')).toHaveLength(2)
+  })
+
+  test('a common word erased and typed again in another layout is not learned either', () => {
+    const desk = new Desk({ learn: true, autoFix: true })
+    desk.layout = 'ru'
+    desk.keys('вы', 'ru')
+    desk.tap(VK_BACK)
+    desk.tap(VK_BACK)
+    desk.layout = 'en'
+    desk.keys('ds x ')
+    expect(desk.sent.filter(m => m.type === 'fixedByHand')).toEqual([])
+    expect(desk.sent).toContainEqual({ type: 'notLearned', why: 'noWord' })
+  })
+
+  test('learned fixes of common words are forgotten at the start, the others stay', () => {
+    const others = [['ns', 'ru'], ['z', 'ru'], ['b', 'ru'], ['ф', 'en'], ['пшерги', 'en']].map(([word, lang]) => ({ word, lang }) as { word: string; lang: string })
+    const desk = new Desk({ autoFix: true, learn: true, cycle: ['en', 'ru', 'uk'], alwaysFix: [{ word: 'и', lang: 'en' }, { word: 'вы', lang: 'en' }, ...others] })
+    expect(desk.sent.filter(m => m.type === 'unlearn')).toEqual([{ type: 'unlearn', word: 'и' }, { type: 'unlearn', word: 'вы' }])
+    desk.layout = 'ru'
+    desk.keys('кошки и собаки чтобы вы проверили ', 'ru')
+    expect(desk.text).toBe('кошки и собаки чтобы вы проверили ')
+  })
+
   test('a fix by hand in a field that would not say is not learned, and says so', () => {
     const desk = new Desk({ learn: true, keys: { fix: 'Pause' } })
     desk.auto = false

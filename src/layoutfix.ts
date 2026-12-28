@@ -162,7 +162,7 @@ function lettersOf(text: string): number {
  * commoner word in another (";t" → "же"; "it." stays). A word the person
  * fixed by hand often enough (`always`: the word as typed → the language it
  * goes into) is fixed whatever it is, unless that makes no word of a word of
- * its list (`learnable`); a capital inside is left alone unless
+ * its list, or the word is a common one (`learnable`); a capital inside is left alone unless
  * another layout makes a word the person taught of it (`mine`, "lang\nword":
  * "ыКПИ" → "sRGB"), and so are two capitals (NB, KB: an abbreviation). The
  * same word in two languages goes into the layout of the one first in
@@ -207,16 +207,18 @@ export function chooseFix(
 /**
  * Whether a fix by hand may be learned, and a learned one used: never one
  * that turns a word of its own list into no word ("привет" → "ghbdtn": the
- * fix key pressed on a word typed right, or a fix erased and typed again).
+ * fix key pressed on a word typed right, or a fix erased and typed again),
+ * nor one that turns a common word into another ("и" → "b", "вы" → "ds").
  * Without both word lists there is nothing to judge by, and it may.
  */
 export function learnable(typed: Reading, there: Reading, lexicons: Readonly<Record<string, Lexicon>>): boolean {
   const own = lexicons[typed.lang]
   const other = lexicons[there.lang]
   const core = coreOf(typed.text)
-  if (!own || !other || core === undefined || rankOf(own, core) === undefined) return true
+  const rank = core === undefined ? undefined : rankOf(own, core)
+  if (!own || !other || core === undefined || rank === undefined) return true
   const wanted = coreOf(there.text)
-  return wanted !== undefined && rankOf(other, wanted) !== undefined
+  return wanted !== undefined && rankOf(other, wanted) !== undefined && rank >= rareFrom(core)
 }
 
 function trustedReading(reading: Reading, lexicons: Readonly<Record<string, Lexicon>>): boolean {
@@ -238,8 +240,12 @@ function ownFirst(chosen: Reading, readings: readonly Reading[], prefer: readonl
   return readings.filter(r => r.text === chosen.text).reduce((a, b) => (at(b) < at(a) ? b : a), chosen)
 }
 
-/** How common a word as typed must at least be, by its length, for a much commoner word in another layout to win over it. */
+/** The rank a word as typed must at least have, by its length, for a word in another layout to win over it: a commoner one stays. */
 const RARE = [0, 500, 1000, 2000]
+
+function rareFrom(word: string): number {
+  return RARE[Math.min(word.length, 3)] ?? 0
+}
 
 /**
  * Whether a piece typed in one layout was meant in another: it reads as a
@@ -255,8 +261,8 @@ export function meantThere(typed: Reading, there: Reading, lexicons: Readonly<Re
   const core = coreOf(typed.text)
   if (core !== undefined && keep.has(core)) return false
   const rank = core === undefined ? undefined : rankOf(lexicons[typed.lang], core)
-  if (rank === undefined) return true
-  return rank >= (RARE[Math.min(core?.length ?? 3, 3)] ?? 0) && rank >= 10 * thereRank
+  if (core === undefined || rank === undefined) return true
+  return rank >= rareFrom(core) && rank >= 10 * thereRank
 }
 
 /** How common a word of keys that are signs as typed must be there to go along: б, ж, э, є do; х, ъ, ю, ё, ї alone are no words. */

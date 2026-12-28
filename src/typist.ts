@@ -487,7 +487,7 @@ export class Typist {
     this.forgetNoWords()
   }
 
-  /** Learned fixes that turn a word of its list into no word are dropped here and forgotten (learned before `learnable` held them back). */
+  /** Learned fixes that turn a word of its list into no word, or a common word into another, are dropped here and forgotten (learned before `learnable` held them back). */
   private forgetNoWords(): void {
     const layouts = this.cycle().flatMap(id => {
       const info = this.env.layout(id)
